@@ -20,7 +20,9 @@ if(WIN32)
   add_executable(banix_wasapi_tests
     test_wasapi_streams.cpp
     test_process_loopback.cpp
+    test_policy_config.cpp
+    test_supervisor.cpp
   )
-  target_link_libraries(banix_wasapi_tests PRIVATE banix_wasapi ole32 mmdevapi GTest::gtest_main)
+  target_link_libraries(banix_wasapi_tests PRIVATE banix_platform banix_wasapi ole32 mmdevapi GTest::gtest_main)
   gtest_discover_tests(banix_wasapi_tests)
 endif()

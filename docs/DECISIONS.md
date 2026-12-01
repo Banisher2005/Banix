@@ -51,3 +51,8 @@ This log records conservative engineering decisions made when the specification 
 - **What:** `tools/probe-process-loopback` verified `ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK)` with `AUDCLNT_ACTIVATION_TYPE_PROCESS_LOOPBACK` and `PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE` on OS build `10.0.26340` (`hr=0x00000000`, `bufFrames=480`, `Start()` `S_OK`).
 - **Why:** Confirms explicit 48 kHz stereo `WAVEFORMATEXTENSIBLE` float32 format works without `GetMixFormat` and `RtlGetVersion` gates unsupported builds (`< 19041`) with graceful fallback.
 - **How to reverse:** Update build floor in `isProcessLoopbackOsSupported()` inside `engine/src/wasapi/process_loopback.cpp`.
+
+## D-011: `IAudioPolicyConfigFactory` version-guarded wrapper (`{AB3D4648-...}` verified on Build `26340`)
+- **What:** Wrapped `Windows.Media.Internal.AudioPolicyConfig` in `engine/src/platform/policy_config.cpp`, probing V2 `{AB3D4648-E242-459F-B02F-541C70306324}` (Win10 21H2+ / Win11) and V1 `{2A59116D-6C4F-45E0-A74F-707E3FEF9258}` (Win10 1803–20H2) with runtime OS guard (`>= 17134`) and `"feature unavailable"` fallback.
+- **Why:** `tools/probe-policy-config` empirically confirmed on build `26340` that `V2` is implemented (while `V1` returns `E_NOINTERFACE` `0x80004002`), and `IInspectable::GetIids()` lists `{AB3D4648-E242-459F-B02F-541C70306324}` as the active factory interface.
+- **How to reverse:** Add new Windows build IIDs/vtable adapters inside `engine/src/platform/policy_config.cpp` without changing `PolicyConfig` public API.
