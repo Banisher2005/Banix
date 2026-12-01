@@ -8,8 +8,8 @@ This log records conservative engineering decisions made when the specification 
 - **How to reverse:** Replace `LICENSE` with Apache-2.0 or another license before public release.
 
 ## D-002: `vcpkg` location and manifest-mode dependency pinning
-- **What:** Installed/used `vcpkg` at `C:\Users\tanu\vcpkg` (with `VCPKG_ROOT` override support in `CMakePresets.json`) and manifest mode (`vcpkg.json`) with `x64-windows` triplet (dynamic DLLs by default).
-- **Why:** No system `vcpkg` was present on the machine. `C:\Users\tanu\vcpkg` is writable without elevated privileges, and `x64-windows` satisfies ADR-9's requirement to dynamically link `libsoxr`.
+- **What:** Installed/used `vcpkg` under `%USERPROFILE%\vcpkg` (with `VCPKG_ROOT` override support in `CMakePresets.json`) and manifest mode (`vcpkg.json`) with `x64-windows` triplet (dynamic DLLs by default).
+- **Why:** No system `vcpkg` was present on the machine. `%USERPROFILE%\vcpkg` is writable without elevated privileges, and `x64-windows` satisfies ADR-9's requirement to dynamically link `libsoxr`.
 - **How to reverse:** Set `VCPKG_ROOT` to another `vcpkg` root directory; `CMakePresets.json` reads `$env{VCPKG_ROOT}` when set and falls back cleanly in helper scripts.
 
 ## D-003: Test framework (`GoogleTest` via vcpkg)
@@ -66,3 +66,28 @@ This log records conservative engineering decisions made when the specification 
 - **What:** Ship `v0.1.0-preview` as the No-Driver Preview Edition using Inno Setup 6 (`installer/banix.iss`) with `PrivilegesRequired=lowest` (per-user `%LOCALAPPDATA%\Programs\Banix`), optional Run-key autostart (`banixd.exe --install-autostart`), and `--restore-default-device` on uninstall, deferring `banixdrv.sys` (`-DIncludeDriver`) to `v0.2.0`.
 - **Why:** Allows users to install and test `banix-ui`, `banixd`, `banixctl`, Voice Clarity DSP, Process Loopback, and VB-Cable compatibility immediately with zero UAC elevation, no test-signing, and no reboot, while keeping `-DIncludeDriver` ready once `v0.2.0` passes VM + WHQL attestation.
 - **How to reverse:** Build installer with `ISCC.exe -DIncludeDriver` once `banixdrv.sys` and `banixdrv.cat` are staged in `driver\`, and bump tag to `v0.2.0`.
+
+## D-014: Audit — SHM Single-Writer Enforcement & `banixd` Second-Instance Refusal
+- **What:** Updated `ShmMetersWriter::open()` (`engine/src/ipc/shm_meters.cpp`) to apply owner-only SDDL (`D:(A;;GA;;;OW)`) and fail cleanly if `GetLastError() == ERROR_ALREADY_EXISTS`, and updated `banixd` (`daemon/src/main.cpp`) to exit with status `3` if `shmWriter.open()` fails.
+- **Why:** Previously `CreateFileMappingW` opened an existing mapping and `std::memset`'d live SHM while a second `banixd` process could also bind duplicate named-pipe instances.
+- **How to reverse:** Switch to an explicit named mutex if multi-session side-by-side daemons are ever supported.
+
+## D-015: Audit — Pipe Server Client-Thread Reaping & Type-Safe Preset / Crash-Backup Loading
+- **What:** Reap finished client threads in `PipeServer::runLoop()`, reject Windows reserved device names / leading-trailing spaces in `PresetStore::isValidPresetName()`, replace raw `nlohmann::json::value(...)` calls in `PresetStore::load()` and `DefaultDeviceGuard::recoverFromCrashBackup()` with type-checked finite getters, and wire `mic_privacy_denied` into `ui/src/App.svelte`.
+- **Why:** Prevents unbounded thread growth after client crashes, prevents uncaught `nlohmann::json::type_error` / NaN crashes on corrupted preset or backup JSON files, and activates the previously unreachable P5 privacy banner in `App.svelte`.
+- **How to reverse:** Revert strict JSON validation if schema adds relaxed migration rules in v2 presets.
+
+## D-016: Audit — Read-Only APO/Enhancements Detection (Pitfall P6)
+- **What:** Added read-only `PKEY_AudioEndpoint_Disable_SysFx` inspection (`STGM_READ`) in `engine/src/wasapi/device_enum.cpp`, exposing `enhancementsKnown`/`enhancementsDisabled`/`enhancementsActive()` on `EndpointInfo`, CLI `[APO/Enhancements ON]` notices in `banixctl list`, and `"enhancements_enabled"` in `banixd` `ListDevices`.
+- **Why:** Satisfies P6 detection & user visibility without ever modifying Windows endpoint properties.
+- **How to reverse:** Remove SysFx property query in `appendFlowEndpoints()` if unnecessary.
+
+## D-017: Audit — RT Allocation Audit, Win32 ACL Test & Pitfalls Gate
+- **What:** Added `test_rt_alloc.cpp` (`banix_rt_alloc_test` global `operator new`/`delete` trap proving 0 allocations across 500 blocks of `MatrixMixer::processBlock` + `MicChain::process`), `test_pitfalls_audit.cpp` (P3/P5/P6/P9/P10), `AuthzAccessCheck` pipe ACL test, and removed host-specific paths from tracked scripts/docs (`$env:USERPROFILE\vcpkg` fallback).
+- **Why:** Audits and enforces RT invariants, security boundaries, and release reproducibility without relying on mock assumptions.
+- **How to reverse:** Adjust test targets in `engine/tests/CMakeLists.txt`.
+
+## D-018: Audit — Locked Cargo Builds & Pinned Release Toolchain
+- **What:** Added `--locked` to `cargo build` / `cargo test` in `third_party/rnnoise_ffi/CMakeLists.txt`, `.github/workflows/{ci,release}.yml`, and `scripts/release-dry-run.ps1`, and pinned Inno Setup `6.7.3` in `.github/workflows/release.yml`.
+- **Why:** Ensures lockfile enforcement (`Cargo.lock`, `package-lock.json`, `vcpkg` baseline `ed403b33...`) so release builds are bit-deterministic with respect to dependency versions.
+- **How to reverse:** Update pinned Inno Setup version or Cargo lockfiles intentionally in dedicated dependency-bump commits.

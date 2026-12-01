@@ -6,7 +6,7 @@ Per project policy, automated engineering stops before `git push` so you stay in
 
 ## 1. Push `main` and Tag `v0.1.0-preview`
 
-Run from `C:\Users\tanu\Desktop\Banix`:
+Run from the repository root (`Banix/`):
 
 ```powershell
 git push -u origin main

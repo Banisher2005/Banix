@@ -1,10 +1,59 @@
 #include "banix/ipc/preset_store.hpp"
 
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 
 namespace banix::ipc {
+namespace {
+
+bool readBool(const nlohmann::json& obj, const char* key, bool fallback, bool& corrupted) {
+  const auto it = obj.find(key);
+  if (it == obj.end()) return fallback;
+  if (!it->is_boolean()) {
+    corrupted = true;
+    return fallback;
+  }
+  return it->get<bool>();
+}
+
+float readFloat(const nlohmann::json& obj, const char* key, float fallback, bool& corrupted) {
+  const auto it = obj.find(key);
+  if (it == obj.end()) return fallback;
+  if (!it->is_number()) {
+    corrupted = true;
+    return fallback;
+  }
+  const float val = it->get<float>();
+  if (!std::isfinite(val)) {
+    corrupted = true;
+    return fallback;
+  }
+  return val;
+}
+
+std::size_t readIndex(const nlohmann::json& obj, const char* key, bool& corrupted) {
+  const auto it = obj.find(key);
+  if (it == obj.end() || !it->is_number_unsigned()) {
+    corrupted = true;
+    return static_cast<std::size_t>(999);
+  }
+  return it->get<std::size_t>();
+}
+
+std::string readString(const nlohmann::json& obj, const char* key, const std::string& fallback,
+                       bool& corrupted) {
+  const auto it = obj.find(key);
+  if (it == obj.end()) return fallback;
+  if (!it->is_string()) {
+    corrupted = true;
+    return fallback;
+  }
+  return it->get<std::string>();
+}
+
+}  // namespace
 
 std::filesystem::path PresetStore::defaultPresetsDir() {
 #if defined(_WIN32)
@@ -19,12 +68,29 @@ bool PresetStore::isValidPresetName(const std::string& name) {
   if (name.empty() || name.size() > 64) {
     return false;
   }
+  if (name.front() == ' ' || name.back() == ' ') {
+    return false;
+  }
   for (unsigned char c : name) {
     if (!(std::isalnum(c) || c == '-' || c == '_' || c == ' ')) {
       return false;
     }
   }
-  return name.find("..") == std::string::npos;
+  if (name.find("..") != std::string::npos) {
+    return false;
+  }
+  std::string upper;
+  upper.reserve(name.size());
+  for (unsigned char c : name) {
+    upper.push_back(static_cast<char>(std::toupper(c)));
+  }
+  static constexpr const char* kReserved[] = {
+      "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
+      "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"};
+  for (const char* r : kReserved) {
+    if (upper == r) return false;
+  }
+  return true;
 }
 
 bool PresetStore::save(const std::filesystem::path& dir, const std::string& name,
@@ -136,73 +202,126 @@ bool PresetStore::load(const std::filesystem::path& dir, const std::string& name
     outError = "invalid_preset_json";
     return false;
   }
-  if (root.value("version", 0u) != kPresetSchemaVersion) {
+  const auto verIt = root.find("version");
+  if (verIt == root.end() || !verIt->is_number_unsigned() ||
+      verIt->get<std::uint32_t>() != kPresetSchemaVersion) {
     outError = "preset_version_mismatch";
     return false;
   }
 
-  EngineStateModel candidate = outState;
-  candidate.policy = graph::RoutingPolicy();
+  try {
+    bool corrupted = false;
+    EngineStateModel candidate = outState;
+    candidate.policy = graph::RoutingPolicy();
 
-  if (root.contains("sources") && root["sources"].is_array()) {
-    for (const auto& item : root["sources"]) {
-      if (!item.is_object()) continue;
-      const std::size_t idx = item.value("index", static_cast<std::size_t>(999));
-      if (idx >= graph::kMaxSources) continue;
-      candidate.policy.setSourceGainDb(idx, item.value("gain_db", 0.0f));
-      candidate.policy.setSourceMuted(idx, item.value("muted", false));
-      candidate.policy.setSourceActive(idx, item.value("active", false));
-    }
-  }
-
-  if (root.contains("buses") && root["buses"].is_array()) {
-    for (const auto& item : root["buses"]) {
-      if (!item.is_object()) continue;
-      const std::size_t idx = item.value("index", static_cast<std::size_t>(999));
-      if (idx >= graph::kMaxBuses) continue;
-      candidate.policy.setBusGainDb(idx, item.value("gain_db", 0.0f));
-      candidate.policy.setBusMuted(idx, item.value("muted", false));
-      candidate.policy.setBusActive(idx, item.value("active", idx == 0 || idx == 2));
-      candidate.policy.setBusDelayMs(idx, item.value("delay_ms", 0.0f));
-      candidate.busDevices[idx] = item.value("device_id", std::string{});
-    }
-  }
-
-  if (root.contains("routes") && root["routes"].is_array()) {
-    for (const auto& item : root["routes"]) {
-      if (!item.is_object()) continue;
-      const std::size_t src = item.value("src", static_cast<std::size_t>(999));
-      const std::size_t bus = item.value("bus", static_cast<std::size_t>(999));
-      const float gainDb = item.value("gain_db", 0.0f);
-      const bool enabled = item.value("enabled", false);
-      const auto err = candidate.policy.setRoute(src, bus, gainDb, enabled);
-      if (err != graph::RouteError::Ok) {
-        outError = (err == graph::RouteError::MixMinusViolation) ? "mix_minus_violation"
-                                                                 : "invalid_route_in_preset";
+    if (const auto it = root.find("sources"); it != root.end()) {
+      if (!it->is_array()) {
+        outError = "invalid_preset_json";
         return false;
       }
+      for (const auto& item : *it) {
+        if (!item.is_object()) {
+          corrupted = true;
+          break;
+        }
+        const std::size_t idx = readIndex(item, "index", corrupted);
+        if (corrupted || idx >= graph::kMaxSources) {
+          corrupted = true;
+          break;
+        }
+        candidate.policy.setSourceGainDb(idx, readFloat(item, "gain_db", 0.0f, corrupted));
+        candidate.policy.setSourceMuted(idx, readBool(item, "muted", false, corrupted));
+        candidate.policy.setSourceActive(idx, readBool(item, "active", false, corrupted));
+        if (corrupted) break;
+      }
     }
-  }
 
-  if (root.contains("mic_chain") && root["mic_chain"].is_object()) {
-    const auto& mc = root["mic_chain"];
-    candidate.micChain.hpf.enabled = mc.value("hpf_enabled", true);
-    candidate.micChain.hpf.cutoffHz = mc.value("hpf_hz", 80.0f);
-    candidate.micChain.rnnoise.enabled = mc.value("rnnoise_enabled", true);
-    candidate.micChain.gate.enabled = mc.value("gate_enabled", true);
-    candidate.micChain.gate.openThresholdDb = mc.value("gate_open_db", -45.0f);
-    candidate.micChain.gate.closeThresholdDb = mc.value("gate_close_db", -50.0f);
-    candidate.micChain.compressor.enabled = mc.value("comp_enabled", true);
-    candidate.micChain.compressor.thresholdDb = mc.value("comp_threshold_db", -18.0f);
-    candidate.micChain.compressor.ratio = mc.value("comp_ratio", 3.0f);
-    candidate.micChain.compressor.makeupDb = mc.value("comp_makeup_db", 0.0f);
-    candidate.micChain.limiter.enabled = mc.value("limiter_enabled", true);
-    candidate.micChain.limiter.ceilingDb = mc.value("limiter_ceiling_db", -1.0f);
-  }
+    if (!corrupted) {
+      if (const auto it = root.find("buses"); it != root.end()) {
+        if (!it->is_array()) {
+          corrupted = true;
+        } else {
+          for (const auto& item : *it) {
+            if (!item.is_object()) {
+              corrupted = true;
+              break;
+            }
+            const std::size_t idx = readIndex(item, "index", corrupted);
+            if (corrupted || idx >= graph::kMaxBuses) {
+              corrupted = true;
+              break;
+            }
+            candidate.policy.setBusGainDb(idx, readFloat(item, "gain_db", 0.0f, corrupted));
+            candidate.policy.setBusMuted(idx, readBool(item, "muted", false, corrupted));
+            candidate.policy.setBusActive(idx, readBool(item, "active", idx == 0 || idx == 2, corrupted));
+            candidate.policy.setBusDelayMs(idx, readFloat(item, "delay_ms", 0.0f, corrupted));
+            candidate.busDevices[idx] = readString(item, "device_id", std::string{}, corrupted);
+            if (corrupted) break;
+          }
+        }
+      }
+    }
 
-  candidate.activePreset = name;
-  outState = std::move(candidate);
-  return true;
+    if (!corrupted) {
+      if (const auto it = root.find("routes"); it != root.end()) {
+        if (!it->is_array()) {
+          corrupted = true;
+        } else {
+          for (const auto& item : *it) {
+            if (!item.is_object()) {
+              corrupted = true;
+              break;
+            }
+            const std::size_t src = readIndex(item, "src", corrupted);
+            const std::size_t bus = readIndex(item, "bus", corrupted);
+            const float gainDb = readFloat(item, "gain_db", 0.0f, corrupted);
+            const bool enabled = readBool(item, "enabled", false, corrupted);
+            if (corrupted) break;
+            const auto err = candidate.policy.setRoute(src, bus, gainDb, enabled);
+            if (err != graph::RouteError::Ok) {
+              outError = (err == graph::RouteError::MixMinusViolation) ? "mix_minus_violation"
+                                                                       : "invalid_route_in_preset";
+              return false;
+            }
+          }
+        }
+      }
+    }
+
+    if (!corrupted) {
+      if (const auto it = root.find("mic_chain"); it != root.end()) {
+        if (!it->is_object()) {
+          corrupted = true;
+        } else {
+          const auto& mc = *it;
+          candidate.micChain.hpf.enabled = readBool(mc, "hpf_enabled", true, corrupted);
+          candidate.micChain.hpf.cutoffHz = readFloat(mc, "hpf_hz", 80.0f, corrupted);
+          candidate.micChain.rnnoise.enabled = readBool(mc, "rnnoise_enabled", true, corrupted);
+          candidate.micChain.gate.enabled = readBool(mc, "gate_enabled", true, corrupted);
+          candidate.micChain.gate.openThresholdDb = readFloat(mc, "gate_open_db", -45.0f, corrupted);
+          candidate.micChain.gate.closeThresholdDb = readFloat(mc, "gate_close_db", -50.0f, corrupted);
+          candidate.micChain.compressor.enabled = readBool(mc, "comp_enabled", true, corrupted);
+          candidate.micChain.compressor.thresholdDb = readFloat(mc, "comp_threshold_db", -18.0f, corrupted);
+          candidate.micChain.compressor.ratio = readFloat(mc, "comp_ratio", 3.0f, corrupted);
+          candidate.micChain.compressor.makeupDb = readFloat(mc, "comp_makeup_db", 0.0f, corrupted);
+          candidate.micChain.limiter.enabled = readBool(mc, "limiter_enabled", true, corrupted);
+          candidate.micChain.limiter.ceilingDb = readFloat(mc, "limiter_ceiling_db", -1.0f, corrupted);
+        }
+      }
+    }
+
+    if (corrupted) {
+      outError = "invalid_preset_json";
+      return false;
+    }
+
+    candidate.activePreset = name;
+    outState = std::move(candidate);
+    return true;
+  } catch (...) {
+    outError = "invalid_preset_json";
+    return false;
+  }
 }
 
 std::vector<std::string> PresetStore::list(const std::filesystem::path& dir) {

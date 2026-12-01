@@ -31,8 +31,11 @@ try {
         }
     }
 
-    if (Test-Path "C:\Users\tanu\vcpkg\vcpkg.exe") {
-        $env:VCPKG_ROOT = "C:\Users\tanu\vcpkg"
+    if (-not $env:VCPKG_ROOT) {
+        $userVcpkg = Join-Path $env:USERPROFILE "vcpkg"
+        if (Test-Path (Join-Path $userVcpkg "vcpkg.exe")) {
+            $env:VCPKG_ROOT = $userVcpkg
+        }
     }
 
     if (-not $SkipBuild) {

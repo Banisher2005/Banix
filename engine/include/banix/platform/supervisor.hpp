@@ -51,6 +51,9 @@ public:
   // Safe to call from any thread (e.g. when polling StreamHealth::deviceLost).
   void notifyStreamLost(const std::wstring& deviceId = {});
 
+  // Test helper: injects a synthetic SupervisorEvent onto the coalesce queue.
+  void notifyEventForTest(const SupervisorEvent& ev);
+
   std::uint64_t eventCount() const noexcept { return eventCount_.load(std::memory_order_relaxed); }
 
 private:

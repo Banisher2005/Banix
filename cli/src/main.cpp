@@ -91,6 +91,7 @@ int cmdListDevices() {
               << wideToUtf8(ep.friendlyName);
     if (ep.isDefaultConsole) std::cout << " (default-console)";
     if (ep.isDefaultCommunications) std::cout << " (default-comm)";
+    if (ep.enhancementsActive()) std::cout << " [APO/Enhancements ON]";
     std::cout << "\n    ID: " << wideToUtf8(ep.id) << "\n    Format: " << ep.mixFormat.sampleRate
               << " Hz, " << ep.mixFormat.channels << " ch, " << ep.mixFormat.bitsPerSample
               << "-bit " << (ep.mixFormat.isFloat ? "float" : (ep.mixFormat.isPcm ? "pcm" : "other"))

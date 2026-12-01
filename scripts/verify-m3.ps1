@@ -30,8 +30,11 @@ try {
         }
     }
 
-    if (Test-Path "C:\Users\tanu\vcpkg\vcpkg.exe") {
-        $env:VCPKG_ROOT = "C:\Users\tanu\vcpkg"
+    if (-not $env:VCPKG_ROOT) {
+        $userVcpkg = Join-Path $env:USERPROFILE "vcpkg"
+        if (Test-Path (Join-Path $userVcpkg "vcpkg.exe")) {
+            $env:VCPKG_ROOT = $userVcpkg
+        }
     }
 
     # Rule 7: re-run verify-m1 before every milestone gate to prevent regressions
@@ -40,10 +43,17 @@ try {
 
     $buildDir = Join-Path $RepoRoot "build\$Preset"
     $rtTests = Join-Path $buildDir "engine\tests\banix_rt_tests.exe"
+    $rtAllocTest = Join-Path $buildDir "engine\tests\banix_rt_alloc_test.exe"
     $wasapiTests = Join-Path $buildDir "engine\tests\banix_wasapi_tests.exe"
 
-    Write-Host "Running M3 DSP, Matrix Mixer, Mix-Minus, Delay, and IPC Protocol verification..."
-    & $rtTests --gtest_filter="MicChainStagesTest.*:DelayLineTest.*:RoutingPolicyTest.*:MatrixMixerTest.*:IpcProtocolTest.*"
+    if (Test-Path $rtAllocTest) {
+        Write-Host "Running RT zero-allocation guard test..."
+        & $rtAllocTest
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+
+    Write-Host "Running M3 DSP, Matrix Mixer, Mix-Minus, Delay, IPC Protocol, and Pitfalls verification..."
+    & $rtTests --gtest_filter="MicChainStagesTest.*:DelayLineTest.*:RoutingPolicyTest.*:MatrixMixerTest.*:IpcProtocolTest.*:PitfallsAuditTest.*"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     if (Test-Path $wasapiTests) {

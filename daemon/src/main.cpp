@@ -278,6 +278,8 @@ int main(int argc, char** argv) {
           {"sample_rate", ep.mixFormat.sampleRate},
           {"channels", ep.mixFormat.channels},
           {"default_console", ep.isDefaultConsole},
+          {"enhancements_known", ep.enhancementsKnown},
+          {"enhancements_enabled", ep.enhancementsActive()},
       });
     }
     return arr;
@@ -310,7 +312,14 @@ int main(int argc, char** argv) {
   banix::ipc::CommandRouter router(stateModel, presetDir, rtCb);
 
   banix::ipc::ShmMetersWriter shmWriter(shmName);
-  shmWriter.open();
+  if (!shmWriter.open()) {
+    std::cerr << "banixd: another instance already owns "
+              << wideToUtf8(shmName) << "; refusing to start.\n";
+    SetConsoleCtrlHandler(ctrlHandler, FALSE);
+    CloseHandle(gStopEvent);
+    gStopEvent = nullptr;
+    return 3;
+  }
 
   banix::ipc::PipeServer pipeServer(pipeName);
   pipeServer.start([&](const std::uint8_t* data, std::size_t len) {

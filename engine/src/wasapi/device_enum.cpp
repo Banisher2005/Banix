@@ -133,6 +133,16 @@ void appendFlowEndpoints(IMMDeviceEnumerator* enumerator, EDataFlow dataFlow, En
         ep.friendlyName = varName.pwszVal;
       }
       PropVariantClear(&varName);
+
+      // Read-only PKEY_AudioEndpoint_Disable_SysFx inspection (Pitfall P6: detect APOs without mutating).
+      PROPVARIANT varSysFx;
+      PropVariantInit(&varSysFx);
+      if (SUCCEEDED(props->GetValue(PKEY_AudioEndpoint_Disable_SysFx, &varSysFx)) &&
+          varSysFx.vt == VT_UI4) {
+        ep.enhancementsKnown = true;
+        ep.enhancementsDisabled = (varSysFx.ulVal != ENDPOINT_SYSFX_ENABLED);
+      }
+      PropVariantClear(&varSysFx);
     }
 
     ComPtr<IAudioClient> client;

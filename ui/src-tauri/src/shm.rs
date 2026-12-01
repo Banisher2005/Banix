@@ -85,6 +85,9 @@ pub fn read_shm_snapshot(shm_name: &str) -> MetersEventPayload {
     };
 
     let wide: Vec<u16> = OsStr::new(shm_name).encode_wide().chain(Some(0)).collect();
+    // SAFETY: Calling Win32 OpenFileMappingW / MapViewOfFile with FILE_MAP_READ against a null-
+    // terminated UTF-16 name; checks handles for null before volatile-reading POD BanixShmMeters
+    // of exact mapped byte size and immediately unmaps + closes handles before returning.
     unsafe {
         let handle = OpenFileMappingW(FILE_MAP_READ, 0, wide.as_ptr());
         if handle.is_null() {

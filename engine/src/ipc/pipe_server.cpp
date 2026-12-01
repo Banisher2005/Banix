@@ -9,8 +9,11 @@
 #include <windows.h>
 #include <sddl.h>
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <vector>
 
@@ -178,10 +181,26 @@ void PipeServer::runLoop() {
         PIPE_UNLIMITED_INSTANCES, 64 * 1024, 64 * 1024, 0, sd ? &sa : nullptr);
   };
 
-  std::vector<std::thread> clients;
+  struct ClientWorker {
+    std::thread th;
+    std::shared_ptr<std::atomic<bool>> done;
+  };
+  std::vector<ClientWorker> clients;
+  auto reapFinishedClients = [&]() {
+    clients.erase(std::remove_if(clients.begin(), clients.end(),
+                                 [](ClientWorker& w) {
+                                   if (w.done && w.done->load(std::memory_order_acquire)) {
+                                     if (w.th.joinable()) w.th.join();
+                                     return true;
+                                   }
+                                   return false;
+                                 }),
+                  clients.end());
+  };
   HANDLE pipe = createPipeInstance();
 
   while (WaitForSingleObject(stopEv, 0) == WAIT_TIMEOUT) {
+    reapFinishedClients();
     if (pipe == INVALID_HANDLE_VALUE) {
       if (WaitForSingleObject(stopEv, 20) == WAIT_OBJECT_0) break;
       pipe = createPipeInstance();
@@ -221,41 +240,45 @@ void PipeServer::runLoop() {
     HANDLE clientPipe = pipe;
     pipe = createPipeInstance();
 
-    clients.emplace_back([this, clientPipe, stopEv]() {
-      while (WaitForSingleObject(stopEv, 0) == WAIT_TIMEOUT) {
-        std::uint32_t len = 0;
-        if (!readExactOverlapped(clientPipe, stopEv, &len, sizeof(len))) {
-          break;
-        }
-        if (len == 0 || len > kMaxFrameBytes) {
-          const auto errFrame = encodeFrame(makeResponse(false, "", "invalid_frame_size"));
-          writeExactOverlapped(clientPipe, stopEv, errFrame.data(), errFrame.size());
-          break;
-        }
+    auto doneFlag = std::make_shared<std::atomic<bool>>(false);
+    clients.push_back(ClientWorker{
+        std::thread([this, clientPipe, stopEv, doneFlag]() {
+          while (WaitForSingleObject(stopEv, 0) == WAIT_TIMEOUT) {
+            std::uint32_t len = 0;
+            if (!readExactOverlapped(clientPipe, stopEv, &len, sizeof(len))) {
+              break;
+            }
+            if (len == 0 || len > kMaxFrameBytes) {
+              const auto errFrame = encodeFrame(makeResponse(false, "", "invalid_frame_size"));
+              writeExactOverlapped(clientPipe, stopEv, errFrame.data(), errFrame.size());
+              break;
+            }
 
-        std::vector<std::uint8_t> payload(len);
-        if (!readExactOverlapped(clientPipe, stopEv, payload.data(), len)) {
-          break;
-        }
+            std::vector<std::uint8_t> payload(len);
+            if (!readExactOverlapped(clientPipe, stopEv, payload.data(), len)) {
+              break;
+            }
 
-        const nlohmann::json resp = handler_(payload.data(), payload.size());
-        const auto respFrame = encodeFrame(resp);
-        if (!writeExactOverlapped(clientPipe, stopEv, respFrame.data(), respFrame.size())) {
-          break;
-        }
-      }
+            const nlohmann::json resp = handler_(payload.data(), payload.size());
+            const auto respFrame = encodeFrame(resp);
+            if (!writeExactOverlapped(clientPipe, stopEv, respFrame.data(), respFrame.size())) {
+              break;
+            }
+          }
 
-      FlushFileBuffers(clientPipe);
-      DisconnectNamedPipe(clientPipe);
-      CloseHandle(clientPipe);
-    });
+          FlushFileBuffers(clientPipe);
+          DisconnectNamedPipe(clientPipe);
+          CloseHandle(clientPipe);
+          doneFlag->store(true, std::memory_order_release);
+        }),
+        std::move(doneFlag)});
   }
 
   if (pipe != INVALID_HANDLE_VALUE) {
     CloseHandle(pipe);
   }
-  for (auto& t : clients) {
-    if (t.joinable()) t.join();
+  for (auto& c : clients) {
+    if (c.th.joinable()) c.th.join();
   }
   if (connectEv) CloseHandle(connectEv);
   if (sd) LocalFree(sd);

@@ -240,4 +240,10 @@ void Supervisor::notifyStreamLost(const std::wstring& deviceId) {
   }
 }
 
+void Supervisor::notifyEventForTest(const SupervisorEvent& ev) {
+  if (impl_) {
+    impl_->pushEvent(ev);
+  }
+}
+
 }  // namespace banix::platform

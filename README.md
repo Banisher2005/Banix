@@ -24,6 +24,23 @@ Low-latency Windows audio routing daemon (`banixd`), headless calibration harnes
 
 ---
 
+## Honest Scope & Verification Status (`v0.1.0-preview`)
+
+### What Works Out of the Box
+- **Engine, Matrix Mixer & DSP (`banixd`, `banixctl`):** Lock-free `SpscFrameRing`, MMCSS `"Pro Audio"` + FTZ/DAZ guards, PI clock-drift + dynamic `libsoxr` resampler, zero-allocation RT DSP (`80 Hz HPF -> RNNoise (nnnoiseless) -> Gate -> Compressor -> Limiter`), `N x M` Matrix Mixer with per-bus `0–250 ms` delay alignment and automatic `B1` Mix-Minus enforcement (`Chat` never leaks into `B1`).
+- **Windows Integration:** Per-app Process Loopback excluding `banixd`, `IAudioPolicyConfigFactory` app routing (`Win10 1803+ / Win11`), read-only APO/Enhancements detection (`PKEY_AudioEndpoint_Disable_SysFx`), EcoQoS opt-out, crash-safe default-device backup/restore (`DefaultDeviceGuard`), current-user-ACL named pipe (`\\.\pipe\banix-control`), single-writer shared-memory meters (`Local\banix-meters`), JSON presets, and Inno Setup installer/uninstaller.
+- **Console UI (`banix-ui`):** 30 Hz live meters, channel strips, routing matrix with locked Mix-Minus, Voice Clarity + Advanced DSP drawer, per-app assignment, push-to-play / `RegisterHotKey` support, and full WebView2 process exit on window close while `banixd` stays in the tray.
+
+### What Needs VB-Cable (Optional on `v0.1.0-preview` Until `v0.2.0`)
+- Because `v0.1.0-preview` ships without a kernel audio driver, exposing a **virtual microphone** (routing Banix's processed `B1` Mix-Minus stream into Discord, OBS, or Zoom) or virtual playback cables (`System/Game/Chat/Media/Aux`) requires **VB-Cable** (`DriverEndpoints` automatically detects `CABLE Input` / `CABLE Output`) until `banixdrv.sys` ships in **`v0.2.0`**.
+
+### What Is Unverified / Pending Human Execution
+- **Physical Hardware 30-Min Soak & Listening Test (`H-001`):** Build host lacks VB-Cable and has Windows desktop microphone privacy disabled (`E_ACCESSDENIED`); synthetic `clock-skew-sim` ±200 ppm + `glitch-detect` acceptance passes (`xruns = 0`), while real physical mic + USB hot-unplug listening requires user verification (`.\scripts\run-m1-hw-soak.ps1`).
+- **Remote GitHub Actions CI (`H-002`):** Runs once pushed to `origin`.
+- **Kernel Driver Build, VM Signing & WHQL Attestation (`H-003`–`H-006`, `v0.2.0`):** `banixdrv.sys` is source-complete in [`driver/`](driver/), but WDK `10.0.26100.0` and an EV code-signing certificate are absent on the build host; Driver Verifier, HVCI, and OBS/Discord virtual-cable verification await VM/WHQL execution (see [`docs/PITFALLS_STATUS.md`](docs/PITFALLS_STATUS.md) and [`docs/BLOCKERS.md`](docs/BLOCKERS.md)).
+
+---
+
 ## Quick Start (`v0.1.0-preview`)
 
 1. Download **`Banix-Setup-0.1.0-preview.exe`** (or the portable `.zip`) from Releases and run it (no Administrator prompt or reboot required).

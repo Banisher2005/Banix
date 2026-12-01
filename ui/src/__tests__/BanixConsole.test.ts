@@ -3,7 +3,9 @@ import { describe, it, expect, vi } from 'vitest';
 import App from '../App.svelte';
 import type { BanixIpcTransport } from '../lib/ipc';
 
-function makeMockTransport(): BanixIpcTransport & { calls: Array<{ cmd: string; args?: Record<string, unknown> }> } {
+function makeMockTransport(
+  micPrivacyDenied = false,
+): BanixIpcTransport & { calls: Array<{ cmd: string; args?: Record<string, unknown> }> } {
   const calls: Array<{ cmd: string; args?: Record<string, unknown> }> = [];
   return {
     calls,
@@ -14,6 +16,7 @@ function makeMockTransport(): BanixIpcTransport & { calls: Array<{ cmd: string; 
           ok: true,
           data: {
             active_preset: 'default',
+            mic_privacy_denied: micPrivacyDenied,
             sources: [
               { index: 0, role: 0, gain_db: 0, muted: false, active: true },
               { index: 1, role: 1, gain_db: 0, muted: false, active: true },
@@ -89,5 +92,15 @@ describe('Banix Console UI', () => {
     await fireEvent.input(presetInput, { target: { value: 'stream' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }));
     expect(transport.calls.some((c) => c.cmd === 'SavePreset' && c.args?.name === 'stream')).toBe(true);
+  });
+
+  it('shows P5 microphone privacy banner and opens ms-settings when denied', async () => {
+    const transport = makeMockTransport(true);
+    render(App, { props: { transport } });
+
+    const btn = await screen.findByRole('button', { name: 'Open Microphone Privacy' });
+    expect(screen.getByText('Microphone access was denied by Windows Privacy settings.')).toBeTruthy();
+    await fireEvent.click(btn);
+    expect(transport.openMicPrivacySettings).toHaveBeenCalledTimes(1);
   });
 });

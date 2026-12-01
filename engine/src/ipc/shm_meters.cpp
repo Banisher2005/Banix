@@ -7,9 +7,14 @@
 #  define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <sddl.h>
 
 #include <chrono>
 #include <cstring>
+
+#if defined(_MSC_VER)
+#  pragma comment(lib, "advapi32.lib")
+#endif
 
 namespace banix::ipc {
 
@@ -19,9 +24,29 @@ ShmMetersWriter::~ShmMetersWriter() { close(); }
 
 bool ShmMetersWriter::open() {
   if (view_) return true;
-  HANDLE hMap = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
+
+  SECURITY_ATTRIBUTES sa{};
+  sa.nLength = sizeof(sa);
+  sa.bInheritHandle = FALSE;
+  PSECURITY_DESCRIPTOR sd = nullptr;
+  if (ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:(A;;GA;;;OW)", SDDL_REVISION_1, &sd,
+                                                         nullptr)) {
+    sa.lpSecurityDescriptor = sd;
+  }
+
+  SetLastError(ERROR_SUCCESS);
+  HANDLE hMap = CreateFileMappingW(INVALID_HANDLE_VALUE, sd ? &sa : nullptr, PAGE_READWRITE, 0,
                                    sizeof(BanixShmMeters), name_.c_str());
+  const DWORD createErr = GetLastError();
+  if (sd) {
+    LocalFree(sd);
+  }
   if (!hMap) {
+    return false;
+  }
+  // Single-writer safety: refuse opening an existing shared-memory mapping as a second writer.
+  if (createErr == ERROR_ALREADY_EXISTS) {
+    CloseHandle(hMap);
     return false;
   }
   void* ptr = MapViewOfFile(hMap, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(BanixShmMeters));

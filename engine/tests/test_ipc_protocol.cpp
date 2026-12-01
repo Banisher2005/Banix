@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <vector>
 
 namespace {
@@ -104,10 +105,10 @@ TEST(IpcProtocolTest, FuzzDecoderNeverCrashesOnMalformedOrRandomPayloads) {
   const std::uint8_t oneByte = 0x80;
   EXPECT_FALSE(banix::ipc::decodePayload(&oneByte, banix::ipc::kMaxFrameBytes + 1).ok);
 
-  // Deterministic LCG fuzzing across 2000 corrupted/random payloads
+  // Deterministic seeded PRNG fuzzing across 20000 corrupted/random MsgPack payloads
   std::uint32_t rng = 0xDEADBEEFu;
-  for (int iter = 0; iter < 2000; ++iter) {
-    const std::size_t len = (rng % 128) + 1;
+  for (int iter = 0; iter < 20000; ++iter) {
+    const std::size_t len = (rng % 160) + 1;
     std::vector<std::uint8_t> buf(len);
     for (std::size_t i = 0; i < len; ++i) {
       rng = rng * 1664525u + 1013904223u;
@@ -117,6 +118,66 @@ TEST(IpcProtocolTest, FuzzDecoderNeverCrashesOnMalformedOrRandomPayloads) {
     EXPECT_TRUE(resp.is_object());
     EXPECT_EQ(resp["v"], banix::ipc::kProtocolVersion);
   }
+}
+
+TEST(IpcProtocolTest, RejectsPresetPathTraversalAndCorruptedPresetFiles) {
+  const auto tmpDir = std::filesystem::temp_directory_path() / "banix_preset_security_test";
+  std::filesystem::remove_all(tmpDir);
+  std::filesystem::create_directories(tmpDir);
+
+  banix::ipc::EngineStateModel state;
+  banix::ipc::CommandRouter router(state, tmpDir);
+
+  // Path traversal & reserved Windows device names
+  const std::vector<std::string> badNames = {
+      "",
+      "../escape",
+      "..\\..\\windows\\system32\\cmd",
+      "sub/name",
+      "sub\\name",
+      "C:evil",
+      "CON",
+      "nul",
+      "COM1",
+      "LPT3",
+      "   ",
+      " leading",
+      "trailing ",
+  };
+  for (const auto& name : badNames) {
+    std::string err;
+    EXPECT_FALSE(banix::ipc::PresetStore::save(tmpDir, name, state, err)) << "name=" << name;
+    EXPECT_FALSE(banix::ipc::PresetStore::load(tmpDir, name, state, err)) << "name=" << name;
+
+    const auto fSave = banix::ipc::encodeFrame({{"v", 1}, {"id", "p"}, {"cmd", "SavePreset"}, {"name", name}});
+    EXPECT_FALSE(router.handleRawPayload(fSave.data() + 4, fSave.size() - 4).value("ok", true));
+  }
+
+  // Corrupted preset payloads (syntax errors, wrong field types, non-finite numbers, mix-minus route)
+  const std::vector<std::string> corruptJsons = {
+      "{truncated_json",
+      "[]",
+      R"({"version": 99})",
+      R"({"version": "1"})",
+      R"({"version": 1, "sources": "not_an_array"})",
+      R"({"version": 1, "sources": [{"index": 0, "gain_db": "not_float"}]})",
+      R"({"version": 1, "buses": [{"index": 0, "delay_ms": 1e309}]})",
+      R"({"version": 1, "mic_chain": {"hpf_hz": "bad"}})",
+      R"({"version": 1, "routes": [{"src": 3, "bus": 2, "gain_db": 0.0, "enabled": true}]})",
+  };
+  state.policy.setBusDelayMs(0, 7.5f);
+  for (std::size_t i = 0; i < corruptJsons.size(); ++i) {
+    const auto path = tmpDir / "corrupt.json";
+    {
+      std::ofstream ofs(path, std::ios::binary | std::ios::trunc);
+      ofs << corruptJsons[i];
+    }
+    std::string err;
+    EXPECT_FALSE(banix::ipc::PresetStore::load(tmpDir, "corrupt", state, err)) << "case=" << i;
+    EXPECT_FLOAT_EQ(state.policy.snapshot().buses[0].delayMs, 7.5f);
+  }
+
+  std::filesystem::remove_all(tmpDir);
 }
 
 }  // namespace

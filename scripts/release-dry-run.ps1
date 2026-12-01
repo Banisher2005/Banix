@@ -32,8 +32,11 @@ try {
         }
     }
 
-    if (Test-Path "C:\Users\tanu\vcpkg\vcpkg.exe") {
-        $env:VCPKG_ROOT = "C:\Users\tanu\vcpkg"
+    if (-not $env:VCPKG_ROOT) {
+        $userVcpkg = Join-Path $env:USERPROFILE "vcpkg"
+        if (Test-Path (Join-Path $userVcpkg "vcpkg.exe")) {
+            $env:VCPKG_ROOT = $userVcpkg
+        }
     }
 
     if (-not $SkipBuild) {
@@ -46,7 +49,7 @@ try {
         Write-Host "Building UI frontend and Tauri binary..."
         npm --prefix ui run build
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        cargo build --release --manifest-path ui\src-tauri\Cargo.toml
+        cargo build --release --locked --manifest-path ui\src-tauri\Cargo.toml
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 

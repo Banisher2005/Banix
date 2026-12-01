@@ -6,6 +6,7 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <thread>
 
 namespace {
@@ -97,6 +98,52 @@ TEST(SupervisorTest, DisablesEcoQosAndDeliversEventsCleanly) {
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
   EXPECT_EQ(received.load(), 1);
+  sup.stop();
+}
+
+TEST(SupervisorTest, HandlesCorruptedCrashBackupAndChurnAndPowerResumeEvents) {
+  // Corrupted crash backup JSON must never throw or corrupt defaults
+  const auto badBackup =
+      std::filesystem::temp_directory_path() / "banix_corrupt_backup_test.json";
+  {
+    std::ofstream ofs(badBackup, std::ios::binary | std::ios::trunc);
+    ofs << "{broken_json";
+  }
+  MockDefaultDeviceBackend backend;
+  EXPECT_FALSE(banix::platform::DefaultDeviceGuard::recoverFromCrashBackup(backend, badBackup));
+
+  {
+    std::ofstream ofs(badBackup, std::ios::binary | std::ios::trunc);
+    ofs << R"({"banix_id": 123, "prev_console": []})";
+  }
+  EXPECT_FALSE(banix::platform::DefaultDeviceGuard::recoverFromCrashBackup(backend, badBackup));
+  std::filesystem::remove(badBackup);
+
+  banix::platform::Supervisor sup;
+  std::atomic<int> removedCount{0};
+  std::atomic<int> defaultChangedCount{0};
+  std::atomic<int> resumeCount{0};
+  ASSERT_TRUE(sup.start([&](const banix::platform::SupervisorEvent& ev) {
+    using K = banix::platform::SupervisorEventKind;
+    if (ev.kind == K::DeviceRemoved) removedCount.fetch_add(1);
+    if (ev.kind == K::DefaultDeviceChanged) defaultChangedCount.fetch_add(1);
+    if (ev.kind == K::PowerResume) resumeCount.fetch_add(1);
+  }));
+
+  sup.notifyEventForTest({banix::platform::SupervisorEventKind::DeviceRemoved, L"{usb-mic}"});
+  sup.notifyEventForTest(
+      {banix::platform::SupervisorEventKind::DefaultDeviceChanged, L"{new-speakers}"});
+  sup.notifyEventForTest({banix::platform::SupervisorEventKind::PowerResume, L""});
+
+  for (int i = 0; i < 40 &&
+                  (removedCount.load() == 0 || defaultChangedCount.load() == 0 ||
+                   resumeCount.load() == 0);
+       ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  EXPECT_EQ(removedCount.load(), 1);
+  EXPECT_EQ(defaultChangedCount.load(), 1);
+  EXPECT_EQ(resumeCount.load(), 1);
   sup.stop();
 }
 

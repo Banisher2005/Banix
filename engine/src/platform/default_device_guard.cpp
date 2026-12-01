@@ -217,14 +217,18 @@ bool DefaultDeviceGuard::recoverFromCrashBackup(IDefaultDeviceBackend& backend,
     if (!ifs) return false;
     j = nlohmann::json::parse(ifs, nullptr, false);
   }
-  if (j.is_discarded()) {
+  if (j.is_discarded() || !j.is_object()) {
     std::filesystem::remove(backupJsonPath, ec);
     return false;
   }
 
-  const std::wstring banixId = utf8ToWide(j.value("banix_id", ""));
-  const std::wstring prevConsole = utf8ToWide(j.value("prev_console", ""));
-  const std::wstring prevComm = utf8ToWide(j.value("prev_comm", ""));
+  auto strField = [&](const char* key) -> std::string {
+    const auto it = j.find(key);
+    return (it != j.end() && it->is_string()) ? it->get<std::string>() : std::string{};
+  };
+  const std::wstring banixId = utf8ToWide(strField("banix_id"));
+  const std::wstring prevConsole = utf8ToWide(strField("prev_console"));
+  const std::wstring prevComm = utf8ToWide(strField("prev_comm"));
 
   bool restored = false;
   std::wstring curConsole;

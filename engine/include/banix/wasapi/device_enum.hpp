@@ -27,7 +27,14 @@ struct EndpointInfo {
   EndpointFlow flow{EndpointFlow::Render};
   bool isDefaultConsole{false};
   bool isDefaultCommunications{false};
+  bool enhancementsKnown{false};
+  bool enhancementsDisabled{false};
   MixFormatInfo mixFormat;
+
+  // True when Windows audio enhancements / driver APOs are known to be enabled (Pitfall P6).
+  [[nodiscard]] bool enhancementsActive() const noexcept {
+    return enhancementsKnown && !enhancementsDisabled;
+  }
 };
 
 // Enumerates active WASAPI endpoints (read-only; never changes system audio settings).

@@ -28,7 +28,7 @@ jobs:
           node-version: '22'
 
       - name: Install Inno Setup 6
-        run: choco install innosetup -y --no-progress
+        run: choco install innosetup --version=6.7.3 -y --no-progress
 
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
@@ -44,8 +44,8 @@ jobs:
           npm --prefix ui ci
           npm --prefix ui test
           npm --prefix ui run build
-          cargo test --manifest-path ui/src-tauri/Cargo.toml
-          cargo build --release --manifest-path ui/src-tauri/Cargo.toml
+          cargo test --locked --manifest-path ui/src-tauri/Cargo.toml
+          cargo build --release --locked --manifest-path ui/src-tauri/Cargo.toml
 
       - name: Package Release Installer, Portable Zip & Checksums
         shell: pwsh

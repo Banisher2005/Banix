@@ -12,7 +12,7 @@ endif()
 add_custom_command(
   OUTPUT "${RNNOISE_STATIC_LIB}"
   COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${RNNOISE_TARGET_DIR}"
-          "${CARGO_EXECUTABLE}" build --release --manifest-path "${RNNOISE_FFI_DIR}/Cargo.toml"
+          "${CARGO_EXECUTABLE}" build --release --locked --manifest-path "${RNNOISE_FFI_DIR}/Cargo.toml"
   DEPENDS "${RNNOISE_FFI_DIR}/Cargo.toml" "${RNNOISE_FFI_DIR}/src/lib.rs"
   COMMENT "Building banix_rnnoise (nnnoiseless BSD-3-Clause) static library"
   VERBATIM

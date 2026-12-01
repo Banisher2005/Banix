@@ -78,6 +78,7 @@
       connected = true;
       const d = stateResp.data as Record<string, unknown>;
       if (typeof d.active_preset === 'string') activePreset = d.active_preset;
+      if (typeof d.mic_privacy_denied === 'boolean') micAccessDenied = d.mic_privacy_denied;
       if (Array.isArray(d.sources)) {
         sources = (d.sources as SourceState[]).slice(0, 6).map((s, i) => ({
           ...s,
