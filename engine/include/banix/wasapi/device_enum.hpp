@@ -1,0 +1,39 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace banix::wasapi {
+
+enum class EndpointFlow {
+  Render,
+  Capture,
+};
+
+struct MixFormatInfo {
+  std::uint32_t sampleRate{0};
+  std::uint16_t channels{0};
+  std::uint16_t bitsPerSample{0};
+  std::uint16_t formatTag{0};
+  bool isFloat{false};
+  bool isPcm{false};
+};
+
+struct EndpointInfo {
+  std::wstring id;
+  std::wstring friendlyName;
+  EndpointFlow flow{EndpointFlow::Render};
+  bool isDefaultConsole{false};
+  bool isDefaultCommunications{false};
+  MixFormatInfo mixFormat;
+};
+
+// Enumerates active WASAPI endpoints (read-only; never changes system audio settings).
+std::vector<EndpointInfo> enumerateActiveEndpoints(std::optional<EndpointFlow> filter = std::nullopt);
+
+std::optional<EndpointInfo> findEndpointByIdOrName(const std::wstring& query,
+                                                   std::optional<EndpointFlow> filter = std::nullopt);
+
+}  // namespace banix::wasapi

@@ -3,9 +3,9 @@
 ## Human-Only Items (Milestone 1)
 
 ### H-001: Real-Hardware 30-Minute Soak & Listening Test with VB-Cable
-- **Why human-only:** Requires physical microphone + installed VB-Cable virtual device + audible/hardware playback & listening verification without altering host Windows audio settings programmatically.
+- **Why human-only:** Requires physical microphone (with desktop app microphone access enabled in Windows Privacy), installed VB-Cable virtual device (not currently present per `probe-wasapi`), and audible/hardware listening verification without altering host Windows settings programmatically.
 - **Exact steps to run:**
-  1. Ensure **VB-Cable** is installed (do not modify default Windows devices permanently if testing interactively).
+  1. Ensure **VB-Cable** is installed and **Microphone access for desktop apps** is enabled (`ms-settings:privacy-microphone`; `probe-wasapi` currently sees `0x80070005` `E_ACCESSDENIED` on `Microphone Array (AMD Audio Device)`).
   2. Set physical mic to `44.1 kHz` and target playback endpoint to `48 kHz` in Windows Sound settings.
   3. Run `scripts\probe-devices.ps1` (or `banixctl list-devices`) to find `--mic`, `--app-endpoint`, and `--out` (VB-Cable `CABLE Input`) IDs.
   4. Run a 30-minute soak while playing a `1000 Hz` sine tone into the app endpoint and recording `CABLE Output` (or using `--dump-wav`):

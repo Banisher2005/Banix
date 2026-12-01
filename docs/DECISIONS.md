@@ -31,3 +31,8 @@ This log records conservative engineering decisions made when the specification 
 - **What:** Tuned `DriftController` gains from starting values (`2.0e-4`, `2.0e-7`) to `kp_ = 5.0e-3`, `ki_ = 2.5e-6`.
 - **Why:** Closed-loop simulation (`test_drift_controller`) showed the starting gains had damping ratio `zeta ≈ 0.15` and ~207 s oscillation period, dipping ring fill from `960` down to `116` frames under `-200 ppm` skew. With `kp = 5.0e-3, ki = 2.5e-6`, `zeta ≈ 1.07` (critically damped), tracking `±200 ppm` with minimal overshoot and `< 5 ppm` per-callback slew.
 - **How to reverse:** Adjust `kp_` / `ki_` in `engine/include/banix/rt/drift_controller.hpp`.
+
+## D-007: Re-activate fresh `IAudioClient` on `IAudioClient3` fallback (`0x88890021` on loopback)
+- **What:** In `InitLowLatencyShared`, if `IAudioClient3::InitializeSharedAudioStream` fails (or when `loopback == true`), activate a fresh `IAudioClient` (or skip `InitializeSharedAudioStream` for loopback) and call `IAudioClient::Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 0, 0, mixFmt, nullptr)`.
+- **Why:** `tools/probe-wasapi` empirically proved on Realtek(R) Audio that `IAudioClient3::InitializeSharedAudioStream` with `AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK` fails with `0x88890021` (`AUDCLNT_E_INVALID_DEVICE_PERIOD`), while `IAudioClient::Initialize` succeeds with `S_OK` (`bufFrames=1126`).
+- **How to reverse:** Update `InitLowLatencyShared` in `engine/include/banix/wasapi/streams.hpp`.

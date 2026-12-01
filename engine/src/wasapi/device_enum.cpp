@@ -1,0 +1,198 @@
+#include "banix/wasapi/device_enum.hpp"
+
+#ifndef NOMINMAX
+#  define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#  define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <initguid.h>
+#include <propsys.h>
+#include <audioclient.h>
+#include <functiondiscoverykeys_devpkey.h>
+#include <ksmedia.h>
+#include <mmdeviceapi.h>
+#include <mmreg.h>
+#include <wrl/client.h>
+
+#include <algorithm>
+#include <cwctype>
+
+namespace banix::wasapi {
+namespace {
+
+using Microsoft::WRL::ComPtr;
+
+struct ComApartment {
+  HRESULT hr{E_FAIL};
+  ComApartment() noexcept : hr(CoInitializeEx(nullptr, COINIT_MULTITHREADED)) {}
+  ~ComApartment() noexcept {
+    if (SUCCEEDED(hr)) {
+      CoUninitialize();
+    }
+  }
+  ComApartment(const ComApartment&) = delete;
+  ComApartment& operator=(const ComApartment&) = delete;
+};
+
+struct CoTaskMemWaveFormatGuard {
+  WAVEFORMATEX* ptr{nullptr};
+  ~CoTaskMemWaveFormatGuard() noexcept {
+    if (ptr) {
+      CoTaskMemFree(ptr);
+    }
+  }
+};
+
+std::wstring getDefaultDeviceId(IMMDeviceEnumerator* enumerator, EDataFlow flow, ERole role) {
+  ComPtr<IMMDevice> dev;
+  if (FAILED(enumerator->GetDefaultAudioEndpoint(flow, role, &dev)) || !dev) {
+    return {};
+  }
+  LPWSTR rawId = nullptr;
+  if (FAILED(dev->GetId(&rawId)) || !rawId) {
+    return {};
+  }
+  std::wstring id(rawId);
+  CoTaskMemFree(rawId);
+  return id;
+}
+
+MixFormatInfo parseMixFormat(const WAVEFORMATEX* fmt) {
+  MixFormatInfo info{};
+  if (!fmt) {
+    return info;
+  }
+  info.sampleRate = fmt->nSamplesPerSec;
+  info.channels = fmt->nChannels;
+  info.bitsPerSample = fmt->wBitsPerSample;
+  info.formatTag = fmt->wFormatTag;
+
+  if (fmt->wFormatTag == WAVE_FORMAT_IEEE_FLOAT) {
+    info.isFloat = true;
+  } else if (fmt->wFormatTag == WAVE_FORMAT_PCM) {
+    info.isPcm = true;
+  } else if (fmt->wFormatTag == WAVE_FORMAT_EXTENSIBLE &&
+             fmt->cbSize >= sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX)) {
+    const auto* ext = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(fmt);
+    if (IsEqualGUID(ext->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT)) {
+      info.isFloat = true;
+    } else if (IsEqualGUID(ext->SubFormat, KSDATAFORMAT_SUBTYPE_PCM)) {
+      info.isPcm = true;
+    }
+  }
+  return info;
+}
+
+std::wstring toLower(std::wstring s) {
+  std::transform(s.begin(), s.end(), s.begin(),
+                 [](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
+  return s;
+}
+
+void appendFlowEndpoints(IMMDeviceEnumerator* enumerator, EDataFlow dataFlow, EndpointFlow flow,
+                         std::vector<EndpointInfo>& out) {
+  const std::wstring defConsole = getDefaultDeviceId(enumerator, dataFlow, eConsole);
+  const std::wstring defComm = getDefaultDeviceId(enumerator, dataFlow, eCommunications);
+
+  ComPtr<IMMDeviceCollection> coll;
+  if (FAILED(enumerator->EnumAudioEndpoints(dataFlow, DEVICE_STATE_ACTIVE, &coll)) || !coll) {
+    return;
+  }
+
+  UINT count = 0;
+  if (FAILED(coll->GetCount(&count))) {
+    return;
+  }
+
+  for (UINT i = 0; i < count; ++i) {
+    ComPtr<IMMDevice> dev;
+    if (FAILED(coll->Item(i, &dev)) || !dev) {
+      continue;
+    }
+
+    EndpointInfo ep{};
+    ep.flow = flow;
+
+    LPWSTR rawId = nullptr;
+    if (SUCCEEDED(dev->GetId(&rawId)) && rawId) {
+      ep.id = rawId;
+      CoTaskMemFree(rawId);
+    }
+
+    ep.isDefaultConsole = !ep.id.empty() && ep.id == defConsole;
+    ep.isDefaultCommunications = !ep.id.empty() && ep.id == defComm;
+
+    ComPtr<IPropertyStore> props;
+    if (SUCCEEDED(dev->OpenPropertyStore(STGM_READ, &props)) && props) {
+      PROPVARIANT varName;
+      PropVariantInit(&varName);
+      if (SUCCEEDED(props->GetValue(PKEY_Device_FriendlyName, &varName)) &&
+          varName.vt == VT_LPWSTR && varName.pwszVal) {
+        ep.friendlyName = varName.pwszVal;
+      }
+      PropVariantClear(&varName);
+    }
+
+    ComPtr<IAudioClient> client;
+    if (SUCCEEDED(dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
+                                reinterpret_cast<void**>(client.GetAddressOf()))) &&
+        client) {
+      CoTaskMemWaveFormatGuard fmtGuard;
+      if (SUCCEEDED(client->GetMixFormat(&fmtGuard.ptr)) && fmtGuard.ptr) {
+        ep.mixFormat = parseMixFormat(fmtGuard.ptr);
+      }
+    }
+
+    out.push_back(std::move(ep));
+  }
+}
+
+}  // namespace
+
+std::vector<EndpointInfo> enumerateActiveEndpoints(std::optional<EndpointFlow> filter) {
+  ComApartment com;
+  std::vector<EndpointInfo> out;
+  if (FAILED(com.hr) && com.hr != RPC_E_CHANGED_MODE) {
+    return out;
+  }
+
+  ComPtr<IMMDeviceEnumerator> enumerator;
+  if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                              __uuidof(IMMDeviceEnumerator),
+                              reinterpret_cast<void**>(enumerator.GetAddressOf()))) ||
+      !enumerator) {
+    return out;
+  }
+
+  if (!filter.has_value() || *filter == EndpointFlow::Render) {
+    appendFlowEndpoints(enumerator.Get(), eRender, EndpointFlow::Render, out);
+  }
+  if (!filter.has_value() || *filter == EndpointFlow::Capture) {
+    appendFlowEndpoints(enumerator.Get(), eCapture, EndpointFlow::Capture, out);
+  }
+  return out;
+}
+
+std::optional<EndpointInfo> findEndpointByIdOrName(const std::wstring& query,
+                                                   std::optional<EndpointFlow> filter) {
+  if (query.empty()) {
+    return std::nullopt;
+  }
+  const auto endpoints = enumerateActiveEndpoints(filter);
+  for (const auto& ep : endpoints) {
+    if (ep.id == query) {
+      return ep;
+    }
+  }
+  const std::wstring qLower = toLower(query);
+  for (const auto& ep : endpoints) {
+    if (toLower(ep.friendlyName).find(qLower) != std::wstring::npos) {
+      return ep;
+    }
+  }
+  return std::nullopt;
+}
+
+}  // namespace banix::wasapi
