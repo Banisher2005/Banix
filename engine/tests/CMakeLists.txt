@@ -6,6 +6,7 @@ add_executable(banix_rt_tests
   test_rt_guard.cpp
   test_drift_controller.cpp
   test_resampler.cpp
+  test_mic_chain.cpp
   test_m1_mixer.cpp
 )
 target_link_libraries(banix_rt_tests PRIVATE banix_graph GTest::gtest_main)

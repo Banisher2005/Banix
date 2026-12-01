@@ -7,6 +7,7 @@ target_compile_features(banix_rt INTERFACE cxx_std_20)
 
 add_library(banix_dsp STATIC
   src/resampler.cpp
+  src/dsp/mic_chain.cpp
 )
 target_include_directories(banix_dsp
   PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -14,7 +15,7 @@ target_include_directories(banix_dsp
 )
 target_link_libraries(banix_dsp
   PUBLIC banix_rt
-  PRIVATE ${SOXR_LIBRARY}
+  PRIVATE ${SOXR_LIBRARY} banix_rnnoise
 )
 target_compile_features(banix_dsp PUBLIC cxx_std_20)
 

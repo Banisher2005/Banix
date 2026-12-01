@@ -19,6 +19,10 @@ if(BANIX_BUILD_TESTS)
   enable_testing()
 endif()
 
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rnnoise_ffi/CMakeLists.txt")
+  add_subdirectory(third_party/rnnoise_ffi)
+endif()
+
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/engine/CMakeLists.txt")
   add_subdirectory(engine)
 endif()

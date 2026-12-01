@@ -36,3 +36,13 @@ This log records conservative engineering decisions made when the specification 
 - **What:** In `InitLowLatencyShared`, if `IAudioClient3::InitializeSharedAudioStream` fails (or when `loopback == true`), activate a fresh `IAudioClient` (or skip `InitializeSharedAudioStream` for loopback) and call `IAudioClient::Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 0, 0, mixFmt, nullptr)`.
 - **Why:** `tools/probe-wasapi` empirically proved on Realtek(R) Audio that `IAudioClient3::InitializeSharedAudioStream` with `AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK` fails with `0x88890021` (`AUDCLNT_E_INVALID_DEVICE_PERIOD`), while `IAudioClient::Initialize` succeeds with `S_OK` (`bufFrames=1126`).
 - **How to reverse:** Update `InitLowLatencyShared` in `engine/include/banix/wasapi/streams.hpp`.
+
+## D-008: `nnnoiseless` (BSD-3-Clause) staticlib for cross-platform RNNoise
+- **What:** Build `third_party/rnnoise_ffi` using `cargo` and `nnnoiseless = "0.5.2"` (`default-features = false`, BSD-3-Clause, derived from Xiph RNNoise with embedded weights) exposing a C ABI (`banix_rnnoise_create/destroy/process_frame`).
+- **Why:** vcpkg's `rnnoise` port is marked `"supports": "!windows & !arm"` because it relies on autotools (`vcpkg-make`). Using `nnnoiseless` via `cargo` avoids non-package-manager network downloads, works identically on Windows MSVC and Linux CI, and executes 480-sample 48 kHz RNNoise denoising with zero RT-thread allocations.
+- **How to reverse:** Replace `third_party/rnnoise_ffi` target linkage with upstream C `rnnoise` if/when built with CMake on Windows.
+
+## D-009: `nlohmann-json` for MessagePack IPC and JSON presets
+- **What:** Use `nlohmann-json` (`vcpkg.json`) in C++ for both MessagePack binary IPC encoding/decoding (`json::to_msgpack`/`from_msgpack`) and versioned JSON presets (`%APPDATA%\Banix`), paired with `rmp-serde` + `serde_json` in the Rust Tauri shell.
+- **Why:** Single small header-only vcpkg dependency that covers both MessagePack and JSON without Boost macro overhead while preserving standard MessagePack wire interoperability.
+- **How to reverse:** Swap `nlohmann::json` serialization in `engine/src/ipc/` for `msgpack-cxx` or FlatBuffers while keeping `ipc/schema/` unchanged.
