@@ -90,7 +90,7 @@ std::size_t SoxrResampler::processFromRing(rt::SpscFrameRing& ring, float* out,
     std::size_t blockOut = 0;
     bool hadUnderrunThisBlock = false;
 
-    for (int iter = 0; iter < 16 && blockOut < blockTarget; ++iter) {
+    for (int iter = 0; iter < 32 && blockOut < blockTarget; ++iter) {
       const std::size_t remOut = blockTarget - blockOut;
       if (pendingCount_ == 0) {
         pendingOffset_ = 0;
@@ -100,8 +100,27 @@ std::size_t SoxrResampler::processFromRing(rt::SpscFrameRing& ring, float* out,
         pendingOffset_ = 0;
       }
 
+      std::size_t idone = 0;
+      std::size_t odone = 0;
+
+      // Always drain any surplus samples already buffered inside soxr before pulling from ring.
+      if (iter == 0) {
+        const soxr_error_t drainErr =
+            soxr_process(soxr_, inBuf_.data(), 0, &idone,
+                         out + (totalOut + blockOut) * channels_, remOut, &odone);
+        blockOut += odone;
+        if (odone > 0) {
+          realOut += odone;
+        }
+        if (drainErr != nullptr || blockOut >= blockTarget) {
+          continue;
+        }
+      }
+
+      const std::size_t stillNeedOut = blockTarget - blockOut;
+      // Use floor() so we never over-feed soxr's internal FIFO beyond what the output block needs.
       const std::size_t estIn = std::clamp<std::size_t>(
-          static_cast<std::size_t>(std::ceil(static_cast<double>(remOut) * ioRatio)), 1,
+          static_cast<std::size_t>(std::floor(static_cast<double>(stillNeedOut) * ioRatio)), 1,
           maxInFrames_);
 
       if (pendingCount_ < estIn) {
@@ -110,18 +129,7 @@ std::size_t SoxrResampler::processFromRing(rt::SpscFrameRing& ring, float* out,
         pendingCount_ += got;
       }
 
-      std::size_t idone = 0;
-      std::size_t odone = 0;
-
       if (pendingCount_ == 0) {
-        // Try draining any samples already buffered inside soxr without signaling EOF (in != NULL).
-        soxr_process(soxr_, inBuf_.data(), 0, &idone,
-                     out + (totalOut + blockOut) * channels_, remOut, &odone);
-        blockOut += odone;
-        if (blockOut >= blockTarget) {
-          break;
-        }
-
         // True underrun: feed silence through resampler so output decays smoothly.
         std::memset(inBuf_.data(), 0, estIn * channels_ * sizeof(float));
         pendingCount_ = estIn;
@@ -134,7 +142,7 @@ std::size_t SoxrResampler::processFromRing(rt::SpscFrameRing& ring, float* out,
 
       const soxr_error_t err =
           soxr_process(soxr_, inBuf_.data() + pendingOffset_ * channels_, pendingCount_, &idone,
-                       out + (totalOut + blockOut) * channels_, remOut, &odone);
+                       out + (totalOut + blockOut) * channels_, stillNeedOut, &odone);
       pendingOffset_ += idone;
       pendingCount_ -= idone;
       if (pendingCount_ == 0) {
