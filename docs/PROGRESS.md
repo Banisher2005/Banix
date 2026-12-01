@@ -58,8 +58,8 @@
 - [x] **P1.3** Build host-safe `scripts/e2e-real-audio.ps1` (snapshot & restore defaults + watchdog; real signal -> `banixd` -> real/VB-Cable outputs -> WAV `glitch-detect` over `>= 5 min`; multi-output delay/mute/gain, Mic->B1 mix-minus, DSP noise-floor difference, process loopback of scripted player) and capture `docs/EVIDENCE/p1-*`; fix every real failure; push milestone
 
 ### P2: Daemon <-> UI Contract Proven on Real Stack (Zero Fake Data)
-- [ ] **P2.1** Auto-start `banixd.exe` cleanly from `banix-ui.exe` if offline (one-click/auto-launch with sibling path lookup), remove/compile-gate all fabricated/mock UI state
-- [ ] **P2.2** End-to-end integration test spawning real `banixd` + real `banix-ui` proving device list, live signal meters, fader -> real WAV level change, mute, routing toggle, preset round-trip, UI crash survival, UI reconnect after daemon restart (`docs/EVIDENCE/p2-*`); push
+- [x] **P2.1** Auto-start `banixd.exe` cleanly from `banix-ui.exe` if offline (one-click/auto-launch with sibling path lookup), remove/compile-gate all fabricated/mock UI state
+- [x] **P2.2** End-to-end integration test spawning real `banixd` + real `banix-ui` proving device list, live signal meters, fader -> real WAV level change, mute, routing toggle, preset round-trip, UI crash survival, UI reconnect after daemon restart (`docs/EVIDENCE/p2-*`); push
 
 ### P3: UI Redesign & Mandatory Visual QA Loop
 - [ ] **P3.1** Implement design tokens CSS (calm Sonar/Wave Link dark + optional light theme, Segoe UI Variable, 8px grid, WCAG AA contrast, keyboard navigation + focus rings, 60 fps interpolated meters)

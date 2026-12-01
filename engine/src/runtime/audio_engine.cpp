@@ -85,6 +85,8 @@ struct SourceSlot {
 };
 
 struct BusSlot {
+  graph::MatrixMixer* mixerPtr{nullptr};
+  std::size_t busIndex{0};
   std::string deviceId;
   std::unique_ptr<rt::SpscFrameRing> ring;
   std::unique_ptr<rt::DriftController> drift;
@@ -95,7 +97,7 @@ struct BusSlot {
   std::uint32_t devSampleRate{48000};
   std::uint32_t devChannels{2};
   bool active{false};
-  bool directA1{false};
+  bool directMaster{false};
   std::atomic<std::uint64_t> callbacks{0};
 };
 
@@ -122,14 +124,15 @@ struct AudioEngine::Impl {
 
   HANDLE fallbackStop{nullptr};
   std::thread fallbackThread;
+  std::size_t activeMasterBus{graph::kMaxBuses};
 
   HANDLE synthStop{nullptr};
   std::thread synthThread;
 
-  static void pullDirectA1(void* ctx, float* out, std::uint32_t frames) noexcept {
-    auto* self = static_cast<Impl*>(ctx);
-    self->mixer->processBlock(frames, out, 0);
-    self->buses[0].callbacks.fetch_add(1, std::memory_order_relaxed);
+  static void pullDirectMaster(void* ctx, float* out, std::uint32_t frames) noexcept {
+    auto* slot = static_cast<BusSlot*>(ctx);
+    slot->mixerPtr->processBlock(frames, out, slot->busIndex);
+    slot->callbacks.fetch_add(1, std::memory_order_relaxed);
   }
 
   static void pullSlaveBus(void* ctx, float* out, std::uint32_t frames) noexcept {
@@ -160,17 +163,44 @@ struct AudioEngine::Impl {
     }
   }
 
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#  define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+
   void ensureClockMasterLocked() {
-    const bool hasDirectA1 = buses[0].active && buses[0].directA1 && buses[0].worker.joinable();
-    if (hasDirectA1) {
+    if (activeMasterBus < graph::kMaxBuses && buses[activeMasterBus].active &&
+        buses[activeMasterBus].directMaster && buses[activeMasterBus].worker.joinable()) {
       stopFallbackPumpLocked();
       return;
     }
+    activeMasterBus = graph::kMaxBuses;
     if (!fallbackThread.joinable() && !opts.synthetic) {
       fallbackStop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
       fallbackThread = std::thread([this]() {
         rt::RtThreadScope rtScope;
         std::vector<float> scratch(kEngineBlockFrames * kEngineChannels, 0.0f);
+
+        HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr,
+                                              CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                              TIMER_ALL_ACCESS);
+        if (!timer) {
+          timer = CreateWaitableTimerW(nullptr, FALSE, nullptr);
+        }
+        if (timer) {
+          LARGE_INTEGER due{};
+          due.QuadPart = -100000LL;  // 10 ms initial relative due time
+          if (SetWaitableTimer(timer, &due, 10, nullptr, nullptr, FALSE)) {
+            HANDLE waits[2] = {fallbackStop, timer};
+            while (WaitForMultipleObjects(2, waits, FALSE, INFINITE) == WAIT_OBJECT_0 + 1) {
+              mixer->processBlock(kEngineBlockFrames, scratch.data(), 0);
+            }
+            CancelWaitableTimer(timer);
+            CloseHandle(timer);
+            return;
+          }
+          CloseHandle(timer);
+        }
+
         auto nextTick = std::chrono::steady_clock::now();
         while (WaitForSingleObject(fallbackStop, 0) == WAIT_TIMEOUT) {
           mixer->processBlock(kEngineBlockFrames, scratch.data(), 0);
@@ -204,7 +234,7 @@ struct AudioEngine::Impl {
   void stopBusLocked(std::size_t b) {
     if (b >= graph::kMaxBuses) return;
     auto& slot = buses[b];
-    if (b > 0 || !slot.directA1) {
+    if (!slot.directMaster) {
       mixer->bindBusOutRing(b, nullptr);
     }
     if (slot.stopEvent) {
@@ -218,12 +248,32 @@ struct AudioEngine::Impl {
       slot.stopEvent = nullptr;
     }
     slot.active = false;
-    slot.directA1 = false;
+    slot.directMaster = false;
+    if (activeMasterBus == b) {
+      activeMasterBus = graph::kMaxBuses;
+    }
+  }
+
+  void promoteReplacementMasterLocked() {
+    if (activeMasterBus < graph::kMaxBuses) return;
+    for (std::size_t k = 0; k < graph::kMaxBuses; ++k) {
+      if (buses[k].active && !buses[k].deviceId.empty() && buses[k].deviceId != "none" &&
+          buses[k].devSampleRate == static_cast<std::uint32_t>(kEngineRate) &&
+          buses[k].devChannels == kEngineChannels) {
+        const std::string devId = buses[k].deviceId;
+        startBusLocked(k, devId);
+        return;
+      }
+    }
+    ensureClockMasterLocked();
   }
 
   bool startBusLocked(std::size_t b, const std::string& deviceId) {
+    const bool wasMaster = (activeMasterBus == b);
     stopBusLocked(b);
     auto& slot = buses[b];
+    slot.mixerPtr = mixer.get();
+    slot.busIndex = b;
     slot.deviceId = deviceId;
     if (state) {
       state->busDevices[b] = deviceId;
@@ -234,13 +284,10 @@ struct AudioEngine::Impl {
         state->policy.setBusActive(b, false);
         mixer->publishRouting(state->policy.snapshot());
       }
-      if (b == 0) ensureClockMasterLocked();
+      if (wasMaster || activeMasterBus >= graph::kMaxBuses) {
+        promoteReplacementMasterLocked();
+      }
       return true;
-    }
-
-    // Pause fallback/bus0 cleanly before modifying bus 0 clock ownership
-    if (b == 0) {
-      stopFallbackPumpLocked();
     }
 
     wasapi::ComThreadScope com;
@@ -249,7 +296,7 @@ struct AudioEngine::Impl {
                                 __uuidof(IMMDeviceEnumerator),
                                 reinterpret_cast<void**>(enumerator.GetAddressOf()))) ||
         !enumerator) {
-      if (b == 0) ensureClockMasterLocked();
+      if (wasMaster || activeMasterBus >= graph::kMaxBuses) promoteReplacementMasterLocked();
       return false;
     }
 
@@ -265,7 +312,7 @@ struct AudioEngine::Impl {
     if (FAILED(hr) || !dev) {
       ipc::FileLogger::instance().warn("engine", "Bus " + std::to_string(b) +
                                                      " device not found: " + deviceId);
-      if (b == 0) ensureClockMasterLocked();
+      if (wasMaster || activeMasterBus >= graph::kMaxBuses) promoteReplacementMasterLocked();
       return false;
     }
 
@@ -287,7 +334,7 @@ struct AudioEngine::Impl {
       if (stopEv) CloseHandle(stopEv);
       ipc::FileLogger::instance().warn("engine", "Bus " + std::to_string(b) +
                                                      " render init failed hr=" + formatHex(hr));
-      if (b == 0) ensureClockMasterLocked();
+      if (wasMaster || activeMasterBus >= graph::kMaxBuses) promoteReplacementMasterLocked();
       return false;
     }
 
@@ -295,25 +342,40 @@ struct AudioEngine::Impl {
     slot.devChannels = mixFmt->nChannels;
     CoTaskMemFree(mixFmt);
 
-    const bool useDirectA1 =
-        (b == 0 && slot.devSampleRate == static_cast<std::uint32_t>(kEngineRate) &&
+    const bool canDirect =
+        (slot.devSampleRate == static_cast<std::uint32_t>(kEngineRate) &&
          slot.devChannels == kEngineChannels);
+    // Become direct WASAPI master if no master is currently running or this is A1 (bus 0) taking priority.
+    const bool useDirectMaster =
+        canDirect && (activeMasterBus >= graph::kMaxBuses || (b == 0 && activeMasterBus > 0));
+
+    std::size_t demotedOldMaster = graph::kMaxBuses;
+    std::string demotedOldDev;
+    if (useDirectMaster) {
+      if (activeMasterBus < graph::kMaxBuses && activeMasterBus != b) {
+        demotedOldMaster = activeMasterBus;
+        demotedOldDev = buses[demotedOldMaster].deviceId;
+        stopBusLocked(demotedOldMaster);
+      }
+      stopFallbackPumpLocked();
+      activeMasterBus = b;
+    }
 
     slot.health.deviceLost.store(false, std::memory_order_relaxed);
     slot.health.running.store(false, std::memory_order_relaxed);
     slot.health.lastHr.store(S_OK, std::memory_order_relaxed);
     slot.stopEvent = stopEv;
     slot.active = true;
-    slot.directA1 = useDirectA1;
+    slot.directMaster = useDirectMaster;
 
-    if (!useDirectA1) {
+    if (!useDirectMaster) {
       slot.ring = std::make_unique<rt::SpscFrameRing>(kEngineChannels, kRingCapacityFrames);
-      const double targetFill = std::max(960.0, static_cast<double>(periodFrames) * 2.0);
+      // 30 ms (3x 10 ms) buffer headroom prevents beat-phase underruns when master runs 512f (10.67 ms) vs 480f slave.
+      const double targetFill = std::max(1440.0, static_cast<double>(periodFrames) * 3.0);
       slot.drift = std::make_unique<rt::DriftController>(targetFill, 500.0);
       slot.resampler = std::make_unique<dsp::SoxrResampler>(
           kEngineRate, static_cast<double>(slot.devSampleRate), slot.devChannels,
           std::max<std::size_t>(2048, bufFrames + 256), 500.0);
-      // Seed initial half-target silence so slave render bus starts with zero startup underrun.
       slot.ring->writeSilence(static_cast<std::size_t>(targetFill));
       mixer->bindBusOutRing(b, slot.ring.get());
     } else {
@@ -326,10 +388,10 @@ struct AudioEngine::Impl {
     }
 
     slot.worker = std::thread(
-        [this, b, client, renderClient, ev, stopEv, bufFrames, useDirectA1]() mutable {
-          if (useDirectA1) {
+        [this, b, client, renderClient, ev, stopEv, bufFrames, useDirectMaster]() mutable {
+          if (useDirectMaster) {
             wasapi::RenderLoop(client.Get(), renderClient.Get(), ev, stopEv, bufFrames,
-                               &Impl::pullDirectA1, this, buses[b].health);
+                               &Impl::pullDirectMaster, &buses[b], buses[b].health);
           } else {
             wasapi::RenderLoop(client.Get(), renderClient.Get(), ev, stopEv, bufFrames,
                                &Impl::pullSlaveBus, &buses[b], buses[b].health);
@@ -343,9 +405,12 @@ struct AudioEngine::Impl {
         "engine", "Started bus " + std::to_string(b) + " dev=" + slot.deviceId + " rate=" +
                       std::to_string(slot.devSampleRate) + " ch=" +
                       std::to_string(slot.devChannels) + " period=" +
-                      std::to_string(periodFrames) + " directA1=" + (useDirectA1 ? "1" : "0"));
+                      std::to_string(periodFrames) + " directMaster=" + (useDirectMaster ? "1" : "0"));
 
     ensureClockMasterLocked();
+    if (demotedOldMaster < graph::kMaxBuses && !demotedOldDev.empty()) {
+      startBusLocked(demotedOldMaster, demotedOldDev);
+    }
     return true;
   }
 
@@ -361,19 +426,21 @@ struct AudioEngine::Impl {
     }
 
     // Temporarily pause master pump while rebinding mixer->bindSourceRing(s, ...)
-    const bool hadA1 = buses[0].active;
-    const std::string savedA1 = buses[0].deviceId;
-    if (hadA1 && buses[0].directA1) {
-      stopBusLocked(0);
+    const std::size_t savedMaster = activeMasterBus;
+    const std::string savedMasterDev =
+        (savedMaster < graph::kMaxBuses && buses[savedMaster].active) ? buses[savedMaster].deviceId
+                                                                      : std::string{};
+    if (savedMaster < graph::kMaxBuses && buses[savedMaster].directMaster) {
+      stopBusLocked(savedMaster);
     } else {
       stopFallbackPumpLocked();
     }
 
     auto restoreClock = [&]() {
-      if (hadA1 && !savedA1.empty() && savedA1 != "none") {
-        startBusLocked(0, savedA1);
+      if (savedMaster < graph::kMaxBuses && !savedMasterDev.empty() && savedMasterDev != "none") {
+        startBusLocked(savedMaster, savedMasterDev);
       } else {
-        ensureClockMasterLocked();
+        promoteReplacementMasterLocked();
       }
     };
 
@@ -488,8 +555,8 @@ struct AudioEngine::Impl {
     slot.channels = ch;
     slot.ring = std::make_unique<rt::SpscFrameRing>(ch, kRingCapacityFrames);
     const double targetFill =
-        std::max(960.0, static_cast<double>(periodFrames) * 2.0 * (static_cast<double>(sr) / 48000.0));
-    slot.ring->writeSilence(static_cast<std::size_t>(targetFill * 0.5));
+        std::max(1440.0, static_cast<double>(periodFrames) * 3.0 * (static_cast<double>(sr) / 48000.0));
+    slot.ring->writeSilence(static_cast<std::size_t>(targetFill));
     mixer->bindSourceRing(s, slot.ring.get(), static_cast<double>(sr), ch, targetFill);
 
     slot.health.deviceLost.store(false, std::memory_order_relaxed);

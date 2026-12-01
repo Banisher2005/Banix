@@ -40,8 +40,26 @@ function makeMockTransport(
       if (cmd === 'ListPresets') {
         return { ok: true, data: { presets: ['default', 'gaming'] } };
       }
+      if (cmd === 'ListSessions') {
+        return {
+          ok: true,
+          data: {
+            sessions: [
+              {
+                pid: 4242,
+                name: 'game.exe',
+                display_name: 'Game App',
+                endpoint_id: 'ep-1',
+                active: true,
+                channel: -1,
+              },
+            ],
+          },
+        };
+      }
       return { ok: true, data: {} };
     },
+    startEngine: vi.fn(async () => ({ ok: true })),
     openMicPrivacySettings: vi.fn(async () => {}),
   };
 }
@@ -102,5 +120,39 @@ describe('Banix Console UI', () => {
     expect(screen.getByText('Microphone access was denied by Windows Privacy settings.')).toBeTruthy();
     await fireEvent.click(btn);
     expect(transport.openMicPrivacySettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows honest offline engine panel with zero fake strips until banixd responds', async () => {
+    let online = false;
+    const startEngine = vi.fn(async () => {
+      online = true;
+      return { ok: true };
+    });
+    const offlineTransport: BanixIpcTransport = {
+      async sendCommand(cmd: string) {
+        if (!online) return { ok: false, error: 'banixd_not_running' };
+        if (cmd === 'GetState') {
+          return {
+            ok: true,
+            data: {
+              active_preset: 'default',
+              sources: [{ index: 0, role: 0, gain_db: 0, muted: false, active: true }],
+              buses: [{ index: 0, gain_db: 0, muted: false, active: true, delay_ms: 0, device_id: '' }],
+              routes: [],
+            },
+          };
+        }
+        return { ok: true, data: { devices: [], presets: ['default'], sessions: [] } };
+      },
+      startEngine,
+      openMicPrivacySettings: vi.fn(async () => {}),
+    };
+
+    render(App, { props: { transport: offlineTransport } });
+    const startBtn = await screen.findByRole('button', { name: 'Start Audio Engine' });
+    expect(screen.queryByTestId('channel-strip-0')).toBeNull();
+    await fireEvent.click(startBtn);
+    expect(startEngine).toHaveBeenCalledTimes(1);
+    await screen.findByTestId('channel-strip-0');
   });
 });

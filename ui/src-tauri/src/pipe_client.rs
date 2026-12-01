@@ -3,6 +3,19 @@ use serde_json::Value;
 pub const BANIX_PIPE_DEFAULT_NAME: &str = r"\\.\pipe\banix-control";
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
+pub fn effective_pipe_name() -> String {
+    std::env::var("BANIX_PIPE")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| BANIX_PIPE_DEFAULT_NAME.to_string())
+}
+
+pub fn probe_daemon(pipe_name: &str) -> bool {
+    let ping = serde_json::json!({ "v": 1, "id": "probe", "cmd": "Ping" });
+    let resp = send_pipe_request(pipe_name, &ping);
+    resp.get("ok").and_then(|v| v.as_bool()).unwrap_or(false)
+}
+
 pub fn encode_frame(val: &Value) -> Result<Vec<u8>, String> {
     let payload = rmp_serde::to_vec_named(val).map_err(|e| format!("msgpack encode: {e}"))?;
     if payload.len() > MAX_FRAME_BYTES {
@@ -32,9 +45,25 @@ pub fn send_pipe_request(pipe_name: &str, req: &Value) -> Value {
         Err(e) => return serde_json::json!({ "ok": false, "error": e }),
     };
 
-    let mut file = match OpenOptions::new().read(true).write(true).open(pipe_name) {
-        Ok(f) => f,
-        Err(_) => return serde_json::json!({ "ok": false, "error": "banixd_not_running" }),
+    let mut opened = None;
+    for attempt in 0..12 {
+        match OpenOptions::new().read(true).write(true).open(pipe_name) {
+            Ok(f) => {
+                opened = Some(f);
+                break;
+            }
+            Err(e) if e.raw_os_error() == Some(231) && attempt < 11 => {
+                // ERROR_PIPE_BUSY: brief backoff while banixd recycles pipe instance.
+                std::thread::sleep(std::time::Duration::from_millis(15));
+            }
+            Err(_) => {
+                return serde_json::json!({ "ok": false, "error": "banixd_not_running" });
+            }
+        }
+    }
+    let mut file = match opened {
+        Some(f) => f,
+        None => return serde_json::json!({ "ok": false, "error": "banixd_not_running" }),
     };
 
     if file.write_all(&frame).is_err() || file.flush().is_err() {

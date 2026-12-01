@@ -66,6 +66,15 @@ export interface AppAssignment {
   channel: number;
 }
 
+export interface LiveSession {
+  pid: number;
+  name: string;
+  display_name: string;
+  endpoint_id: string;
+  active: boolean;
+  channel: number;
+}
+
 export interface AudioDevice {
   id: string;
   name: string;
@@ -91,6 +100,7 @@ export const BUS_NAMES = ['A1 Headphones', 'A2 Speakers', 'B1 Virtual Mic', 'B2 
 export interface BanixIpcTransport {
   sendCommand(cmd: string, args?: Record<string, unknown>): Promise<Record<string, unknown>>;
   openMicPrivacySettings(): Promise<void>;
+  startEngine?(): Promise<Record<string, unknown>>;
 }
 
 const isTauri = () =>
@@ -100,12 +110,19 @@ const isTauri = () =>
 export const tauriTransport: BanixIpcTransport = {
   async sendCommand(cmd: string, args: Record<string, unknown> = {}) {
     if (!isTauri()) {
-      return { ok: false, error: 'offline_preview' };
+      return { ok: false, error: 'banixd_not_running' };
     }
     const { invoke } = await import('@tauri-apps/api/core');
     return await invoke<Record<string, unknown>>('ipc_command', {
       payload: { v: 1, id: String(Date.now()), cmd, ...args },
     });
+  },
+  async startEngine() {
+    if (!isTauri()) {
+      return { ok: false, error: 'tauri_unavailable' };
+    }
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<Record<string, unknown>>('start_engine');
   },
   async openMicPrivacySettings() {
     if (!isTauri()) return;

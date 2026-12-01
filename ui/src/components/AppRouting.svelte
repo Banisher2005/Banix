@@ -1,8 +1,9 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
-  import { SOURCE_NAMES, type AppAssignment } from '../lib/ipc';
+  import { SOURCE_NAMES, type AppAssignment, type LiveSession } from '../lib/ipc';
 
   export let apps: AppAssignment[] = [];
+  export let sessions: LiveSession[] = [];
   export let policyAvailable = true;
 
   let pidInput = '';
@@ -20,15 +21,51 @@
     pidInput = '';
     exeInput = '';
   }
+
+  function onSessionChannelChange(session: LiveSession, e: Event) {
+    const channel = Number((e.currentTarget as HTMLSelectElement).value);
+    if (!Number.isFinite(channel) || channel < 1) return;
+    dispatch('assign', {
+      pid: session.pid,
+      exe: session.display_name || session.name || `PID ${session.pid}`,
+      channel,
+    });
+  }
 </script>
 
 <section class="card" aria-label="App routing">
   <div class="head">
     <h2>Per-App Routing</h2>
     <span class="badge" class:unavailable={!policyAvailable}>
-      {policyAvailable ? 'AudioPolicyConfig Ready' : 'Fallback: Process Loopback'}
+      {policyAvailable ? 'Process Loopback Active' : 'Fallback Mode'}
     </span>
   </div>
+
+  {#if sessions.length > 0}
+    <ul class="session-list" data-testid="live-sessions-list">
+      {#each sessions as s}
+        <li class="session-row">
+          <span class="session-info">
+            <span class="dot" class:active={s.active}></span>
+            <span>{s.display_name || s.name}</span>
+            <span class="pid">PID {s.pid}</span>
+          </span>
+          <select
+            aria-label={`Assign ${s.name} (${s.pid}) to channel`}
+            value={s.channel >= 1 ? s.channel : ''}
+            on:change={(e) => onSessionChannelChange(s, e)}
+          >
+            <option value="">Default System</option>
+            {#each SOURCE_NAMES.slice(1, 7) as name, i}
+              <option value={i + 1}>{name}</option>
+            {/each}
+          </select>
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <p class="empty-note">No active app audio streams detected yet. Play audio in any app to see it here.</p>
+  {/if}
 
   <div class="assign-form">
     <input type="number" min="1" placeholder="PID" bind:value={pidInput} aria-label="App PID" />
@@ -101,12 +138,44 @@
     background: #1f242d;
     cursor: pointer;
   }
-  .app-list {
+  .app-list,
+  .session-list {
     list-style: none;
-    margin: 10px 0 0;
+    margin: 0 0 10px;
     padding: 0;
     display: flex;
     flex-direction: column;
+    gap: 6px;
+  }
+  .session-row {
+    align-items: center;
+    gap: 8px;
+  }
+  .session-info {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #4b5563;
+  }
+  .dot.active {
+    background: #4ade80;
+  }
+  .pid {
+    font-size: 11px;
+    color: #8b93a6;
+  }
+  .empty-note {
+    margin: 0 0 10px;
+    font-size: 12px;
+    color: #8b93a6;
+  }
+  .app-list {
+    margin: 10px 0 0;
     gap: 4px;
   }
   li {
