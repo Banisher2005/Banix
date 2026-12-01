@@ -1,4 +1,5 @@
 #include "banix/graph/matrix_mixer.hpp"
+#include "banix/ipc/file_logger.hpp"
 #include "banix/ipc/pipe_server.hpp"
 #include "banix/ipc/preset_store.hpp"
 #include "banix/ipc/protocol.hpp"
@@ -227,6 +228,11 @@ int main(int argc, char** argv) {
     }
   }
 
+  banix::ipc::FileLogger::instance().init("banixd");
+  banix::ipc::FileLogger::instance().info(
+      "daemon", std::string("banixd starting headless=") + (headless ? "1" : "0") +
+                    " synthetic=" + (synthetic ? "1" : "0"));
+
   banix::platform::disableEcoQos();
   {
     banix::platform::Win32DefaultDeviceBackend backend;
@@ -313,6 +319,8 @@ int main(int argc, char** argv) {
 
   banix::ipc::ShmMetersWriter shmWriter(shmName);
   if (!shmWriter.open()) {
+    banix::ipc::FileLogger::instance().error(
+        "shm", "Another instance already owns " + wideToUtf8(shmName) + "; refusing to start.");
     std::cerr << "banixd: another instance already owns "
               << wideToUtf8(shmName) << "; refusing to start.\n";
     SetConsoleCtrlHandler(ctrlHandler, FALSE);
@@ -322,13 +330,27 @@ int main(int argc, char** argv) {
   }
 
   banix::ipc::PipeServer pipeServer(pipeName);
-  pipeServer.start([&](const std::uint8_t* data, std::size_t len) {
-    std::lock_guard<std::mutex> lock(routerMutex);
-    return router.handleRawPayload(data, len);
-  });
+  if (!pipeServer.start([&](const std::uint8_t* data, std::size_t len) {
+        std::lock_guard<std::mutex> lock(routerMutex);
+        const auto resp = router.handleRawPayload(data, len);
+        if (!resp.value("ok", false)) {
+          banix::ipc::FileLogger::instance().warn(
+              "pipe", "IPC error=" + resp.value("error", std::string("unknown")));
+        }
+        return resp;
+      })) {
+    banix::ipc::FileLogger::instance().error("pipe",
+                                             "Failed to start PipeServer on " + wideToUtf8(pipeName));
+  } else {
+    banix::ipc::FileLogger::instance().info("pipe", "Listening on " + wideToUtf8(pipeName));
+  }
 
   banix::platform::Supervisor supervisor;
-  supervisor.start([](const banix::platform::SupervisorEvent&) {});
+  supervisor.start([](const banix::platform::SupervisorEvent& ev) {
+    banix::ipc::FileLogger::instance().info(
+        "supervisor", "event kind=" + std::to_string(static_cast<int>(ev.kind)) +
+                          " dev=" + wideToUtf8(ev.deviceId));
+  });
 
   std::thread synthThread;
   if (synthetic) {
@@ -376,6 +398,7 @@ int main(int argc, char** argv) {
   supervisor.stop();
   pipeServer.stop();
   shmWriter.close();
+  banix::ipc::FileLogger::instance().info("daemon", "banixd shutdown complete");
 
   SetConsoleCtrlHandler(ctrlHandler, FALSE);
   CloseHandle(gStopEvent);

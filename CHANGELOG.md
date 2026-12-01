@@ -2,6 +2,9 @@
 
 All notable changes to Banix are documented in this file.
 
+## [Unreleased] - 2026-12-02 (Production-Grade Hardening)
+- **P0:** Added rotating file loggers (`%LOCALAPPDATA%\Banix\logs\{banixd,banix-ui,banixctl}.log`), `banixctl doctor [--json]`, `scripts/verify-all.ps1`, empirical installed-build symptom reproduction (`docs/EVIDENCE/p0-*`), and root-cause analysis (`docs/ROOT_CAUSES.md`).
+
 ## [0.1.0-preview] - 2026-12-01 (No-Driver Preview Edition)
 
 ### Added

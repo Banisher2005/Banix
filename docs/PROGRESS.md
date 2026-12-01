@@ -41,3 +41,37 @@
 - [x] **E.2** `.github/workflows/release.yml` (tags `v*.*.*`, Release x64 build, tests, UI + installer, `Banix-Setup-<ver>.exe`, `Banix-<ver>-portable.zip`, `SHA256SUMS.txt`, GitHub Release)
 - [x] **E.3** Docs & notices (`README.md`, `CHANGELOG.md`, `THIRD_PARTY_NOTICES.md`, `SECURITY.md`, `CONTRIBUTING.md`, `.github/ISSUE_TEMPLATE/*`)
 - [x] **E.4** Release tiers & `scripts/release-dry-run.ps1` + silent install/uninstall smoke test + local tag `v0.1.0-preview` + `RELEASE_STEPS.md`
+
+---
+
+## Production-Grade Autonomous Run (Real Audio, Redesign, Evidence & Release)
+
+### P0: Root Cause Diagnosis, Logging & `banixctl doctor`
+- [x] **P0.1** Audit GitHub Actions CI & Release runs (verify fix, capture failed log `46723610515`, ensure `scripts/verify-all.ps1` scaffold works)
+- [x] **P0.2** Add structured rotating non-RT file logging (`%LOCALAPPDATA%\Banix\logs`) for `banixd`, `banix-ui`, and `banixctl`
+- [x] **P0.3** Implement `banixctl doctor` (OS build, process loopback, `IAudioClient3`, mic permission, VB-Cable/virtual cable, default devices, EcoQoS, daemon running/pipe/shm/version match)
+- [x] **P0.4** Reproduce user symptoms with installed (`Banix-Setup` in temp prefix) build, capture `docs/EVIDENCE/p0-*`, write `docs/ROOT_CAUSES.md` (symptom -> cause -> fix), and push milestone
+
+### P1: Core Audio Works End-to-End on Real Devices (`banixd` Real WASAPI Wiring)
+- [ ] **P1.1** Wire real WASAPI capture, loopback, process loopback, and multi-bus render (`A1`/`A2`/`B1`) streams + supervisor stream rebuild into `banixd.exe` (no longer synthetic-only!)
+- [ ] **P1.2** Implement live `ListSessions` audio session enumeration (`IAudioSessionManager2`) & live `AssignApp` (`IAudioPolicyConfigFactory`) + `SetBusDevice` dynamic stream routing in `banixd`
+- [ ] **P1.3** Build host-safe `scripts/e2e-real-audio.ps1` (snapshot & restore defaults + watchdog; real signal -> `banixd` -> real/VB-Cable outputs -> WAV `glitch-detect` over `>= 5 min`; multi-output delay/mute/gain, Mic->B1 mix-minus, DSP noise-floor difference, process loopback of scripted player) and capture `docs/EVIDENCE/p1-*`; fix every real failure; push milestone
+
+### P2: Daemon <-> UI Contract Proven on Real Stack (Zero Fake Data)
+- [ ] **P2.1** Auto-start `banixd.exe` cleanly from `banix-ui.exe` if offline (one-click/auto-launch with sibling path lookup), remove/compile-gate all fabricated/mock UI state
+- [ ] **P2.2** End-to-end integration test spawning real `banixd` + real `banix-ui` proving device list, live signal meters, fader -> real WAV level change, mute, routing toggle, preset round-trip, UI crash survival, UI reconnect after daemon restart (`docs/EVIDENCE/p2-*`); push
+
+### P3: UI Redesign & Mandatory Visual QA Loop
+- [ ] **P3.1** Implement design tokens CSS (calm Sonar/Wave Link dark + optional light theme, Segoe UI Variable, 8px grid, WCAG AA contrast, keyboard navigation + focus rings, 60 fps interpolated meters)
+- [ ] **P3.2** Redesign layout: Top bar, horizontal Strip Mixer with Send-To chips + Advanced Matrix, Right Panel (Outputs + drag-and-drop/dropdown Apps list), Mic Clarity card + plain-language Advanced drawer + live mic test meter, 3-step skippable First-Run Wizard, complete state coverage (loading/empty/unplugged/offline/error + Copy Diagnostics), enhanced tray controls, persisted window size/position
+- [ ] **P3.3** Run `>= 3` Playwright/WebView visual QA rounds at `1280x800`, `1024x680`, and `150%` DPI across all states, inspect screenshots ourselves, iterate & push improvements; save final PNGs to `docs/EVIDENCE/ui-*.png` and embed in `README.md`
+
+### P4: First-Run, Install, Recovery & Diagnostics
+- [ ] **P4.1** Harden installer (`installer/banix.iss`): WebView2 & VC++ runtime check/bootstrapper hook, clean Start Menu/autostart, clean uninstall restoring default devices & removing artifacts
+- [ ] **P4.2** Daemon watchdog crash recovery + `kill -9` default-device restore test, in-app "Report a problem" zip exporter (logs + `doctor`), and optional read-only GitHub Releases update check (`docs/EVIDENCE/p4-*`); push
+
+### P5: Performance & 30-Minute Real-Device Soak
+- [ ] **P5.1** Execute host-safe 30-minute real-device soak (`>= 1800 s` at `48 kHz`), verify `xruns == 0` / clean `glitch-detect`, CPU `< 2%`, `banixd` idle RAM `< 25 MB`, UI close cleanup, and measure actual round-trip latencies vs budget in `docs/PERF.md` + `docs/EVIDENCE/p5-*`; push
+
+### P6: Production Release Engineering (`v0.2.0-preview`) & Final Docs
+- [ ] **P6.1** Complete production `README.md` (screenshots, 2-min quick start, VB-Cable guide, FAQ, honest limits, uninstall), notices, verified `verify-all.ps1` + `release-dry-run.ps1`, green CI & published GitHub Release `v0.2.0-preview` (`Banix-Setup-0.2.0-preview.exe`, portable `.zip`, `SHA256SUMS.txt`), clean `docs/BLOCKERS.md`

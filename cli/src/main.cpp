@@ -1,7 +1,16 @@
 #include "banix/graph/m1_mixer.hpp"
+#include "banix/ipc/file_logger.hpp"
+#include "banix/ipc/pipe_server.hpp"
+#include "banix/ipc/protocol.hpp"
+#include "banix/ipc/shm_meters.hpp"
+#include "banix/platform/policy_config.hpp"
+#include "banix/platform/supervisor.hpp"
 #include "banix/rt/spsc_ring.hpp"
 #include "banix/wasapi/device_enum.hpp"
+#include "banix/wasapi/driver_endpoints.hpp"
+#include "banix/wasapi/process_loopback.hpp"
 #include "banix/wasapi/streams.hpp"
+#include "shm_layout.h"
 
 #ifndef NOMINMAX
 #  define NOMINMAX
@@ -12,6 +21,7 @@
 #include <windows.h>
 #include <audioclient.h>
 #include <mmdeviceapi.h>
+#include <tlhelp32.h>
 #include <wrl/client.h>
 
 #include <atomic>
@@ -70,8 +80,9 @@ float linearToDb(float peak) {
 }
 
 void printUsage() {
-  std::cout << "banixctl - Banix Milestone 1 headless audio prototype\n"
+  std::cout << "banixctl - Banix audio engine CLI & diagnostics\n"
                "Usage:\n"
+               "  banixctl doctor [--json]\n"
                "  banixctl list-devices\n"
                "  banixctl run --mic <id|name|none> --app-endpoint <id|name> --out <id|name>\n"
                "               [--mic-gain-db <f>] [--app-gain-db <f>] [--duration-sec <n>]\n"
@@ -483,6 +494,239 @@ int cmdRun(const RunArgs& args) {
   return outHealth.deviceLost.load() ? 1 : 0;
 }
 
+bool isProcessRunning(const wchar_t* exeName) {
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snap == INVALID_HANDLE_VALUE) return false;
+  PROCESSENTRY32W pe{};
+  pe.dwSize = sizeof(pe);
+  bool found = false;
+  if (Process32FirstW(snap, &pe)) {
+    do {
+      if (_wcsicmp(pe.szExeFile, exeName) == 0) {
+        found = true;
+        break;
+      }
+    } while (Process32NextW(snap, &pe));
+  }
+  CloseHandle(snap);
+  return found;
+}
+
+int cmdDoctor(bool jsonOut) {
+  banix::ipc::FileLogger::instance().init("banixctl");
+  banix::ipc::FileLogger::instance().info("doctor", "Running banixctl doctor");
+
+  banix::wasapi::ComThreadScope com;
+  nlohmann::json report;
+  nlohmann::json checks = nlohmann::json::array();
+
+  auto addCheck = [&](const std::string& name, const std::string& status,
+                      const std::string& detail) {
+    checks.push_back({{"check", name}, {"status", status}, {"detail", detail}});
+  };
+
+  // 1. OS Build & Per-app PolicyConfig
+  const auto os = banix::wasapi::queryOsBuildInfo();
+  const bool loopbackOsOk = banix::wasapi::isProcessLoopbackOsSupported();
+  banix::platform::PolicyConfig policyCfg;
+  const auto pStat = policyCfg.status();
+  addCheck("os_build", "PASS",
+           std::to_string(os.major) + "." + std::to_string(os.minor) + "." +
+               std::to_string(os.build) + " (process_loopback=" +
+               (loopbackOsOk ? "yes" : "no") + ", policy_config=" + pStat.variant + ")");
+
+  // 2. Process loopback probe
+  {
+    HANDLE plEv = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    const auto pl = banix::wasapi::initProcessLoopback(
+        0, banix::wasapi::ProcessLoopbackMode::ExcludeTree, plEv, 48000, 2);
+    if (plEv) CloseHandle(plEv);
+    if (SUCCEEDED(pl.hr)) {
+      addCheck("process_loopback", "PASS",
+               "ExcludeTree active bufferFrames=" + std::to_string(pl.bufferFrames));
+    } else {
+      addCheck("process_loopback", "FAIL", pl.diagnostic);
+    }
+  }
+
+  // 3. Devices + IAudioClient3 + Mic Privacy + Defaults + APOs
+  const auto endpoints = banix::wasapi::enumerateActiveEndpoints();
+  ComPtr<IMMDeviceEnumerator> enumerator;
+  CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                   __uuidof(IMMDeviceEnumerator),
+                   reinterpret_cast<void**>(enumerator.GetAddressOf()));
+
+  nlohmann::json devArr = nlohmann::json::array();
+  std::string defaultRenderName = "(none)";
+  std::string defaultCaptureName = "(none)";
+  std::string micPermStatus = "WARN";
+  std::string micPermDetail = "No active capture microphone found";
+  int client3Supported = 0;
+
+  for (const auto& ep : endpoints) {
+    if (ep.flow == banix::wasapi::EndpointFlow::Render && ep.isDefaultConsole) {
+      defaultRenderName = wideToUtf8(ep.friendlyName);
+    }
+    if (ep.flow == banix::wasapi::EndpointFlow::Capture && ep.isDefaultConsole) {
+      defaultCaptureName = wideToUtf8(ep.friendlyName);
+    }
+
+    bool hasClient3 = false;
+    UINT32 minP = 0, defP = 0;
+    HRESULT micHr = S_OK;
+    if (enumerator) {
+      ComPtr<IMMDevice> dev;
+      if (SUCCEEDED(enumerator->GetDevice(ep.id.c_str(), &dev)) && dev) {
+        ComPtr<IAudioClient3> c3;
+        HRESULT actHr = dev->Activate(__uuidof(IAudioClient3), CLSCTX_ALL, nullptr,
+                                      reinterpret_cast<void**>(c3.GetAddressOf()));
+        if (actHr == E_ACCESSDENIED && ep.flow == banix::wasapi::EndpointFlow::Capture) {
+          micHr = actHr;
+        }
+        if (SUCCEEDED(actHr) && c3) {
+          WAVEFORMATEX* fmt = nullptr;
+          if (SUCCEEDED(c3->GetMixFormat(&fmt)) && fmt) {
+            UINT32 fundP = 0, maxP = 0;
+            if (SUCCEEDED(c3->GetSharedModeEnginePeriod(fmt, &defP, &fundP, &minP, &maxP)) &&
+                minP > 0) {
+              hasClient3 = true;
+              ++client3Supported;
+            }
+            CoTaskMemFree(fmt);
+          }
+        }
+        if (ep.flow == banix::wasapi::EndpointFlow::Capture &&
+            (ep.isDefaultConsole || micPermStatus == "WARN")) {
+          HANDLE tmpEv = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+          ComPtr<IAudioClient> testClient;
+          WAVEFORMATEX* testFmt = nullptr;
+          UINT32 bF = 0, pF = 0;
+          const HRESULT initHr = banix::wasapi::InitLowLatencyShared(
+              dev.Get(), false, tmpEv, testClient, &testFmt, bF, pF);
+          if (testFmt) CoTaskMemFree(testFmt);
+          if (tmpEv) CloseHandle(tmpEv);
+          if (initHr == E_ACCESSDENIED || micHr == E_ACCESSDENIED) {
+            micPermStatus = "FAIL";
+            micPermDetail = "E_ACCESSDENIED on '" + wideToUtf8(ep.friendlyName) +
+                            "' (enable Desktop app mic access in ms-settings:privacy-microphone)";
+          } else if (SUCCEEDED(initHr)) {
+            micPermStatus = "PASS";
+            micPermDetail = "Capture allowed on '" + wideToUtf8(ep.friendlyName) + "'";
+          } else {
+            micPermStatus = "WARN";
+            char buf[64];
+            std::snprintf(buf, sizeof(buf), "hr=0x%08X on '%s'",
+                          static_cast<unsigned>(initHr), wideToUtf8(ep.friendlyName).c_str());
+            micPermDetail = buf;
+          }
+        }
+      }
+    }
+
+    devArr.push_back({
+        {"name", wideToUtf8(ep.friendlyName)},
+        {"id", wideToUtf8(ep.id)},
+        {"flow", ep.flow == banix::wasapi::EndpointFlow::Render ? "render" : "capture"},
+        {"rate", ep.mixFormat.sampleRate},
+        {"channels", ep.mixFormat.channels},
+        {"iaudioclient3", hasClient3},
+        {"min_period_frames", minP},
+        {"default_period_frames", defP},
+        {"enhancements_on", ep.enhancementsActive()},
+        {"default_console", ep.isDefaultConsole},
+    });
+  }
+
+  addCheck("iaudioclient3", client3Supported > 0 ? "PASS" : "WARN",
+           std::to_string(client3Supported) + "/" + std::to_string(endpoints.size()) +
+               " endpoints expose IAudioClient3 low-latency period");
+  addCheck("mic_permission", micPermStatus, micPermDetail);
+  addCheck("default_devices", endpoints.empty() ? "FAIL" : "PASS",
+           "render='" + defaultRenderName + "' capture='" + defaultCaptureName + "'");
+
+  // 4. Virtual cable / Banix driver detection
+  const auto cables = banix::wasapi::resolveDriverCables(endpoints);
+  addCheck("virtual_cable",
+           cables.hasVirtualMicOutput() ? "PASS" : "WARN",
+           cables.summary);
+
+  // 5. EcoQoS opt-out
+  const bool ecoDisabled = banix::platform::disableEcoQos();
+  addCheck("eco_qos", ecoDisabled ? "PASS" : "WARN",
+           ecoDisabled ? "ProcessPowerThrottling disabled + ABOVE_NORMAL_PRIORITY_CLASS"
+                       : "SetProcessInformation(ProcessPowerThrottling) rejected");
+
+  // 6. Daemon running + Pipe + SHM + Version match
+  const bool daemonRunning = isProcessRunning(L"banixd.exe");
+  addCheck("daemon_running", daemonRunning ? "PASS" : "FAIL",
+           daemonRunning ? "banixd.exe process active" : "banixd.exe is NOT running");
+
+  nlohmann::json pingResp;
+  const bool pipeOk = banix::ipc::PipeServer::sendRequest(
+      BANIX_PIPE_DEFAULT_NAME, {{"v", banix::ipc::kProtocolVersion}, {"id", "doc"}, {"cmd", "Ping"}},
+      pingResp, 400);
+  std::uint32_t daemonProtoVer = 0;
+  if (pipeOk && pingResp.value("ok", false)) {
+    daemonProtoVer = pingResp["data"].value("protocol_version", 0u);
+    addCheck("pipe_reachable", "PASS",
+             "\\\\.\\pipe\\banix-control responded (protocol v" + std::to_string(daemonProtoVer) + ")");
+  } else {
+    addCheck("pipe_reachable", "FAIL", "Cannot connect to \\\\.\\pipe\\banix-control");
+  }
+
+  banix::ipc::ShmMetersReader shm(BANIX_SHM_DEFAULT_NAME);
+  BanixShmMeters shmData{};
+  const bool shmOpened = shm.open() && shm.read(shmData);
+  if (shmOpened) {
+    addCheck("shm_present", "PASS",
+             "Local\\banix-meters seq=" + std::to_string(shmData.seq) + " callbacks=" +
+                 std::to_string(shmData.callbacks) + " xruns=" + std::to_string(shmData.xruns));
+  } else {
+    addCheck("shm_present", "FAIL", "Local\\banix-meters absent or version mismatch");
+  }
+
+  const bool verMatch =
+      pipeOk && shmOpened && (daemonProtoVer == banix::ipc::kProtocolVersion) &&
+      (shmData.version == BANIX_SHM_VERSION);
+  addCheck("version_match", verMatch ? "PASS" : "FAIL",
+           "expected proto v" + std::to_string(banix::ipc::kProtocolVersion) + " / shm v" +
+               std::to_string(BANIX_SHM_VERSION));
+
+  report["checks"] = checks;
+  report["devices"] = devArr;
+  report["log_dir"] = banix::ipc::FileLogger::defaultLogsDir().string();
+
+  if (jsonOut) {
+    std::cout << report.dump(2) << "\n";
+  } else {
+    std::cout << "=== Banix Doctor Report ===\n";
+    for (const auto& c : checks) {
+      std::cout << "[" << c["status"].get<std::string>() << "] " << c["check"].get<std::string>()
+                << ": " << c["detail"].get<std::string>() << "\n";
+    }
+    std::cout << "\nAudio Endpoints (" << devArr.size() << "):\n";
+    for (const auto& d : devArr) {
+      std::cout << "  - [" << d["flow"].get<std::string>() << "] " << d["name"].get<std::string>()
+                << " (" << d["rate"].get<std::uint32_t>() << " Hz, "
+                << d["channels"].get<std::uint16_t>() << " ch, client3="
+                << (d["iaudioclient3"].get<bool>()
+                        ? (std::to_string(d["min_period_frames"].get<std::uint32_t>()) + "f")
+                        : "no")
+                << ", APO=" << (d["enhancements_on"].get<bool>() ? "ON" : "off") << ")\n";
+    }
+    std::cout << "Logs Dir: " << banix::ipc::FileLogger::defaultLogsDir().string() << "\n";
+  }
+
+  bool anyHardFail = false;
+  for (const auto& c : checks) {
+    const auto& n = c["check"].get<std::string>();
+    if ((n == "os_build" || n == "default_devices") && c["status"] == "FAIL") {
+      anyHardFail = true;
+    }
+  }
+  return anyHardFail ? 1 : 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -492,6 +736,10 @@ int main(int argc, char** argv) {
   }
 
   const std::string cmd = argv[1];
+  if (cmd == "doctor") {
+    bool jsonOut = (argc >= 3 && std::string(argv[2]) == "--json");
+    return cmdDoctor(jsonOut);
+  }
   if (cmd == "list-devices") {
     return cmdListDevices();
   }

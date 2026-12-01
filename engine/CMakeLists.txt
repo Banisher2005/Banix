@@ -33,6 +33,7 @@ target_link_libraries(banix_graph
 target_compile_features(banix_graph PUBLIC cxx_std_20)
 
 add_library(banix_ipc_core STATIC
+  src/ipc/file_logger.cpp
   src/ipc/protocol.cpp
   src/ipc/preset_store.cpp
 )

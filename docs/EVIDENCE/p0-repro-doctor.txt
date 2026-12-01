@@ -1,0 +1,51 @@
+﻿INSTALL exit=0
+--- CASE A: Launch installed banix-ui.exe alone (user double-clicks Start Menu shortcut) ---
+CASE_A: DOCTOR EXIT=
+=== Banix Doctor Report ===
+[PASS] os_build: 10.0.26340 (process_loopback=yes, policy_config=v2)
+[PASS] process_loopback: ExcludeTree active bufferFrames=480
+[PASS] iaudioclient3: 7/7 endpoints expose IAudioClient3 low-latency period
+[FAIL] mic_permission: E_ACCESSDENIED on 'Microphone Array (AMD Audio Device)' (enable Desktop app mic access in ms-settings:privacy-microphone)
+[PASS] default_devices: render='Headphones (JBL TUNE760NC)' capture='Microphone Array (AMD Audio Device)'
+[PASS] virtual_cable: Compatible virtual cable detected (VB-Cable dev fallback).
+[PASS] eco_qos: ProcessPowerThrottling disabled + ABOVE_NORMAL_PRIORITY_CLASS
+[FAIL] daemon_running: banixd.exe is NOT running
+[FAIL] pipe_reachable: Cannot connect to \.\pipe\banix-control
+[FAIL] shm_present: Local\banix-meters absent or version mismatch
+[FAIL] version_match: expected proto v1 / shm v1
+
+Audio Endpoints (7):
+  - [render] CABLE In 16ch (VB-Audio Virtual Cable) (48000 Hz, 2 ch, client3=128f, APO=off)
+  - [render] CABLE Input (VB-Audio Virtual Cable) (48000 Hz, 2 ch, client3=128f, APO=off)
+  - [render] Headphones (JBL TUNE760NC) (48000 Hz, 2 ch, client3=480f, APO=off)
+  - [render] Speaker (Realtek(R) Audio) (48000 Hz, 2 ch, client3=512f, APO=off)
+  - [capture] CABLE Output (VB-Audio Virtual Cable) (48000 Hz, 2 ch, client3=480f, APO=off)
+  - [capture] Headset (JBL TUNE760NC) (16000 Hz, 1 ch, client3=160f, APO=off)
+  - [capture] Microphone Array (AMD Audio Device) (48000 Hz, 2 ch, client3=512f, APO=off)
+Logs Dir: C:\Users\tanu\AppData\Local\Banix\logs
+
+--- CASE B: Launch installed banixd.exe normally (no --synthetic) + banix-ui.exe ---
+CASE_B: DOCTOR EXIT=
+=== Banix Doctor Report ===
+[PASS] os_build: 10.0.26340 (process_loopback=yes, policy_config=v2)
+[PASS] process_loopback: ExcludeTree active bufferFrames=480
+[PASS] iaudioclient3: 7/7 endpoints expose IAudioClient3 low-latency period
+[FAIL] mic_permission: E_ACCESSDENIED on 'Microphone Array (AMD Audio Device)' (enable Desktop app mic access in ms-settings:privacy-microphone)
+[PASS] default_devices: render='Headphones (JBL TUNE760NC)' capture='Microphone Array (AMD Audio Device)'
+[PASS] virtual_cable: Compatible virtual cable detected (VB-Cable dev fallback).
+[PASS] eco_qos: ProcessPowerThrottling disabled + ABOVE_NORMAL_PRIORITY_CLASS
+[PASS] daemon_running: banixd.exe process active
+[PASS] pipe_reachable: \\.\pipe\banix-control responded (protocol v1)
+[PASS] shm_present: Local\banix-meters seq=260 callbacks=0 xruns=0
+[PASS] version_match: expected proto v1 / shm v1
+
+Audio Endpoints (7):
+  - [render] CABLE In 16ch (VB-Audio Virtual Cable) (48000 Hz, 2 ch, client3=128f, APO=off)
+  - [render] CABLE Input (VB-Audio Virtual Cable) (48000 Hz, 2 ch, client3=128f, APO=off)
+  - [render] Headphones (JBL TUNE760NC) (48000 Hz, 2 ch, client3=480f, APO=off)
+  - [render] Speaker (Realtek(R) Audio) (48000 Hz, 2 ch, client3=512f, APO=off)
+  - [capture] CABLE Output (VB-Audio Virtual Cable) (48000 Hz, 2 ch, client3=480f, APO=off)
+  - [capture] Headset (JBL TUNE760NC) (16000 Hz, 1 ch, client3=160f, APO=off)
+  - [capture] Microphone Array (AMD Audio Device) (48000 Hz, 2 ch, client3=512f, APO=off)
+Logs Dir: C:\Users\tanu\AppData\Local\Banix\logs
+
