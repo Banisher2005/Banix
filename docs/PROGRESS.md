@@ -11,8 +11,8 @@
 - [x] **M1.6** WASAPI event-driven capture & render streams (`engine/include/banix/wasapi/streams.hpp` + `IAudioClient::Initialize` fallback + format adaptation)
 - [x] **M1.7** 2-input Milestone 1 mixer (`engine/include/banix/graph/m1_mixer.hpp` + `engine/src/m1_mixer.cpp`) + offline deterministic test (`test_m1_mixer`)
 - [x] **M1.8** `cli/` (`banixctl list-devices` and `banixctl run --mic <id> --app-endpoint <id> --out <id>`)
-- [ ] **M1.9** `tools/glitch-detect` & `tools/clock-skew-sim` + automated M1 acceptance script (`scripts/verify-m1.ps1`)
-- [ ] **M1.10** CI workflow validation & M1 gate sign-off (note any human-only real-hardware soak / VB-Cable items in `docs/BLOCKERS.md`)
+- [x] **M1.9** `tools/glitch-detect` & `tools/clock-skew-sim` + automated M1 acceptance script (`scripts/verify-m1.ps1`)
+- [ ] **M1.10** CI workflow validation & M1 gate sign-off (local Release 30-min sim + ASan green; awaiting human-only `H-001` VB-Cable hardware soak & `H-002` `git push` remote CI green in `docs/BLOCKERS.md`)
 
 ## Milestone 2: Virtual Driver & Default-Device Fail-Safe (Pending M1 Gate)
 - [ ] Not started (blocked by M1 gate)
