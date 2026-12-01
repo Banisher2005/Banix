@@ -1,0 +1,69 @@
+name: Banix CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  windows-msvc:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSVC Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgGitCommitId: "2026-11-30"
+          runVcpkgInstall: false
+
+      - name: Configure (Release)
+        run: cmake --preset release
+
+      - name: Build (Release)
+        run: cmake --build --preset release
+
+      - name: Test (Release)
+        run: ctest --preset release --output-on-failure
+
+      - name: Configure (ASan)
+        run: cmake --preset asan
+
+      - name: Build (ASan)
+        run: cmake --build --preset asan
+
+      - name: Test (ASan)
+        run: ctest --preset asan --output-on-failure
+
+      - name: Synthetic ±200 ppm Drift & Glitch Acceptance
+        run: pwsh -File scripts/verify-m1.ps1 -Preset release -SkipBuild
+
+  linux-tsan-rt:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build clang cmake libsoxr-dev libgtest-dev
+
+      - name: Configure (TSan RT/DSP/Graph tests)
+        env:
+          CC: clang
+          CXX: clang++
+        run: >
+          cmake -B build/linux-tsan -G Ninja
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer -O1"
+          -DBANIX_BUILD_WINDOWS_ONLY=OFF
+
+      - name: Build (TSan)
+        run: cmake --build build/linux-tsan
+
+      - name: Test (TSan)
+        run: ctest --test-dir build/linux-tsan --output-on-failure

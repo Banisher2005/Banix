@@ -1,0 +1,24 @@
+# Build artifacts
+build/
+out/
+vcpkg_installed/
+*.user
+*.suo
+*.sln
+*.vcxproj*
+.vs/
+CMakeUserPresets.json
+
+# Binaries & outputs
+*.exe
+*.dll
+*.lib
+*.pdb
+*.ilk
+*.exp
+*.obj
+*.wav
+
+# OS & editor
+.DS_Store
+Thumbs.db
