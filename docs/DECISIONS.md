@@ -26,3 +26,8 @@ This log records conservative engineering decisions made when the specification 
 - **What:** `InitLowLatencyShared` tries `IAudioClient3::InitializeSharedAudioStream` at `minP`, and falls back to `IAudioClient::Initialize` with `AUDCLNT_STREAMFLAGS_EVENTCALLBACK` and `defaultPeriod` when unsupported (e.g., virtual audio drivers like VB-Cable or loopback endpoints).
 - **Why:** `IAudioClient3` low-latency periods are driver-dependent and often unsupported on virtual cables or certain loopback configurations (marked `VERIFY:` in §9.4).
 - **How to reverse:** Adjust `InitLowLatencyShared` once `tools/probe-wasapi` results across target devices are reviewed.
+
+## D-006: `DriftController` PI Gain Tuning (`kp = 5.0e-3`, `ki = 2.5e-6`)
+- **What:** Tuned `DriftController` gains from starting values (`2.0e-4`, `2.0e-7`) to `kp_ = 5.0e-3`, `ki_ = 2.5e-6`.
+- **Why:** Closed-loop simulation (`test_drift_controller`) showed the starting gains had damping ratio `zeta ≈ 0.15` and ~207 s oscillation period, dipping ring fill from `960` down to `116` frames under `-200 ppm` skew. With `kp = 5.0e-3, ki = 2.5e-6`, `zeta ≈ 1.07` (critically damped), tracking `±200 ppm` with minimal overshoot and `< 5 ppm` per-callback slew.
+- **How to reverse:** Adjust `kp_` / `ki_` in `engine/include/banix/rt/drift_controller.hpp`.
