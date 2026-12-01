@@ -15,14 +15,13 @@
 <section class="card" aria-label="Hotkeys">
   <div class="head">
     <h2>Hotkeys</h2>
-    <span class="hint">RegisterHotKey & Raw Input (no hooks, anti-cheat safe)</span>
+    <span class="hint">Anti-cheat safe global keys</span>
   </div>
 
   <div class="list">
     {#each bindings as b}
       <div class="row">
-        <span>{b.label}</span>
-        <span class="meta">{b.mode}</span>
+        <span class="lbl">{b.label}</span>
         <code>{b.combo}</code>
         <button type="button" on:click={() => dispatch('register', b)}>Bind</button>
       </div>
@@ -32,26 +31,27 @@
 
 <style>
   .card {
-    background: #171a20;
-    border: 1px solid #232832;
-    border-radius: 6px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
     padding: 12px;
   }
   .head {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
+    gap: 8px;
   }
   h2 {
     margin: 0;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
-    color: #e6e9ef;
+    color: var(--text-primary);
   }
   .hint {
     font-size: 11px;
-    color: #8b93a6;
+    color: var(--text-secondary);
   }
   .list {
     display: flex;
@@ -64,28 +64,33 @@
     justify-content: space-between;
     gap: 8px;
     padding: 6px 8px;
-    background: #101216;
-    border-radius: 4px;
-    font-size: 12px;
-    color: #e6e9ef;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    font-size: 11.5px;
+    color: var(--text-primary);
   }
-  .meta {
-    color: #8b93a6;
-    font-size: 11px;
+  .lbl {
+    flex: 1 1 auto;
   }
   code {
-    background: #1f242d;
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
     padding: 2px 6px;
-    border-radius: 3px;
-    color: #93c5fd;
+    border-radius: var(--radius-sm);
+    color: var(--accent-primary);
+    font-size: 11px;
   }
   button {
-    background: #1f242d;
-    color: #e6e9ef;
-    border: 1px solid #2c3340;
-    border-radius: 4px;
-    padding: 4px 8px;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 4px 10px;
     font-size: 11px;
     cursor: pointer;
+  }
+  button:hover {
+    background: var(--bg-hover);
   }
 </style>

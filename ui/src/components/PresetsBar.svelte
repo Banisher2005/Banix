@@ -1,8 +1,8 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
 
-  export let presets: string[] = ['default'];
-  export let activePreset = 'default';
+  export let presets: string[] = [];
+  export let activePreset = '';
 
   let newName = '';
 
@@ -12,8 +12,7 @@
   }>();
 
   function onSave() {
-    const clean = newName.trim() || activePreset;
-    if (!clean) return;
+    const clean = newName.trim() || activePreset || 'default';
     dispatch('save', { name: clean });
     newName = '';
   }
@@ -22,9 +21,14 @@
 <div class="presets-bar" aria-label="Presets">
   <select
     aria-label="Select preset"
-    value={activePreset}
-    on:change={(e) => dispatch('load', { name: e.currentTarget.value })}
+    value={presets.length > 0 ? activePreset : ''}
+    on:change={(e) => {
+      if (e.currentTarget.value) dispatch('load', { name: e.currentTarget.value });
+    }}
   >
+    {#if presets.length === 0}
+      <option value="">default (unsaved)</option>
+    {/if}
     {#each presets as p}
       <option value={p}>{p}</option>
     {/each}
@@ -48,15 +52,22 @@
   select,
   input,
   button {
-    background: #171a20;
-    color: #e6e9ef;
-    border: 1px solid #2c3340;
-    border-radius: 4px;
+    background: var(--bg-input);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
     padding: 5px 8px;
-    font-size: 12px;
+    font-size: 11.5px;
+  }
+  input {
+    width: 112px;
   }
   button {
-    background: #1f242d;
+    background: var(--bg-elevated);
     cursor: pointer;
+    font-weight: 500;
+  }
+  button:hover {
+    background: var(--bg-hover);
   }
 </style>

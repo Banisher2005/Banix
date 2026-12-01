@@ -13,47 +13,63 @@
     deviceChange: { bus: number; deviceId: string };
     busMuteToggle: { bus: number; muted: boolean };
   }>();
+
+  function isDeviceMissing(deviceId: string): boolean {
+    if (!deviceId || deviceId === 'none') return false;
+    return !renderDevices.some((d) => d.id === deviceId || d.name === deviceId);
+  }
 </script>
 
 <section class="card" aria-label="Output buses">
   <div class="card-head">
-    <h2>Output Buses</h2>
-    <span class="hint">Per-bus latency sync delay (0–100 ms)</span>
+    <h2>Outputs</h2>
+    <span class="hint">Hardware speakers, headphones & virtual mic</span>
   </div>
 
   <div class="bus-list">
     {#each buses as b}
-      <div class="bus-row" data-testid={`bus-row-${b.index}`}>
+      {@const missing = isDeviceMissing(b.device_id)}
+      <div class="bus-row" class:missing data-testid={`bus-row-${b.index}`}>
         <div class="bus-top">
-          <span class="bus-name">{BUS_NAMES[b.index] ?? b.name}</span>
-          <div class="bus-controls">
-            <select
-              aria-label={`${BUS_NAMES[b.index] ?? b.name} device`}
-              value={b.device_id}
-              on:change={(e) =>
-                dispatch('deviceChange', { bus: b.index, deviceId: e.currentTarget.value })}
-            >
-              <option value="">Default / Unassigned</option>
-              {#each renderDevices as dev}
-                <option value={dev.id}>{dev.name}</option>
-              {/each}
-            </select>
-
-            <button
-              type="button"
-              class="mute-btn"
-              class:muted={b.muted}
-              on:click={() => dispatch('busMuteToggle', { bus: b.index, muted: !b.muted })}
-            >
-              {b.muted ? 'Muted' : 'Mute'}
-            </button>
+          <div class="bus-title">
+            <span class="bus-name">{BUS_NAMES[b.index] ?? b.name}</span>
+            {#if missing}
+              <span class="unplugged-tag" title="Previously assigned output device is disconnected">
+                Unplugged
+              </span>
+            {/if}
           </div>
+          <button
+            type="button"
+            class="mute-btn"
+            class:muted={b.muted}
+            on:click={() => dispatch('busMuteToggle', { bus: b.index, muted: !b.muted })}
+          >
+            {b.muted ? 'Muted' : 'Mute'}
+          </button>
         </div>
 
+        <select
+          class="dev-select"
+          aria-label={`${BUS_NAMES[b.index] ?? b.name} device`}
+          value={b.device_id}
+          on:change={(e) =>
+            dispatch('deviceChange', { bus: b.index, deviceId: e.currentTarget.value })}
+        >
+          <option value="">Default / Unassigned</option>
+          {#if missing}
+            <option value={b.device_id}>Disconnected device (reconnect or pick new)</option>
+          {/if}
+          {#each renderDevices as dev}
+            <option value={dev.id}>{dev.name}</option>
+          {/each}
+        </select>
+
         <div class="delay-row">
-          <label for={`delay-${b.index}`}>Delay {b.delay_ms.toFixed(1)} ms</label>
+          <label for={`delay-${b.index}`}>Latency Sync: {b.delay_ms.toFixed(1)} ms</label>
           <input
             id={`delay-${b.index}`}
+            class="studio-slider-h"
             type="range"
             min="0"
             max="100"
@@ -77,90 +93,104 @@
 
 <style>
   .card {
-    background: #171a20;
-    border: 1px solid #232832;
-    border-radius: 6px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
     padding: 12px;
   }
   .card-head {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
+    gap: 8px;
     margin-bottom: 10px;
   }
   h2 {
     margin: 0;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
-    color: #e6e9ef;
+    color: var(--text-primary);
   }
   .hint {
     font-size: 11px;
-    color: #8b93a6;
+    color: var(--text-secondary);
   }
   .bus-list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
   .bus-row {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 8px 10px;
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 8px;
-    border-radius: 4px;
-    background: #101216;
-    border: 1px solid #232832;
+  }
+  .bus-row.missing {
+    border-color: var(--warn);
   }
   .bus-top {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
     gap: 8px;
   }
-  .bus-name {
-    font-size: 13px;
-    font-weight: 600;
-    color: #e6e9ef;
-  }
-  .bus-controls {
+  .bus-title {
     display: flex;
-    gap: 6px;
     align-items: center;
+    gap: 6px;
+    min-width: 0;
   }
-  select {
-    background: #171a20;
-    color: #c8cfdd;
-    border: 1px solid #2c3340;
-    border-radius: 4px;
-    padding: 3px 6px;
+  .bus-name {
     font-size: 12px;
-    max-width: 190px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .unplugged-tag {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--warn-soft);
+    color: var(--warn-text);
+  }
+  .dev-select {
+    width: 100%;
+    background: var(--bg-input);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 4px 8px;
+    font-size: 11.5px;
   }
   .mute-btn {
-    padding: 4px 8px;
-    border-radius: 4px;
-    border: 1px solid #2c3340;
-    background: #1f242d;
-    color: #c8cfdd;
+    background: var(--bg-input);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 3px 9px;
     font-size: 11px;
     cursor: pointer;
+    flex-shrink: 0;
   }
   .mute-btn.muted {
-    background: #4c1d28;
-    border-color: #f43f5e;
-    color: #ffe4e8;
+    background: var(--danger-soft);
+    border-color: var(--danger);
+    color: var(--danger-text);
   }
   .delay-row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    justify-content: space-between;
+    gap: 8px;
     font-size: 11px;
-    color: #8b93a6;
+    color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
   }
-  .delay-row input[type='range'] {
-    flex: 1;
-    accent-color: #3b82f6;
+  .delay-row input {
+    width: 110px;
   }
 </style>

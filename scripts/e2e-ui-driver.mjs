@@ -168,6 +168,13 @@ try {
   assert(daemonPidsAfterAuto.length >= 1, 'banix-ui.exe did not auto-launch banixd.exe');
   log(`AutoLaunchedBanixdPids=${daemonPidsAfterAuto.join(',')}`);
 
+  // Skip first-run wizard if visible on fresh WebView2 profile
+  const skipBtn = page.getByRole('button', { name: 'Skip setup' });
+  if (await skipBtn.isVisible().catch(() => false)) {
+    await skipBtn.click();
+    await sleep(150);
+  }
+
   // 2. Verify live device list populated from real WASAPI endpoints
   const b1Select = page.locator('select[aria-label="B1 Virtual Mic device"]');
   await b1Select.waitFor({ state: 'visible', timeout: 10000 });

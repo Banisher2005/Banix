@@ -7,6 +7,7 @@
   import MicChain from './components/MicChain.svelte';
   import OutputBuses from './components/OutputBuses.svelte';
   import PresetsBar from './components/PresetsBar.svelte';
+  import SetupWizard from './components/SetupWizard.svelte';
   import {
     BUS_NAMES,
     SOURCE_NAMES,
@@ -21,10 +22,12 @@
     type MetersSnapshot,
     type MicChainState,
     type RouteEntry,
+    type SourceBindingTelemetry,
     type SourceState,
   } from './lib/ipc';
 
   export let transport: BanixIpcTransport = tauriTransport;
+  export let skipWizardOnMount = false;
 
   let connected = false;
   let engineState: 'connecting' | 'online' | 'offline' = 'connecting';
@@ -32,11 +35,21 @@
   let micAccessDenied = false;
   let virtualCableDetected = false;
   let errorBanner = '';
+  let theme: 'dark' | 'light' = 'dark';
+  let wizardOpen = false;
+  let diagOpen = false;
+  let diagText = '';
+  let diagCopied = false;
+
   let presets: string[] = [];
   let activePreset = '';
   let devices: AudioDevice[] = [];
   let sessions: LiveSession[] = [];
   let apps: AppAssignment[] = [];
+  let sourceTelemetry: SourceBindingTelemetry[] = [];
+  let selectedMicDeviceId = '';
+  let soloedIndex: number | null = null;
+  let preSoloMutes: Record<number, boolean> = {};
   let meters: MetersSnapshot = createDefaultMeters();
 
   let sources: SourceState[] = [];
@@ -61,6 +74,47 @@
   let unlistenReady: (() => void) | null = null;
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
   let refreshing = false;
+
+  $: renderDevices = devices.filter((d) => d.flow === 'render');
+  $: captureDevices = devices.filter((d) => d.flow === 'capture');
+  $: lostSourceDevices = sourceTelemetry.filter((s) => s.device_lost);
+  $: lostBusDevices = buses.filter(
+    (b) =>
+      b.device_id &&
+      b.device_id !== 'none' &&
+      renderDevices.length > 0 &&
+      !renderDevices.some((d) => d.id === b.device_id || d.name === b.device_id),
+  );
+  $: hasUnplugged = lostSourceDevices.length > 0 || lostBusDevices.length > 0;
+
+  function applyTheme(next: 'dark' | 'light') {
+    theme = next;
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', next);
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('banix.theme', next);
+      } catch {
+        // Ignore restricted storage
+      }
+    }
+  }
+
+  function toggleTheme() {
+    applyTheme(theme === 'dark' ? 'light' : 'dark');
+  }
+
+  function closeWizard(e: CustomEvent<{ completed: boolean }>) {
+    wizardOpen = false;
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('banix.wizardDone', e.detail.completed ? '1' : '1');
+      } catch {
+        // Ignore
+      }
+    }
+  }
 
   async function refreshDevicesAndSessions() {
     if (!connected) return;
@@ -115,6 +169,13 @@
         virtualCableDetected =
           d.driver_mode === 'banix_driver' || d.driver_mode === 'compatible_cable';
       }
+      if (Array.isArray(d.source_bindings)) {
+        sourceTelemetry = d.source_bindings as SourceBindingTelemetry[];
+        const micBinding = sourceTelemetry.find((b) => b.index === 0);
+        if (micBinding && typeof micBinding.device_id === 'string') {
+          selectedMicDeviceId = micBinding.device_id;
+        }
+      }
       if (Array.isArray(d.sources)) {
         sources = (d.sources as SourceState[]).slice(0, 6).map((s, i) => ({
           ...s,
@@ -167,15 +228,76 @@
     }
   }
 
+  async function openDiagnostics() {
+    diagOpen = true;
+    diagCopied = false;
+    diagText = 'Gathering audio endpoints, engine state, and health checks...';
+    if (transport.getDiagnostics) {
+      diagText = await transport.getDiagnostics();
+    } else {
+      diagText = JSON.stringify(
+        {
+          connected,
+          engineState,
+          micAccessDenied,
+          virtualCableDetected,
+          xruns: meters.xruns,
+          devicesCount: devices.length,
+          sources,
+          buses,
+        },
+        null,
+        2,
+      );
+    }
+  }
+
+  async function copyDiagnostics() {
+    const text =
+      diagText ||
+      JSON.stringify({ connected, engineState, errorBanner, xruns: meters.xruns }, null, 2);
+    if (!diagText && transport.getDiagnostics) {
+      diagText = await transport.getDiagnostics();
+    }
+    const payload = diagText || text;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(payload);
+    }
+    diagCopied = true;
+    setTimeout(() => {
+      diagCopied = false;
+    }, 2500);
+  }
+
   onMount(async () => {
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const savedTheme = localStorage.getItem('banix.theme');
+        if (savedTheme === 'light' || savedTheme === 'dark') applyTheme(savedTheme);
+        else applyTheme('dark');
+      } catch {
+        applyTheme('dark');
+      }
+    }
+
     const ok = await refreshState();
     if (!ok) {
-      // Wait briefly if banix-ui backend is auto-launching banixd.exe on startup
       for (let i = 0; i < 8; i++) {
         await new Promise((r) => setTimeout(r, 250));
         if (await refreshState()) break;
       }
     }
+
+    if (connected && !skipWizardOnMount && typeof localStorage !== 'undefined') {
+      try {
+        if (localStorage.getItem('banix.wizardDone') !== '1') {
+          wizardOpen = true;
+        }
+      } catch {
+        // Ignore
+      }
+    }
+
     if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
       const { listen } = await import('@tauri-apps/api/event');
       unlistenMeters = await listen<MetersSnapshot>('banix://meters', (ev) => {
@@ -225,6 +347,33 @@
     sources = sources.map((s) => (s.index === index ? { ...s, muted } : s));
   }
 
+  async function onSoloToggle(e: CustomEvent<{ index: number }>) {
+    const idx = e.detail.index;
+    if (soloedIndex === idx) {
+      soloedIndex = null;
+      await Promise.all(
+        sources.map(async (s) => {
+          const restore = preSoloMutes[s.index] ?? false;
+          await transport.sendCommand('SetMute', { target: 'source', index: s.index, muted: restore });
+        }),
+      );
+      sources = sources.map((s) => ({ ...s, muted: preSoloMutes[s.index] ?? false }));
+      return;
+    }
+
+    if (soloedIndex === null) {
+      preSoloMutes = Object.fromEntries(sources.map((s) => [s.index, s.muted]));
+    }
+    soloedIndex = idx;
+    await Promise.all(
+      sources.map(async (s) => {
+        const shouldMute = s.index !== idx;
+        await transport.sendCommand('SetMute', { target: 'source', index: s.index, muted: shouldMute });
+      }),
+    );
+    sources = sources.map((s) => ({ ...s, muted: s.index !== idx }));
+  }
+
   async function onRouteToggle(
     e: CustomEvent<{ src: number; bus: number; enabled: boolean; gainDb: number }>,
   ) {
@@ -249,6 +398,21 @@
     if (resp.ok === false) {
       errorBanner = `Mic DSP update failed: ${String(resp.error ?? 'unknown')}`;
     }
+  }
+
+  async function onMicDeviceChange(e: CustomEvent<{ deviceId: string }>) {
+    selectedMicDeviceId = e.detail.deviceId;
+    const resp = await transport.sendCommand('SetSourceDevice', {
+      ch: 0,
+      kind: 'capture',
+      device_id: e.detail.deviceId,
+    });
+    if (resp.ok === false) {
+      errorBanner = `Could not switch microphone: ${String(resp.error ?? 'unknown')}`;
+      return;
+    }
+    errorBanner = '';
+    await refreshState();
   }
 
   async function onDelayChange(e: CustomEvent<{ bus: number; ms: number }>) {
@@ -323,23 +487,49 @@
       await invoke('register_hotkey', { binding: e.detail });
     }
   }
+
+  function appsForChannel(chIdx: number): string[] {
+    return apps.filter((a) => a.channel === chIdx).map((a) => a.exe);
+  }
 </script>
 
 <main class="console">
   <header class="topbar">
-    <div class="brand">
+    <div class="brand-group">
+      <div class="logo-mark" aria-hidden="true">BX</div>
       <h1>Banix</h1>
-      <span class="status" class:online={connected} data-testid="engine-status">
+
+      <span class="pill" class:online={connected} data-testid="engine-status">
+        <span class="dot"></span>
         {connected ? 'banixd online' : engineState === 'connecting' ? 'starting engine...' : 'banixd offline'}
       </span>
+
       {#if connected}
-        <span class="xruns">xruns: {meters.xruns}</span>
+        <span
+          class="pill"
+          class:online={virtualCableDetected}
+          class:warn={!virtualCableDetected}
+        >
+          {virtualCableDetected ? 'Virtual Mic Ready' : 'Virtual Cable Needed'}
+        </span>
+        <span class="metric-pill">xruns: {meters.xruns}</span>
       {/if}
     </div>
 
-    {#if connected}
-      <PresetsBar {presets} {activePreset} on:load={onLoadPreset} on:save={onSavePreset} />
-    {/if}
+    <div class="top-actions">
+      {#if connected}
+        <PresetsBar {presets} {activePreset} on:load={onLoadPreset} on:save={onSavePreset} />
+        <button type="button" class="tool-btn" on:click={() => (wizardOpen = true)}>
+          Setup Guide
+        </button>
+      {/if}
+      <button type="button" class="tool-btn" on:click={toggleTheme}>
+        {theme === 'dark' ? 'Light' : 'Dark'}
+      </button>
+      <button type="button" class="tool-btn" on:click={openDiagnostics}>
+        Diagnostics
+      </button>
+    </div>
   </header>
 
   {#if !connected}
@@ -351,90 +541,173 @@
       </h2>
       <p>
         {engineState === 'connecting'
-          ? 'Starting banixd.exe and opening your audio streams.'
-          : 'Start the background audio daemon to inspect live devices, meters, and routing.'}
+          ? 'Starting banixd.exe and opening your audio endpoints.'
+          : 'Start the background audio engine to inspect live devices, meters, and routing.'}
       </p>
       <div class="offline-actions">
-        <button type="button" disabled={startingEngine} on:click={startEngineAndRefresh}>
+        <button type="button" class="primary" disabled={startingEngine} on:click={startEngineAndRefresh}>
           {startingEngine ? 'Starting Audio Engine...' : 'Start Audio Engine'}
         </button>
-        <button type="button" class="secondary" on:click={() => refreshState()}>Retry</button>
+        <button type="button" on:click={() => refreshState()}>Retry</button>
+        <button type="button" on:click={copyDiagnostics}>
+          {diagCopied ? 'Copied Diagnostics' : 'Copy diagnostics'}
+        </button>
       </div>
     </section>
   {:else}
-    {#if micAccessDenied}
-      <div class="banner warn" role="alert">
-        <span>Microphone access was denied by Windows Privacy settings.</span>
-        <button type="button" on:click={() => transport.openMicPrivacySettings()}>
-          Open Microphone Privacy
-        </button>
-      </div>
+    {#if micAccessDenied || !virtualCableDetected || hasUnplugged || errorBanner}
+      <section class="alerts-stack" aria-label="Status alerts">
+        {#if micAccessDenied}
+          <div class="banner warn" role="alert">
+            <span>Microphone access is blocked in Windows Privacy settings. Enable desktop app access to clean and route your mic.</span>
+            <button type="button" on:click={() => transport.openMicPrivacySettings()}>
+              Open Microphone Privacy
+            </button>
+          </div>
+        {/if}
+
+        {#if hasUnplugged}
+          <div class="banner warn" role="alert" data-testid="unplugged-banner">
+            <span>An assigned audio device was disconnected. Pick a replacement in Outputs or Mic Clarity.</span>
+            <button type="button" on:click={() => refreshState()}>Refresh Devices</button>
+          </div>
+        {/if}
+
+        {#if !virtualCableDetected}
+          <div class="banner info" data-testid="vbcable-guidance">
+            <span>
+              No Banix or VB-Cable virtual endpoint detected (no-driver edition). Install VB-Cable to
+              send B1 Virtual Mic into Discord or OBS.
+            </span>
+            <button
+              type="button"
+              on:click={() => transport.openExternalUrl?.('https://vb-audio.com/Cable/')}
+            >
+              Get VB-Cable
+            </button>
+          </div>
+        {/if}
+
+        {#if errorBanner}
+          <div class="banner error" role="alert">
+            <span>{errorBanner}</span>
+            <div class="banner-btns">
+              <button type="button" on:click={copyDiagnostics}>
+                {diagCopied ? 'Copied' : 'Copy diagnostics'}
+              </button>
+              <button type="button" on:click={() => (errorBanner = '')}>Dismiss</button>
+            </div>
+          </div>
+        {/if}
+      </section>
     {/if}
 
-    {#if !virtualCableDetected}
-      <div class="banner info" data-testid="vbcable-guidance">
-        <span>
-          No Banix or VB-Cable virtual endpoint detected (no-driver edition). Install
-          VB-Cable to route B1 Virtual Mic into Discord or OBS.
-        </span>
-      </div>
-    {/if}
+    <div class="workspace-grid">
+      <div class="left-pane">
+        <section class="strips-row" aria-label="Channel strips">
+          {#each sources as src}
+            <ChannelStrip
+              index={src.index}
+              name={src.name}
+              gainDb={src.gain_db}
+              muted={src.muted}
+              soloed={soloedIndex === src.index}
+              peak={meters.source_peak[src.index] ?? 0}
+              rms={meters.source_rms[src.index] ?? 0}
+              {routes}
+              assignedApps={appsForChannel(src.index)}
+              on:gainChange={onGainChange}
+              on:muteToggle={onMuteToggle}
+              on:soloToggle={onSoloToggle}
+              on:routeToggle={onRouteToggle}
+              on:dropApp={onAssignApp}
+            />
+          {/each}
+        </section>
 
-    {#if errorBanner}
-      <div class="banner error" role="alert">{errorBanner}</div>
-    {/if}
-
-    <section class="strips-row" aria-label="Channel strips">
-      {#each sources as src}
-        <ChannelStrip
-          index={src.index}
-          name={src.name}
-          gainDb={src.gain_db}
-          muted={src.muted}
-          peak={meters.source_peak[src.index] ?? 0}
-          rms={meters.source_rms[src.index] ?? 0}
-          on:gainChange={onGainChange}
-          on:muteToggle={onMuteToggle}
+        <MicChain
+          {micChain}
+          vadProb={meters.vad_prob}
+          micPeak={meters.source_peak[0] ?? 0}
+          micRms={meters.source_rms[0] ?? 0}
+          {captureDevices}
+          {selectedMicDeviceId}
+          on:update={onMicChainUpdate}
+          on:micDeviceChange={onMicDeviceChange}
         />
-      {/each}
-    </section>
 
-    <div class="mid-grid">
-      <Matrix {routes} sourceCount={sources.length} on:routeToggle={onRouteToggle} />
-      <OutputBuses
-        {buses}
-        renderDevices={devices.filter((d) => d.flow === 'render')}
-        busPeaks={meters.bus_peak}
-        busRms={meters.bus_rms}
-        on:delayChange={onDelayChange}
-        on:deviceChange={onBusDeviceChange}
-        on:busMuteToggle={onBusMuteToggle}
-      />
+        <Matrix {routes} sourceCount={sources.length} on:routeToggle={onRouteToggle} />
+      </div>
+
+      <aside class="right-pane">
+        <OutputBuses
+          {buses}
+          {renderDevices}
+          busPeaks={meters.bus_peak}
+          busRms={meters.bus_rms}
+          on:delayChange={onDelayChange}
+          on:deviceChange={onBusDeviceChange}
+          on:busMuteToggle={onBusMuteToggle}
+        />
+
+        <AppRouting {apps} {sessions} on:assign={onAssignApp} />
+
+        <HotkeysPanel on:register={onRegisterHotkey} />
+      </aside>
     </div>
+  {/if}
 
-    <MicChain {micChain} vadProb={meters.vad_prob} on:update={onMicChainUpdate} />
+  <SetupWizard
+    open={wizardOpen}
+    {captureDevices}
+    {renderDevices}
+    selectedMicId={selectedMicDeviceId}
+    selectedHeadphoneId={buses[0]?.device_id ?? ''}
+    selectedVbcableId={buses[2]?.device_id ?? ''}
+    {micAccessDenied}
+    {virtualCableDetected}
+    micPeak={meters.source_peak[0] ?? 0}
+    micRms={meters.source_rms[0] ?? 0}
+    on:close={closeWizard}
+    on:selectMic={onMicDeviceChange}
+    on:selectHeadphones={(e) =>
+      onBusDeviceChange(new CustomEvent('deviceChange', { detail: { bus: 0, deviceId: e.detail.deviceId } }))}
+    on:selectVirtualMic={(e) =>
+      onBusDeviceChange(new CustomEvent('deviceChange', { detail: { bus: 2, deviceId: e.detail.deviceId } }))}
+    on:openPrivacy={() => transport.openMicPrivacySettings()}
+    on:openVbCableUrl={() => transport.openExternalUrl?.('https://vb-audio.com/Cable/')}
+  />
 
-    <div class="bottom-grid">
-      <AppRouting {apps} {sessions} on:assign={onAssignApp} />
-      <HotkeysPanel on:register={onRegisterHotkey} />
+  {#if diagOpen}
+    <div class="diag-backdrop" role="dialog" aria-modal="true" aria-label="Banix Diagnostics">
+      <div class="diag-modal">
+        <header class="diag-head">
+          <h2>Diagnostics & Engine Health</h2>
+          <button type="button" on:click={() => (diagOpen = false)}>Close</button>
+        </header>
+        <pre class="diag-pre">{diagText}</pre>
+        <footer class="diag-foot">
+          <button type="button" on:click={() => transport.openLogsFolder?.()}>
+            Open Logs Folder
+          </button>
+          <button type="button" class="primary" on:click={copyDiagnostics}>
+            {diagCopied ? 'Copied to Clipboard' : 'Copy diagnostics'}
+          </button>
+        </footer>
+      </div>
     </div>
   {/if}
 </main>
 
 <style>
-  :global(body) {
-    margin: 0;
-    background: #101216;
-    color: #e6e9ef;
-    font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
-  }
   .console {
-    max-width: 1120px;
+    max-width: 1480px;
     margin: 0 auto;
-    padding: 14px;
+    padding: 12px 16px 18px;
     display: flex;
     flex-direction: column;
     gap: 12px;
+    min-height: 100vh;
   }
   .topbar {
     display: flex;
@@ -442,76 +715,169 @@
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
-    padding-bottom: 8px;
-    border-bottom: 1px solid #232832;
+    padding: 8px 12px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
   }
-  .brand {
+  .brand-group {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 10px;
+    flex-wrap: wrap;
+  }
+  .logo-mark {
+    width: 26px;
+    height: 26px;
+    border-radius: var(--radius-md);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-primary);
+    color: var(--accent-primary);
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
   }
   h1 {
     margin: 0;
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 700;
+    color: var(--text-primary);
   }
-  .status {
-    font-size: 12px;
-    color: #9ca3af;
-  }
-  .status.online {
-    color: #4ade80;
-  }
-  .xruns {
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-size: 11px;
-    color: #8b93a6;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+  }
+  .pill .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-muted);
+  }
+  .pill.online {
+    background: var(--ok-soft);
+    border-color: var(--ok);
+    color: var(--ok-text);
+  }
+  .pill.online .dot {
+    background: var(--ok);
+  }
+  .pill.warn {
+    background: var(--warn-soft);
+    border-color: var(--warn);
+    color: var(--warn-text);
+  }
+  .metric-pill {
+    font-size: 11px;
     font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+  }
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .tool-btn {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 5px 10px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .tool-btn:hover {
+    background: var(--bg-hover);
+  }
+  .alerts-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
   .banner {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 12px;
     padding: 8px 12px;
-    border-radius: 5px;
+    border-radius: var(--radius-md);
     font-size: 12px;
-    border: 1px solid #2c3340;
+    border: 1px solid var(--border-subtle);
+  }
+  .banner button {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .banner-btns {
+    display: flex;
+    gap: 6px;
   }
   .banner.info {
-    background: #151e2e;
-    border-color: #2563eb;
-    color: #bfdbfe;
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--text-primary);
   }
   .banner.warn {
-    background: #2b2112;
-    border-color: #d97706;
-    color: #fde68a;
+    background: var(--warn-soft);
+    border-color: var(--warn);
+    color: var(--warn-text);
   }
   .banner.error {
-    background: #2b141a;
-    border-color: #f43f5e;
-    color: #fecdd3;
+    background: var(--danger-soft);
+    border-color: var(--danger);
+    color: var(--danger-text);
+  }
+  .workspace-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.9fr) minmax(290px, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+  .left-pane,
+  .right-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
   }
   .strips-row {
     display: flex;
-    gap: 10px;
+    gap: 6px;
     overflow-x: auto;
+    padding-bottom: 2px;
   }
-  .mid-grid,
-  .bottom-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-    gap: 12px;
+  @media (max-width: 990px) {
+    .workspace-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .offline-card {
-    background: #171a20;
-    border: 1px solid #2c3340;
-    border-radius: 8px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
     padding: 24px;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    max-width: 520px;
-    margin: 40px auto;
+    max-width: 540px;
+    margin: 48px auto;
   }
   .offline-card h2 {
     margin: 0;
@@ -520,25 +886,78 @@
   .offline-card p {
     margin: 0;
     font-size: 13px;
-    color: #9ca3af;
+    color: var(--text-secondary);
   }
   .offline-actions {
     display: flex;
     gap: 8px;
+    flex-wrap: wrap;
     margin-top: 6px;
   }
-  .offline-actions button {
-    background: #2563eb;
-    color: #fff;
-    border: 1px solid #3b82f6;
-    border-radius: 5px;
-    padding: 8px 14px;
-    font-size: 13px;
+  .offline-actions button,
+  .diag-foot button,
+  .diag-head button {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+    border-radius: var(--radius-sm);
+    padding: 7px 12px;
+    font-size: 12px;
     cursor: pointer;
   }
-  .offline-actions button.secondary {
-    background: #1f242d;
-    border-color: #2c3340;
-    color: #e6e9ef;
+  button.primary {
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+    color: #09131d;
+    font-weight: 600;
+  }
+  .diag-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(6, 9, 14, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 50;
+  }
+  .diag-modal {
+    width: 100%;
+    max-width: 680px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-modal);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .diag-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .diag-head h2 {
+    margin: 0;
+    font-size: 15px;
+  }
+  .diag-pre {
+    margin: 0;
+    min-height: 220px;
+    max-height: 360px;
+    overflow: auto;
+    padding: 12px;
+    border-radius: var(--radius-md);
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--text-primary);
+  }
+  .diag-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
   }
 </style>

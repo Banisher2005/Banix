@@ -3,12 +3,90 @@ pub mod logger;
 pub mod pipe_client;
 pub mod shm;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::{Emitter, Manager, WindowEvent};
+use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, WindowEvent};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SavedWindowGeometry {
+    width: u32,
+    height: u32,
+    x: i32,
+    y: i32,
+}
+
+fn banix_local_data_dir() -> PathBuf {
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        if !local.trim().is_empty() {
+            return PathBuf::from(local).join("Banix");
+        }
+    }
+    std::env::temp_dir().join("Banix")
+}
+
+fn window_state_path() -> PathBuf {
+    banix_local_data_dir().join("window-state.json")
+}
+
+fn load_window_geometry() -> Option<SavedWindowGeometry> {
+    let raw = std::fs::read_to_string(window_state_path()).ok()?;
+    let g: SavedWindowGeometry = serde_json::from_str(&raw).ok()?;
+    if g.width < 960 || g.height < 640 || g.width > 8192 || g.height > 8192 {
+        return None;
+    }
+    Some(g)
+}
+
+fn save_window_geometry(window: &tauri::Window) {
+    if let (Ok(size), Ok(pos)) = (window.outer_size(), window.outer_position()) {
+        if size.width < 960 || size.height < 640 {
+            return;
+        }
+        let geom = SavedWindowGeometry {
+            width: size.width,
+            height: size.height,
+            x: pos.x,
+            y: pos.y,
+        };
+        let path = window_state_path();
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(json) = serde_json::to_string_pretty(&geom) {
+            let _ = std::fs::write(path, json);
+        }
+    }
+}
+
+fn resolve_sibling_exe(name: &str) -> Option<PathBuf> {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let sibling = dir.join(name);
+            if sibling.is_file() {
+                return Some(sibling);
+            }
+            let mut ancestor = Some(dir);
+            for _ in 0..5 {
+                if let Some(a) = ancestor {
+                    for sub in ["daemon", "cli"] {
+                        for profile in ["release", "debug"] {
+                            let cand = a.join("build").join(profile).join(sub).join(name);
+                            if cand.is_file() {
+                                return Some(cand);
+                            }
+                        }
+                    }
+                    ancestor = a.parent();
+                }
+            }
+        }
+    }
+    None
+}
 
 fn effective_shm_name() -> String {
     std::env::var("BANIX_SHM")
@@ -163,6 +241,75 @@ fn open_mic_privacy() -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let allowed = [
+        "https://vb-audio.com/Cable/",
+        "https://github.com/Banisher2005/Banix",
+    ];
+    if !allowed.iter().any(|prefix| url.starts_with(prefix)) {
+        return Err("disallowed_url".to_string());
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn open_logs_folder() -> Result<(), String> {
+    let dir = banix_local_data_dir().join("logs");
+    let _ = std::fs::create_dir_all(&dir);
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn get_diagnostics() -> String {
+    let pipe = pipe_client::effective_pipe_name();
+    let shm = effective_shm_name();
+    let state = pipe_client::send_pipe_request(
+        &pipe,
+        &serde_json::json!({ "v": 1, "id": "diag", "cmd": "GetState" }),
+    );
+    let meters = shm::read_shm_snapshot(&shm);
+    let mut doctor_out = String::new();
+    if let Some(ctl) = resolve_sibling_exe("banixctl.exe") {
+        let mut cmd = std::process::Command::new(ctl);
+        cmd.args(["doctor", "--json"]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        if let Ok(out) = cmd.output() {
+            doctor_out = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        }
+    }
+    serde_json::to_string_pretty(&serde_json::json!({
+        "generated_at_unix_ms": std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0),
+        "pipe": pipe,
+        "shm": shm,
+        "daemon_state": state,
+        "meters": meters,
+        "doctor": serde_json::from_str::<Value>(&doctor_out).unwrap_or(Value::String(doctor_out)),
+    }))
+    .unwrap_or_else(|_| "{}".to_string())
+}
+
 pub fn run() {
     logger::log_line("INFO", "app", "banix-ui starting");
     let stop_flag = Arc::new(AtomicBool::new(false));
@@ -175,9 +322,31 @@ pub fn run() {
             get_meters_snapshot,
             register_hotkey,
             open_mic_privacy,
+            open_external_url,
+            open_logs_folder,
+            get_diagnostics,
             start_engine
         ])
         .setup(move |app| {
+            if let Some(win) = app.get_webview_window("main") {
+                if let Some(geom) = load_window_geometry() {
+                    let _ = win.set_size(PhysicalSize::new(geom.width, geom.height));
+                    if let Ok(monitors) = win.available_monitors() {
+                        let on_screen = monitors.iter().any(|m| {
+                            let mp = m.position();
+                            let ms = m.size();
+                            geom.x >= mp.x - 100
+                                && geom.y >= mp.y - 50
+                                && geom.x < mp.x + ms.width as i32 - 80
+                                && geom.y < mp.y + ms.height as i32 - 80
+                        });
+                        if on_screen {
+                            let _ = win.set_position(PhysicalPosition::new(geom.x, geom.y));
+                        }
+                    }
+                }
+            }
+
             let start_handle = app.handle().clone();
             std::thread::spawn(move || {
                 let res = ensure_banixd_running_impl();
@@ -197,8 +366,12 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(move |window, event| {
+            if matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) {
+                save_window_geometry(window);
+            }
             // Strict ADR-7 lifecycle: UI process fully exits on window close; banixd stays alive.
             if matches!(event, WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed) {
+                save_window_geometry(window);
                 logger::log_line("INFO", "app", "banix-ui window closing; exiting UI cleanly");
                 stop_for_events.store(true, Ordering::Release);
                 window.app_handle().exit(0);

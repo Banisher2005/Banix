@@ -1,0 +1,200 @@
+:root {
+  /* Banix Studio Dark (default, Sonar / Wave Link inspired, calm low-glare neutral slate) */
+  --bg-canvas: #0d1117;
+  --bg-surface: #151b23;
+  --bg-elevated: #1c232e;
+  --bg-input: #0f141c;
+  --bg-hover: #232c3a;
+
+  --border-subtle: #253041;
+  --border-strong: #37465d;
+
+  --text-primary: #eef2f7;
+  --text-secondary: #a8b4c4;
+  --text-muted: #8a98ab;
+
+  --accent-primary: #38bdf8;
+  --accent-primary-hover: #7dd3fc;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-border: rgba(56, 189, 248, 0.45);
+
+  --ok: #22c55e;
+  --ok-soft: rgba(34, 197, 94, 0.14);
+  --ok-text: #86efac;
+
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --warn-text: #fde68a;
+
+  --danger: #f43f5e;
+  --danger-soft: rgba(244, 63, 94, 0.16);
+  --danger-text: #fecdd3;
+
+  --meter-track: #0a0e14;
+  --fader-track: #0b1017;
+  --fader-thumb: #e2e8f0;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  --shadow-modal: 0 20px 48px rgba(0, 0, 0, 0.55);
+  --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+:root[data-theme='light'] {
+  --bg-canvas: #eef2f6;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f8fafc;
+  --bg-input: #ffffff;
+  --bg-hover: #e2e8f0;
+
+  --border-subtle: #cbd5e1;
+  --border-strong: #94a3b8;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --accent-primary: #0284c7;
+  --accent-primary-hover: #0369a1;
+  --accent-soft: rgba(2, 132, 199, 0.12);
+  --accent-border: rgba(2, 132, 199, 0.45);
+
+  --ok: #16a34a;
+  --ok-soft: rgba(22, 163, 74, 0.12);
+  --ok-text: #15803d;
+
+  --warn: #d97706;
+  --warn-soft: rgba(217, 119, 6, 0.12);
+  --warn-text: #92400e;
+
+  --danger: #e11d48;
+  --danger-soft: rgba(225, 29, 72, 0.12);
+  --danger-text: #9f1239;
+
+  --meter-track: #e2e8f0;
+  --fader-track: #cbd5e1;
+  --fader-thumb: #0f172a;
+
+  --shadow-modal: 0 20px 44px rgba(15, 23, 42, 0.16);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+:where(button, input, select, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+}
+
+/* Custom sleek hardware fader */
+input[type='range'].studio-fader-v {
+  -webkit-appearance: none;
+  appearance: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 22px;
+  height: 118px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+}
+
+input[type='range'].studio-fader-v::-webkit-slider-runnable-track {
+  width: 4px;
+  margin: 0 auto;
+  background: var(--fader-track);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+
+input[type='range'].studio-fader-v::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 9px;
+  margin-left: -7px;
+  border-radius: 2px;
+  background: var(--fader-thumb);
+  border: 1px solid var(--accent-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+input[type='range'].studio-slider-h {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+}
+
+input[type='range'].studio-slider-h::-webkit-slider-runnable-track {
+  height: 4px;
+  background: var(--fader-track);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+
+input[type='range'].studio-slider-h::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  border: 1px solid var(--bg-surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

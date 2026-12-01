@@ -36,8 +36,21 @@ namespace {
 constexpr UINT kTrayMsg = WM_APP + 1;
 constexpr UINT kTrayIconId = 1;
 constexpr UINT kMenuOpenUi = 1001;
-constexpr UINT kMenuRestoreDefault = 1002;
-constexpr UINT kMenuExit = 1003;
+constexpr UINT kMenuMuteAll = 1002;
+constexpr UINT kMenuMuteMic = 1003;
+constexpr UINT kMenuOpenLogs = 1004;
+constexpr UINT kMenuRestoreDefault = 1005;
+constexpr UINT kMenuExit = 1006;
+constexpr UINT kMenuPresetBase = 2000;
+
+struct TrayContext {
+  banix::ipc::CommandRouter* router{nullptr};
+  std::mutex* routerMutex{nullptr};
+  banix::ipc::EngineStateModel* state{nullptr};
+  std::filesystem::path presetDir;
+  HANDLE stopEv{nullptr};
+  std::vector<std::string> lastPresets;
+};
 
 std::atomic<bool> gQuit{false};
 HANDLE gStopEvent = nullptr;
@@ -102,7 +115,12 @@ bool setAutostart(bool enable) {
   return ok;
 }
 
-void launchUiSibling() {
+void focusOrLaunchUiSibling() {
+  if (HWND existing = FindWindowW(nullptr, L"Banix Audio Console")) {
+    if (IsIconic(existing)) ShowWindow(existing, SW_RESTORE);
+    SetForegroundWindow(existing);
+    return;
+  }
   wchar_t exePath[MAX_PATH]{};
   const DWORD len = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
   if (len == 0 || len >= MAX_PATH) return;
@@ -113,34 +131,118 @@ void launchUiSibling() {
   }
 }
 
+void openLogsFolder() {
+  const auto logDir = banix::ipc::FileLogger::defaultLogsDir();
+  if (!logDir.empty()) {
+    std::error_code ec;
+    std::filesystem::create_directories(logDir, ec);
+    ShellExecuteW(nullptr, L"open", logDir.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+  }
+}
+
+void sendTrayMuteCmd(TrayContext* ctx, const char* target, std::size_t idx, bool muted) {
+  if (!ctx || !ctx->router || !ctx->routerMutex) return;
+  banix::ipc::DecodedMessage msg{};
+  msg.ok = true;
+  msg.version = 1;
+  msg.cmd = "SetMute";
+  msg.payload = {{"v", 1}, {"id", "tray"}, {"cmd", "SetMute"}, {"target", target}, {"index", idx}, {"muted", muted}};
+  std::lock_guard<std::mutex> lock(*ctx->routerMutex);
+  ctx->router->handle(msg);
+}
+
 LRESULT CALLBACK trayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-  if (msg == kTrayMsg && (LOWORD(lParam) == WM_RBUTTONUP || LOWORD(lParam) == WM_LBUTTONDBLCLK)) {
-    if (LOWORD(lParam) == WM_LBUTTONDBLCLK) {
-      launchUiSibling();
+  auto* ctx = reinterpret_cast<TrayContext*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+  if (msg == kTrayMsg) {
+    const UINT mouseEv = LOWORD(lParam);
+    if (mouseEv == WM_LBUTTONUP || mouseEv == WM_LBUTTONDBLCLK) {
+      focusOrLaunchUiSibling();
       return 0;
     }
-    POINT pt{};
-    GetCursorPos(&pt);
-    HMENU menu = CreatePopupMenu();
-    AppendMenuW(menu, MF_STRING, kMenuOpenUi, L"Open Banix UI");
-    AppendMenuW(menu, MF_STRING, kMenuRestoreDefault, L"Restore Default Audio Device");
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, kMenuExit, L"Exit Banix");
-    SetForegroundWindow(hwnd);
-    const UINT cmd =
-        TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, hwnd, nullptr);
-    DestroyMenu(menu);
-    if (cmd == kMenuOpenUi) {
-      launchUiSibling();
-    } else if (cmd == kMenuRestoreDefault) {
-      banix::platform::Win32DefaultDeviceBackend backend;
-      banix::platform::DefaultDeviceGuard::recoverFromCrashBackup(backend, defaultBackupPath());
-    } else if (cmd == kMenuExit) {
-      gQuit.store(true, std::memory_order_release);
-      if (gStopEvent) SetEvent(gStopEvent);
-      PostQuitMessage(0);
+    if (mouseEv == WM_RBUTTONUP || mouseEv == WM_CONTEXTMENU) {
+      POINT pt{};
+      GetCursorPos(&pt);
+      HMENU menu = CreatePopupMenu();
+      AppendMenuW(menu, MF_STRING, kMenuOpenUi, L"Open Banix Mixer");
+      SetMenuDefaultItem(menu, kMenuOpenUi, FALSE);
+      AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+
+      bool allBusesMuted = false;
+      bool micMuted = false;
+      std::string activePreset = "default";
+      if (ctx && ctx->state && ctx->routerMutex) {
+        std::lock_guard<std::mutex> lock(*ctx->routerMutex);
+        const auto snap = ctx->state->policy.snapshot();
+        micMuted = snap.sources[0].muted;
+        allBusesMuted = true;
+        for (std::size_t b = 0; b < banix::graph::kMaxBuses; ++b) {
+          if (!snap.buses[b].muted) {
+            allBusesMuted = false;
+            break;
+          }
+        }
+        activePreset = ctx->state->activePreset;
+        ctx->lastPresets = banix::ipc::PresetStore::list(ctx->presetDir);
+      }
+
+      AppendMenuW(menu, MF_STRING | (allBusesMuted ? MF_CHECKED : 0), kMenuMuteAll,
+                  L"Mute All Outputs");
+      AppendMenuW(menu, MF_STRING | (micMuted ? MF_CHECKED : 0), kMenuMuteMic, L"Mute Mic");
+
+      HMENU presetSub = CreatePopupMenu();
+      if (ctx && !ctx->lastPresets.empty()) {
+        for (std::size_t i = 0; i < ctx->lastPresets.size() && i < 20; ++i) {
+          const UINT flags = MF_STRING | (ctx->lastPresets[i] == activePreset ? MF_CHECKED : 0);
+          AppendMenuW(presetSub, flags, kMenuPresetBase + static_cast<UINT>(i),
+                      utf8ToWide(ctx->lastPresets[i]).c_str());
+        }
+      } else {
+        AppendMenuW(presetSub, MF_STRING | MF_GRAYED, 0, L"(No saved presets)");
+      }
+      AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(presetSub), L"Switch Preset");
+
+      AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+      AppendMenuW(menu, MF_STRING, kMenuOpenLogs, L"Open Logs Folder");
+      AppendMenuW(menu, MF_STRING, kMenuRestoreDefault, L"Restore Default Audio Device");
+      AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+      AppendMenuW(menu, MF_STRING, kMenuExit, L"Exit Banix");
+
+      SetForegroundWindow(hwnd);
+      const UINT cmd =
+          TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, hwnd, nullptr);
+      DestroyMenu(menu);
+
+      if (cmd == kMenuOpenUi) {
+        focusOrLaunchUiSibling();
+      } else if (cmd == kMenuMuteAll && ctx && ctx->state) {
+        const bool nextMuted = !allBusesMuted;
+        for (std::size_t b = 0; b < banix::graph::kMaxBuses; ++b) {
+          sendTrayMuteCmd(ctx, "bus", b, nextMuted);
+        }
+      } else if (cmd == kMenuMuteMic && ctx && ctx->state) {
+        sendTrayMuteCmd(ctx, "source", 0, !micMuted);
+      } else if (cmd >= kMenuPresetBase && ctx &&
+                 (cmd - kMenuPresetBase) < ctx->lastPresets.size()) {
+        const std::string pName = ctx->lastPresets[cmd - kMenuPresetBase];
+        banix::ipc::DecodedMessage pMsg{};
+        pMsg.ok = true;
+        pMsg.version = 1;
+        pMsg.cmd = "LoadPreset";
+        pMsg.payload = {{"v", 1}, {"id", "tray"}, {"cmd", "LoadPreset"}, {"name", pName}};
+        std::lock_guard<std::mutex> lock(*ctx->routerMutex);
+        ctx->router->handle(pMsg);
+      } else if (cmd == kMenuOpenLogs) {
+        openLogsFolder();
+      } else if (cmd == kMenuRestoreDefault) {
+        banix::platform::Win32DefaultDeviceBackend backend;
+        banix::platform::DefaultDeviceGuard::recoverFromCrashBackup(backend, defaultBackupPath());
+      } else if (cmd == kMenuExit) {
+        gQuit.store(true, std::memory_order_release);
+        if (gStopEvent) SetEvent(gStopEvent);
+        PostQuitMessage(0);
+      }
+      return 0;
     }
-    return 0;
   }
   if (msg == WM_DESTROY) {
     PostQuitMessage(0);
@@ -149,7 +251,7 @@ LRESULT CALLBACK trayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
   return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
-void runTrayThread(HANDLE stopEv) {
+void runTrayThread(TrayContext* ctx) {
   HINSTANCE hInst = GetModuleHandleW(nullptr);
   WNDCLASSEXW wc{};
   wc.cbSize = sizeof(wc);
@@ -160,6 +262,7 @@ void runTrayThread(HANDLE stopEv) {
 
   HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Banix", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr,
                               hInst, nullptr);
+  SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(ctx));
   NOTIFYICONDATAW nid{};
   nid.cbSize = sizeof(nid);
   nid.hWnd = hwnd;
@@ -167,10 +270,11 @@ void runTrayThread(HANDLE stopEv) {
   nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
   nid.uCallbackMessage = kTrayMsg;
   nid.hIcon = LoadIconW(nullptr, MAKEINTRESOURCEW(32512));
-  wcscpy_s(nid.szTip, L"Banix Audio Engine");
+  wcscpy_s(nid.szTip, L"Banix Audio Engine (Click to open)");
   Shell_NotifyIconW(NIM_ADD, &nid);
 
   MSG msg{};
+  HANDLE stopEv = ctx ? ctx->stopEv : gStopEvent;
   while (!gQuit.load(std::memory_order_acquire) && WaitForSingleObject(stopEv, 0) == WAIT_TIMEOUT) {
     while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
       if (msg.message == WM_QUIT) {
@@ -326,9 +430,16 @@ int main(int argc, char** argv) {
     banix::ipc::FileLogger::instance().info("pipe", "Listening on " + wideToUtf8(pipeName));
   }
 
+  TrayContext trayCtx{};
+  trayCtx.router = &router;
+  trayCtx.routerMutex = &routerMutex;
+  trayCtx.state = &stateModel;
+  trayCtx.presetDir = presetDir;
+  trayCtx.stopEv = gStopEvent;
+
   std::thread trayThread;
   if (!headless) {
-    trayThread = std::thread(runTrayThread, gStopEvent);
+    trayThread = std::thread(runTrayThread, &trayCtx);
   }
 
   // 60 Hz shared-memory meter writer loop

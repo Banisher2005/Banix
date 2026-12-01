@@ -62,9 +62,9 @@
 - [x] **P2.2** End-to-end integration test spawning real `banixd` + real `banix-ui` proving device list, live signal meters, fader -> real WAV level change, mute, routing toggle, preset round-trip, UI crash survival, UI reconnect after daemon restart (`docs/EVIDENCE/p2-*`); push
 
 ### P3: UI Redesign & Mandatory Visual QA Loop
-- [ ] **P3.1** Implement design tokens CSS (calm Sonar/Wave Link dark + optional light theme, Segoe UI Variable, 8px grid, WCAG AA contrast, keyboard navigation + focus rings, 60 fps interpolated meters)
-- [ ] **P3.2** Redesign layout: Top bar, horizontal Strip Mixer with Send-To chips + Advanced Matrix, Right Panel (Outputs + drag-and-drop/dropdown Apps list), Mic Clarity card + plain-language Advanced drawer + live mic test meter, 3-step skippable First-Run Wizard, complete state coverage (loading/empty/unplugged/offline/error + Copy Diagnostics), enhanced tray controls, persisted window size/position
-- [ ] **P3.3** Run `>= 3` Playwright/WebView visual QA rounds at `1280x800`, `1024x680`, and `150%` DPI across all states, inspect screenshots ourselves, iterate & push improvements; save final PNGs to `docs/EVIDENCE/ui-*.png` and embed in `README.md`
+- [x] **P3.1** Implement design tokens CSS (calm Sonar/Wave Link dark + optional light theme, Segoe UI Variable, 8px grid, WCAG AA contrast, keyboard navigation + focus rings, 60 fps interpolated meters)
+- [x] **P3.2** Redesign layout: Top bar, horizontal Strip Mixer with Send-To chips + Advanced Matrix, Right Panel (Outputs + drag-and-drop/dropdown Apps list), Mic Clarity card + plain-language Advanced drawer + live mic test meter, 3-step skippable First-Run Wizard, complete state coverage (loading/empty/unplugged/offline/error + Copy Diagnostics), enhanced tray controls, persisted window size/position
+- [x] **P3.3** Run `>= 3` Playwright/WebView visual QA rounds at `1280x800`, `1024x680`, and `150%` DPI across all states, inspect screenshots ourselves, iterate & push improvements; save final PNGs to `docs/EVIDENCE/ui-*.png` and embed in `README.md`
 
 ### P4: First-Run, Install, Recovery & Diagnostics
 - [ ] **P4.1** Harden installer (`installer/banix.iss`): WebView2 & VC++ runtime check/bootstrapper hook, clean Start Menu/autostart, clean uninstall restoring default devices & removing artifacts

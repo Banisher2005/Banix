@@ -29,110 +29,126 @@
 
 <section class="card" aria-label="Routing matrix">
   <div class="card-head">
-    <h2>Routing Matrix</h2>
-    <span class="hint">B1 Virtual Mic excludes Chat (mix-minus)</span>
+    <h2>Advanced Matrix</h2>
+    <span class="hint">B1 Virtual Mic automatically blocks Chat (mix-minus)</span>
   </div>
 
-  <table class="matrix">
-    <thead>
-      <tr>
-        <th>Source</th>
-        {#each BUS_NAMES as bName}
-          <th>{bName}</th>
-        {/each}
-      </tr>
-    </thead>
-    <tbody>
-      {#each SOURCE_NAMES.slice(0, sourceCount) as sName, sIdx}
+  <div class="table-wrap">
+    <table class="matrix">
+      <thead>
         <tr>
-          <td class="src-label">{sName}</td>
-          {#each BUS_NAMES as _, bIdx}
-            {@const locked = isMixMinusLocked(sIdx, bIdx)}
-            {@const active = isEnabled(sIdx, bIdx)}
-            <td>
-              <button
-                type="button"
-                class="cell-btn"
-                class:active
-                class:locked
-                disabled={locked}
-                aria-label={`${sName} to ${BUS_NAMES[bIdx]}`}
-                aria-pressed={active}
-                data-testid={`route-${sIdx}-${bIdx}`}
-                on:click={() => toggleCell(sIdx, bIdx)}
-              >
-                {locked ? 'Mix-Minus' : active ? 'On' : 'Off'}
-              </button>
-            </td>
+          <th>Source</th>
+          {#each BUS_NAMES as bName}
+            <th>{bName}</th>
           {/each}
         </tr>
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each SOURCE_NAMES.slice(0, sourceCount) as sName, sIdx}
+          <tr>
+            <td class="src-label">{sName}</td>
+            {#each BUS_NAMES as _, bIdx}
+              {@const locked = isMixMinusLocked(sIdx, bIdx)}
+              {@const active = isEnabled(sIdx, bIdx)}
+              <td>
+                <button
+                  type="button"
+                  class="cell-btn"
+                  class:active
+                  class:locked
+                  disabled={locked}
+                  aria-label={`${sName} to ${BUS_NAMES[bIdx]}`}
+                  aria-pressed={active}
+                  data-testid={`route-${sIdx}-${bIdx}`}
+                  on:click={() => toggleCell(sIdx, bIdx)}
+                >
+                  {locked ? 'Mix-Minus' : active ? 'On' : 'Off'}
+                </button>
+              </td>
+            {/each}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
 </section>
 
 <style>
   .card {
-    background: #171a20;
-    border: 1px solid #232832;
-    border-radius: 6px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
     padding: 12px;
   }
   .card-head {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     gap: 8px;
+    flex-wrap: wrap;
   }
   h2 {
     margin: 0;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
-    color: #e6e9ef;
+    color: var(--text-primary);
   }
   .hint {
     font-size: 11px;
-    color: #8b93a6;
+    color: var(--text-secondary);
+  }
+  .table-wrap {
+    overflow-x: auto;
   }
   .matrix {
     width: 100%;
     border-collapse: collapse;
-    font-size: 12px;
+    font-size: 11.5px;
+  }
+  th,
+  td {
+    padding: 4px;
+    text-align: center;
+    border-bottom: 1px solid var(--border-subtle);
   }
   th {
-    text-align: left;
-    font-weight: 500;
-    color: #8b93a6;
-    padding: 4px 6px;
-    border-bottom: 1px solid #232832;
-  }
-  td {
-    padding: 4px 6px;
+    color: var(--text-secondary);
+    font-weight: 600;
+    font-size: 11px;
   }
   .src-label {
-    color: #e6e9ef;
-    font-weight: 500;
+    text-align: left;
+    color: var(--text-primary);
+    font-weight: 600;
+    white-space: nowrap;
   }
   .cell-btn {
     width: 100%;
-    padding: 4px 8px;
-    border-radius: 4px;
-    border: 1px solid #2a303c;
-    background: #101216;
-    color: #8b93a6;
+    min-width: 66px;
+    padding: 4px 6px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-input);
+    color: var(--text-secondary);
     font-size: 11px;
+    font-weight: 500;
     cursor: pointer;
   }
+  .cell-btn:hover:not(:disabled) {
+    background: var(--bg-hover);
+  }
   .cell-btn.active {
-    background: #1d3557;
-    border-color: #3b82f6;
-    color: #e6f0ff;
+    background: var(--accent-soft);
+    border-color: var(--accent-primary);
+    color: var(--text-primary);
+    font-weight: 600;
   }
   .cell-btn.locked {
-    background: #22161b;
-    border-color: #6b2434;
-    color: #fca5a5;
+    background: var(--danger-soft);
+    border-color: var(--danger);
+    color: var(--danger-text);
     cursor: not-allowed;
+    font-size: 10.5px;
   }
 </style>

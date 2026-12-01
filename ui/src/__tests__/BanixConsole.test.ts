@@ -67,7 +67,7 @@ function makeMockTransport(
 describe('Banix Console UI', () => {
   it('renders channel strips, enforces P1 mix-minus lock, and sends IPC commands', async () => {
     const transport = makeMockTransport();
-    render(App, { props: { transport } });
+    render(App, { props: { transport, skipWizardOnMount: true } });
 
     await vi.waitFor(() => {
       expect(screen.getByText('banixd online')).toBeTruthy();
@@ -78,10 +78,12 @@ describe('Banix Console UI', () => {
     const chatToB1 = screen.getByTestId('route-3-2') as HTMLButtonElement;
     expect(chatToB1.disabled).toBe(true);
     expect(chatToB1.textContent?.trim()).toBe('Mix-Minus');
+    const stripChatToB1 = screen.getByTestId('strip-send-3-2') as HTMLButtonElement;
+    expect(stripChatToB1.disabled).toBe(true);
 
-    // Clicking an allowed route dispatches SetRoute
-    const micToB1 = screen.getByTestId('route-0-2') as HTMLButtonElement;
-    await fireEvent.click(micToB1);
+    // Clicking Send-To chip on Mic strip dispatches SetRoute
+    const micStripB1 = screen.getByTestId('strip-send-0-2') as HTMLButtonElement;
+    await fireEvent.click(micStripB1);
     expect(transport.calls.some((c) => c.cmd === 'SetRoute' && c.args?.src === 0 && c.args?.bus === 2)).toBe(true);
 
     // Expanding Advanced drawer in MicChain reveals HPF/Gate/Compressor controls
@@ -99,7 +101,8 @@ describe('Banix Console UI', () => {
     await fireEvent.input(delaySlider, { target: { value: '12.5' } });
     expect(transport.calls.some((c) => c.cmd === 'SetBusDelay' && c.args?.bus === 0 && c.args?.ms === 12.5)).toBe(true);
 
-    // Assigning an app sends AssignApp
+    // Opening manual By PID section and assigning an app sends AssignApp
+    await fireEvent.click(screen.getByRole('button', { name: 'By PID' }));
     const pidInput = screen.getByLabelText('App PID') as HTMLInputElement;
     await fireEvent.input(pidInput, { target: { value: '4242' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Assign App' }));
@@ -110,16 +113,33 @@ describe('Banix Console UI', () => {
     await fireEvent.input(presetInput, { target: { value: 'stream' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }));
     expect(transport.calls.some((c) => c.cmd === 'SavePreset' && c.args?.name === 'stream')).toBe(true);
+
+    // Solo button mutes other channels cleanly
+    await fireEvent.click(screen.getByRole('button', { name: 'Solo Mic' }));
+    expect(transport.calls.some((c) => c.cmd === 'SetMute' && c.args?.index === 1 && c.args?.muted === true)).toBe(true);
   });
 
   it('shows P5 microphone privacy banner and opens ms-settings when denied', async () => {
     const transport = makeMockTransport(true);
-    render(App, { props: { transport } });
+    render(App, { props: { transport, skipWizardOnMount: true } });
 
     const btn = await screen.findByRole('button', { name: 'Open Microphone Privacy' });
-    expect(screen.getByText('Microphone access was denied by Windows Privacy settings.')).toBeTruthy();
+    expect(screen.getByText(/Microphone access is blocked in Windows Privacy settings/)).toBeTruthy();
     await fireEvent.click(btn);
     expect(transport.openMicPrivacySettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens 3-step First-Run Wizard and walks through completion cleanly', async () => {
+    localStorage.removeItem('banix.wizardDone');
+    const transport = makeMockTransport(false);
+    render(App, { props: { transport, skipWizardOnMount: false } });
+
+    await screen.findByTestId('setup-wizard');
+    await fireEvent.click(screen.getByRole('button', { name: 'Next Step' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Next Step' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Finish & Open Mixer' }));
+    expect(screen.queryByTestId('setup-wizard')).toBeNull();
+    expect(localStorage.getItem('banix.wizardDone')).toBe('1');
   });
 
   it('shows honest offline engine panel with zero fake strips until banixd responds', async () => {
@@ -148,7 +168,7 @@ describe('Banix Console UI', () => {
       openMicPrivacySettings: vi.fn(async () => {}),
     };
 
-    render(App, { props: { transport: offlineTransport } });
+    render(App, { props: { transport: offlineTransport, skipWizardOnMount: true } });
     const startBtn = await screen.findByRole('button', { name: 'Start Audio Engine' });
     expect(screen.queryByTestId('channel-strip-0')).toBeNull();
     await fireEvent.click(startBtn);

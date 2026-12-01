@@ -14,10 +14,10 @@
     "windows": [
       {
         "title": "Banix Audio Console",
-        "width": 1120,
-        "height": 780,
-        "minWidth": 820,
-        "minHeight": 620,
+        "width": 1280,
+        "height": 800,
+        "minWidth": 960,
+        "minHeight": 640,
         "resizable": true
       }
     ],

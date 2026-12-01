@@ -1,17 +1,17 @@
-=== Banix P2 Real UI <-> Daemon E2E Report (2026-12-01T20:45:49.943Z) ===
+=== Banix P2 Real UI <-> Daemon E2E Report (2026-12-01T21:09:17.819Z) ===
 SpeakerHostVolume=0.0000 Muted=false
-StartedPlayerPid=2688
-AutoLaunchedBanixdPids=14776
+StartedPlayerPid=3220
+AutoLaunchedBanixdPids=6952
 OutputDeviceOptions=["Default / Unassigned","CABLE In 16ch (VB-Audio Virtual Cable)","CABLE Input (VB-Audio Virtual Cable)","Speaker (Realtek(R) Audio)"]
 AssignedLiveSessionViaUiDropdown=PASS
 LiveUiMeterGamePeakDb=-30.0
-B1_Baseline={"channels":2,"frames":95520,"freq_a_hz":1000,"freq_b_hz":440,"mag_a":0.03148786442924547,"mag_b":0.000011328410081001688,"peak":0.0316009521484375,"rms":0.022343931086869967,"rms_dbfs":-33.0168083351119,"sample_rate":48000}
-GlitchDetect_Baseline=glitch-detect summary: file=C:\Users\tanu\Desktop\Banix\docs\EVIDENCE\p2-b1-baseline.wav rate=48000Hz freq=1000Hz rms=0.022343 max_residual=7.74513e-06 glitches=0 dropouts=0
-B1_UiFaderM12={"channels":2,"frames":96000,"freq_a_hz":1000,"freq_b_hz":440,"mag_a":0.007936386249193753,"mag_b":0.000003096967003308012,"peak":0.007938385009765625,"rms":0.005612066969300251,"rms_dbfs":-45.017543102752306,"sample_rate":48000} delta_db=-12.00
+B1_Baseline={"channels":2,"frames":96000,"freq_a_hz":1000,"freq_b_hz":440,"mag_a":0.03148534495816829,"mag_b":0.000011550811428388324,"peak":0.0316009521484375,"rms":0.022343309953272487,"rms_dbfs":-33.017049795437174,"sample_rate":48000}
+GlitchDetect_Baseline=glitch-detect summary: file=C:\Users\tanu\Desktop\Banix\docs\EVIDENCE\p2-b1-baseline.wav rate=48000Hz freq=1000Hz rms=0.0223429 max_residual=7.77414e-06 glitches=0 dropouts=0
+B1_UiFaderM12={"channels":2,"frames":96000,"freq_a_hz":1000,"freq_b_hz":440,"mag_a":0.007936810693109378,"mag_b":0.000003017800468287588,"peak":0.007938385009765625,"rms":0.005612217085571537,"rms_dbfs":-45.01731076840315,"sample_rate":48000} delta_db=-12.00
 B1_UiMuted={"channels":2,"frames":96000,"freq_a_hz":1000,"freq_b_hz":440,"mag_a":0,"mag_b":0,"peak":0,"rms":0,"rms_dbfs":-140,"sample_rate":48000}
 B1_RouteOff={"channels":2,"frames":96000,"freq_a_hz":1000,"freq_b_hz":440,"mag_a":0,"mag_b":0,"peak":0,"rms":0,"rms_dbfs":-140,"sample_rate":48000}
 PresetRoundTripRestoredGameGain=-12
-UiCrashSurvival_BanixdPids=14776 GlitchDetect=glitch-detect summary: file=C:\Users\tanu\Desktop\Banix\docs\EVIDENCE\p2-b1-ui-crash-survive.wav rate=48000Hz freq=1000Hz rms=0.0223424 max_residual=7.94818e-06 glitches=0 dropouts=0
+UiCrashSurvival_BanixdPids=6952 GlitchDetect=glitch-detect summary: file=C:\Users\tanu\Desktop\Banix\docs\EVIDENCE\p2-b1-ui-crash-survive.wav rate=48000Hz freq=1000Hz rms=0.022343 max_residual=7.77423e-06 glitches=0 dropouts=0
 UiRelaunchReconnect=PASS
 OfflineHonestZeroFakeUiState=PASS
 UiRestartBanixdAndReconnect=PASS

@@ -75,6 +75,16 @@ export interface LiveSession {
   channel: number;
 }
 
+export interface SourceBindingTelemetry {
+  index: number;
+  kind: number;
+  device_id: string;
+  pid: number;
+  active: boolean;
+  diagnostic: string;
+  device_lost: boolean;
+}
+
 export interface AudioDevice {
   id: string;
   name: string;
@@ -101,6 +111,9 @@ export interface BanixIpcTransport {
   sendCommand(cmd: string, args?: Record<string, unknown>): Promise<Record<string, unknown>>;
   openMicPrivacySettings(): Promise<void>;
   startEngine?(): Promise<Record<string, unknown>>;
+  getDiagnostics?(): Promise<string>;
+  openLogsFolder?(): Promise<void>;
+  openExternalUrl?(url: string): Promise<void>;
 }
 
 const isTauri = () =>
@@ -128,6 +141,23 @@ export const tauriTransport: BanixIpcTransport = {
     if (!isTauri()) return;
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('open_mic_privacy');
+  },
+  async getDiagnostics() {
+    if (!isTauri()) {
+      return JSON.stringify({ error: 'banixd_not_running' }, null, 2);
+    }
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<string>('get_diagnostics');
+  },
+  async openLogsFolder() {
+    if (!isTauri()) return;
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('open_logs_folder');
+  },
+  async openExternalUrl(url: string) {
+    if (!isTauri()) return;
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('open_external_url', { url });
   },
 };
 
