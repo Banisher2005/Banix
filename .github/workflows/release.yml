@@ -28,7 +28,11 @@ jobs:
           node-version: '22'
 
       - name: Install Inno Setup 6
-        run: choco install innosetup --version=6.7.3 -y --no-progress
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
 
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11

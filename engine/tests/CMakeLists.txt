@@ -18,14 +18,16 @@ if(WIN32)
 endif()
 gtest_discover_tests(banix_rt_tests)
 
-add_executable(banix_rt_alloc_test
-  test_rt_alloc.cpp
-)
-target_link_libraries(banix_rt_alloc_test PRIVATE banix_graph)
-if(WIN32)
-  target_link_libraries(banix_rt_alloc_test PRIVATE avrt)
+if(NOT CMAKE_CXX_FLAGS MATCHES "fsanitize=")
+  add_executable(banix_rt_alloc_test
+    test_rt_alloc.cpp
+  )
+  target_link_libraries(banix_rt_alloc_test PRIVATE banix_graph)
+  if(WIN32)
+    target_link_libraries(banix_rt_alloc_test PRIVATE avrt)
+  endif()
+  add_test(NAME BanixRtZeroAllocTest COMMAND banix_rt_alloc_test)
 endif()
-add_test(NAME BanixRtZeroAllocTest COMMAND banix_rt_alloc_test)
 
 if(WIN32)
   add_executable(banix_wasapi_tests
