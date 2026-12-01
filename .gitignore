@@ -1,11 +1,16 @@
 # Build artifacts
 build/
 out/
+dist-release/
+dist-staging/
+driver/obj/
+driver/out/
 vcpkg_installed/
 *.user
 *.suo
 *.sln
 *.vcxproj*
+!driver/src/banixdrv.vcxproj
 .vs/
 CMakeUserPresets.json
 

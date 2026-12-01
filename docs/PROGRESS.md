@@ -28,9 +28,9 @@
 - [x] **B.4** Phase B Gate: `verify-m3` + headless IPC integration test (`banixd` pipe + shm meters) green
 
 ## Phase C: Milestone 4 UI (Tauri v2 + Svelte)
-- [ ] **C.1** `ui/` Tauri v2 + Svelte scaffold (Rust pipe client + shm reader + 30 Hz meter events, full UI exit on window close while `banixd` stays alive)
-- [ ] **C.2** Dark minimal UI views: channel strips + VU meters, routing matrix, output devices + delay sliders, Mic card (Voice Clarity + Advanced drawer), presets, app-assignment list, hotkeys (`RegisterHotKey`/Raw Input push-to-play), first-run mic privacy help
-- [ ] **C.3** UI component tests (`vitest`) + WebView2/smoke verification + RAM measurement (`docs/PERF.md`)
+- [x] **C.1** `ui/` Tauri v2 + Svelte scaffold (Rust pipe client + shm reader + 30 Hz meter events, full UI exit on window close while `banixd` stays alive)
+- [x] **C.2** Dark minimal UI views: channel strips + VU meters, routing matrix, output devices + delay sliders, Mic card (Voice Clarity + Advanced drawer), presets, app-assignment list, hotkeys (`RegisterHotKey`/Raw Input push-to-play), first-run mic privacy help
+- [x] **C.3** UI component tests (`vitest`) + WebView2/smoke verification + RAM measurement (`docs/PERF.md`)
 
 ## Phase D: Milestone 2 Virtual Driver (Source & Packaging, No Host Install)
 - [ ] **D.1** `driver/` SysVAD-derived Banix cable driver source (`System/Game/Chat/Media/Aux` + `Mic Feed -> Banix Mic`, 48 kHz stereo, exclusive off, HVCI-safe), INF, x64/ARM64 packaging, `docs/signing.md`, `scripts/testsign-vm.ps1`, `scripts/attest-submit.ps1`

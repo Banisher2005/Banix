@@ -1,0 +1,123 @@
+use serde::Serialize;
+
+pub const BANIX_SHM_DEFAULT_NAME: &str = "Local\\banix-meters";
+pub const BANIX_SHM_MAGIC: u32 = 0x424E_584D;
+pub const BANIX_SHM_VERSION: u32 = 1;
+pub const BANIX_SHM_MAX_SOURCES: usize = 8;
+pub const BANIX_SHM_MAX_BUSES: usize = 4;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct BanixShmMeters {
+    pub magic: u32,
+    pub version: u32,
+    pub seq: u64,
+    pub source_count: u32,
+    pub bus_count: u32,
+    pub callbacks: u64,
+    pub total_frames: u64,
+    pub xruns: u64,
+    pub vad_prob: f32,
+    pub mic_gate_gain: f32,
+    pub mic_gr_db: f32,
+    pub reserved0: u32,
+    pub source_peak: [f32; BANIX_SHM_MAX_SOURCES],
+    pub source_rms: [f32; BANIX_SHM_MAX_SOURCES],
+    pub source_drift_ppm: [f64; BANIX_SHM_MAX_SOURCES],
+    pub source_underruns: [u64; BANIX_SHM_MAX_SOURCES],
+    pub bus_peak: [f32; BANIX_SHM_MAX_BUSES],
+    pub bus_rms: [f32; BANIX_SHM_MAX_BUSES],
+    pub updated_unix_ms: u64,
+    pub pad1: [u8; 24],
+}
+
+const _: () = {
+    assert!(std::mem::size_of::<BanixShmMeters>() == 320);
+    assert!(std::mem::offset_of!(BanixShmMeters, magic) == 0);
+    assert!(std::mem::offset_of!(BanixShmMeters, seq) == 8);
+    assert!(std::mem::offset_of!(BanixShmMeters, callbacks) == 24);
+    assert!(std::mem::offset_of!(BanixShmMeters, vad_prob) == 48);
+    assert!(std::mem::offset_of!(BanixShmMeters, source_peak) == 64);
+    assert!(std::mem::offset_of!(BanixShmMeters, source_rms) == 96);
+    assert!(std::mem::offset_of!(BanixShmMeters, source_drift_ppm) == 128);
+    assert!(std::mem::offset_of!(BanixShmMeters, source_underruns) == 192);
+    assert!(std::mem::offset_of!(BanixShmMeters, bus_peak) == 256);
+    assert!(std::mem::offset_of!(BanixShmMeters, bus_rms) == 272);
+    assert!(std::mem::offset_of!(BanixShmMeters, updated_unix_ms) == 288);
+};
+
+#[derive(Clone, Debug, Serialize)]
+pub struct MetersEventPayload {
+    pub connected: bool,
+    pub seq: u64,
+    pub callbacks: u64,
+    pub xruns: u64,
+    pub vad_prob: f32,
+    pub source_peak: Vec<f32>,
+    pub source_rms: Vec<f32>,
+    pub bus_peak: Vec<f32>,
+    pub bus_rms: Vec<f32>,
+}
+
+impl MetersEventPayload {
+    pub fn disconnected() -> Self {
+        Self {
+            connected: false,
+            seq: 0,
+            callbacks: 0,
+            xruns: 0,
+            vad_prob: 0.0,
+            source_peak: vec![0.0; BANIX_SHM_MAX_SOURCES],
+            source_rms: vec![0.0; BANIX_SHM_MAX_SOURCES],
+            bus_peak: vec![0.0; BANIX_SHM_MAX_BUSES],
+            bus_rms: vec![0.0; BANIX_SHM_MAX_BUSES],
+        }
+    }
+}
+
+#[cfg(windows)]
+pub fn read_shm_snapshot(shm_name: &str) -> MetersEventPayload {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Memory::{
+        MapViewOfFile, OpenFileMappingW, UnmapViewOfFile, FILE_MAP_READ,
+    };
+
+    let wide: Vec<u16> = OsStr::new(shm_name).encode_wide().chain(Some(0)).collect();
+    unsafe {
+        let handle = OpenFileMappingW(FILE_MAP_READ, 0, wide.as_ptr());
+        if handle.is_null() {
+            return MetersEventPayload::disconnected();
+        }
+        let view = MapViewOfFile(handle, FILE_MAP_READ, 0, 0, std::mem::size_of::<BanixShmMeters>());
+        if view.Value.is_null() {
+            CloseHandle(handle);
+            return MetersEventPayload::disconnected();
+        }
+        let raw = std::ptr::read_volatile(view.Value as *const BanixShmMeters);
+        UnmapViewOfFile(view);
+        CloseHandle(handle);
+
+        if raw.magic != BANIX_SHM_MAGIC || raw.version != BANIX_SHM_VERSION {
+            return MetersEventPayload::disconnected();
+        }
+
+        MetersEventPayload {
+            connected: true,
+            seq: raw.seq,
+            callbacks: raw.callbacks,
+            xruns: raw.xruns,
+            vad_prob: raw.vad_prob,
+            source_peak: raw.source_peak.to_vec(),
+            source_rms: raw.source_rms.to_vec(),
+            bus_peak: raw.bus_peak.to_vec(),
+            bus_rms: raw.bus_rms.to_vec(),
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn read_shm_snapshot(_shm_name: &str) -> MetersEventPayload {
+    MetersEventPayload::disconnected()
+}

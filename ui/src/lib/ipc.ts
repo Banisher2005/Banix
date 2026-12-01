@@ -1,0 +1,139 @@
+export interface SourceState {
+  index: number;
+  name: string;
+  role: number;
+  gain_db: number;
+  muted: boolean;
+  active: boolean;
+}
+
+export interface BusState {
+  index: number;
+  name: string;
+  gain_db: number;
+  muted: boolean;
+  active: boolean;
+  delay_ms: number;
+  device_id: string;
+}
+
+export interface RouteEntry {
+  src: number;
+  bus: number;
+  gain_db: number;
+  enabled: boolean;
+}
+
+export interface MicChainState {
+  hpf_enabled: boolean;
+  hpf_hz: number;
+  rnnoise_enabled: boolean;
+  gate_enabled: boolean;
+  gate_open_db: number;
+  gate_close_db: number;
+  comp_enabled: boolean;
+  comp_threshold_db: number;
+  comp_ratio: number;
+  comp_makeup_db: number;
+  limiter_enabled: boolean;
+  limiter_ceiling_db: number;
+}
+
+export interface MetersSnapshot {
+  connected: boolean;
+  seq: number;
+  callbacks: number;
+  xruns: number;
+  vad_prob: number;
+  source_peak: number[];
+  source_rms: number[];
+  bus_peak: number[];
+  bus_rms: number[];
+}
+
+export interface HotkeyBinding {
+  id: number;
+  label: string;
+  combo: string;
+  mode: 'toggle-mute' | 'push-to-play';
+  targetKind: 'source' | 'bus';
+  targetIndex: number;
+}
+
+export interface AppAssignment {
+  pid: number;
+  exe: string;
+  channel: number;
+}
+
+export interface AudioDevice {
+  id: string;
+  name: string;
+  flow: 'render' | 'capture';
+  sample_rate: number;
+  channels: number;
+  default_console: boolean;
+}
+
+export const SOURCE_NAMES = [
+  'Mic',
+  'System',
+  'Game',
+  'Chat',
+  'Media',
+  'Aux',
+  'Pinned App',
+  'Soundboard',
+];
+
+export const BUS_NAMES = ['A1 Headphones', 'A2 Speakers', 'B1 Virtual Mic', 'B2 Stream'];
+
+export interface BanixIpcTransport {
+  sendCommand(cmd: string, args?: Record<string, unknown>): Promise<Record<string, unknown>>;
+  openMicPrivacySettings(): Promise<void>;
+}
+
+const isTauri = () =>
+  typeof window !== 'undefined' &&
+  Boolean((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__);
+
+export const tauriTransport: BanixIpcTransport = {
+  async sendCommand(cmd: string, args: Record<string, unknown> = {}) {
+    if (!isTauri()) {
+      return { ok: false, error: 'offline_preview' };
+    }
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<Record<string, unknown>>('ipc_command', {
+      payload: { v: 1, id: String(Date.now()), cmd, ...args },
+    });
+  },
+  async openMicPrivacySettings() {
+    if (!isTauri()) return;
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('open_mic_privacy');
+  },
+};
+
+export function createDefaultMeters(): MetersSnapshot {
+  return {
+    connected: false,
+    seq: 0,
+    callbacks: 0,
+    xruns: 0,
+    vad_prob: 0,
+    source_peak: Array(8).fill(0),
+    source_rms: Array(8).fill(0),
+    bus_peak: Array(4).fill(0),
+    bus_rms: Array(4).fill(0),
+  };
+}
+
+export function linearToDb(lin: number): number {
+  if (lin <= 1e-5) return -100;
+  return 20 * Math.log10(lin);
+}
+
+export function dbToMeterPct(db: number): number {
+  const clamped = Math.max(-60, Math.min(0, db));
+  return ((clamped + 60) / 60) * 100;
+}
