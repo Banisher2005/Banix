@@ -1,0 +1,125 @@
+#include "banix/ipc/shm_meters.hpp"
+
+#ifndef NOMINMAX
+#  define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#  define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
+#include <chrono>
+#include <cstring>
+
+namespace banix::ipc {
+
+ShmMetersWriter::ShmMetersWriter(std::wstring shmName) : name_(std::move(shmName)) {}
+
+ShmMetersWriter::~ShmMetersWriter() { close(); }
+
+bool ShmMetersWriter::open() {
+  if (view_) return true;
+  HANDLE hMap = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
+                                   sizeof(BanixShmMeters), name_.c_str());
+  if (!hMap) {
+    return false;
+  }
+  void* ptr = MapViewOfFile(hMap, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(BanixShmMeters));
+  if (!ptr) {
+    CloseHandle(hMap);
+    return false;
+  }
+  mapping_ = hMap;
+  view_ = static_cast<BanixShmMeters*>(ptr);
+  std::memset(view_, 0, sizeof(BanixShmMeters));
+  view_->magic = BANIX_SHM_MAGIC;
+  view_->version = BANIX_SHM_VERSION;
+  view_->sourceCount = BANIX_SHM_MAX_SOURCES;
+  view_->busCount = BANIX_SHM_MAX_BUSES;
+  return true;
+}
+
+void ShmMetersWriter::close() {
+  if (view_) {
+    UnmapViewOfFile(view_);
+    view_ = nullptr;
+  }
+  if (mapping_) {
+    CloseHandle(static_cast<HANDLE>(mapping_));
+    mapping_ = nullptr;
+  }
+}
+
+void ShmMetersWriter::writeSnapshot(const graph::MatrixMetersSnapshot& meters, float vadProb,
+                                    float gateGain, float compGrDb) noexcept {
+  if (!view_) return;
+  const auto nowMs = static_cast<std::uint64_t>(
+      std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::system_clock::now().time_since_epoch())
+          .count());
+
+  view_->magic = BANIX_SHM_MAGIC;
+  view_->version = BANIX_SHM_VERSION;
+  view_->sourceCount = BANIX_SHM_MAX_SOURCES;
+  view_->busCount = BANIX_SHM_MAX_BUSES;
+  view_->callbacks = meters.callbacks;
+  view_->totalFrames = meters.totalFrames;
+
+  std::uint64_t totalXruns = 0;
+  for (std::size_t s = 0; s < BANIX_SHM_MAX_SOURCES; ++s) {
+    view_->sourcePeak[s] = meters.sourcePeak[s];
+    view_->sourceRms[s] = meters.sourceRms[s];
+    view_->sourceDriftPpm[s] = meters.sourceDriftPpm[s];
+    view_->sourceUnderruns[s] = meters.sourceUnderruns[s];
+    totalXruns += meters.sourceUnderruns[s];
+  }
+  for (std::size_t b = 0; b < BANIX_SHM_MAX_BUSES; ++b) {
+    view_->busPeak[b] = meters.busPeak[b];
+    view_->busRms[b] = meters.busRms[b];
+  }
+  view_->xruns = totalXruns;
+  view_->vadProb = vadProb;
+  view_->micGateGain = gateGain;
+  view_->micGrDb = compGrDb;
+  view_->updatedUnixMs = nowMs;
+
+  MemoryBarrier();
+  view_->seq = ++seq_;
+}
+
+ShmMetersReader::ShmMetersReader(std::wstring shmName) : name_(std::move(shmName)) {}
+
+ShmMetersReader::~ShmMetersReader() { close(); }
+
+bool ShmMetersReader::open() {
+  if (view_) return true;
+  HANDLE hMap = OpenFileMappingW(FILE_MAP_READ, FALSE, name_.c_str());
+  if (!hMap) return false;
+  const void* ptr = MapViewOfFile(hMap, FILE_MAP_READ, 0, 0, sizeof(BanixShmMeters));
+  if (!ptr) {
+    CloseHandle(hMap);
+    return false;
+  }
+  mapping_ = hMap;
+  view_ = static_cast<const BanixShmMeters*>(ptr);
+  return true;
+}
+
+void ShmMetersReader::close() {
+  if (view_) {
+    UnmapViewOfFile(view_);
+    view_ = nullptr;
+  }
+  if (mapping_) {
+    CloseHandle(static_cast<HANDLE>(mapping_));
+    mapping_ = nullptr;
+  }
+}
+
+bool ShmMetersReader::read(BanixShmMeters& out) const noexcept {
+  if (!view_) return false;
+  std::memcpy(&out, view_, sizeof(BanixShmMeters));
+  return out.magic == BANIX_SHM_MAGIC && out.version == BANIX_SHM_VERSION;
+}
+
+}  // namespace banix::ipc

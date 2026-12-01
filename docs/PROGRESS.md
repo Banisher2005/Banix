@@ -22,10 +22,10 @@
 - [x] **A.6** Phase A Gate: `scripts/verify-m1.ps1` + `scripts/verify-m3.ps1` green
 
 ## Phase B: IPC + `banixd` Daemon
-- [ ] **B.1** `ipc/` contract: versioned MessagePack schema + `static_assert`'ed `Local\banix-meters` shared memory layout
-- [ ] **B.2** Engine IPC & command queue: named pipe server (`\\.\pipe\banix-control`, current-user ACL), 60 Hz shm meter writer, lock-free command queue into RT graph, versioned JSON presets in `%APPDATA%\Banix`
-- [ ] **B.3** Tray-resident `banixd` daemon + Windows Run-key autostart + protocol tests (round-trips, version mismatch, cycle rejection, decoder fuzzing)
-- [ ] **B.4** Phase B Gate: `verify-m3` + headless IPC integration test (`banixd` pipe + shm meters) green
+- [x] **B.1** `ipc/` contract: versioned MessagePack schema + `static_assert`'ed `Local\banix-meters` shared memory layout
+- [x] **B.2** Engine IPC & command queue: named pipe server (`\\.\pipe\banix-control`, current-user ACL), 60 Hz shm meter writer, lock-free command queue into RT graph, versioned JSON presets in `%APPDATA%\Banix`
+- [x] **B.3** Tray-resident `banixd` daemon + Windows Run-key autostart + protocol tests (round-trips, version mismatch, cycle rejection, decoder fuzzing)
+- [x] **B.4** Phase B Gate: `verify-m3` + headless IPC integration test (`banixd` pipe + shm meters) green
 
 ## Phase C: Milestone 4 UI (Tauri v2 + Svelte)
 - [ ] **C.1** `ui/` Tauri v2 + Svelte scaffold (Rust pipe client + shm reader + 30 Hz meter events, full UI exit on window close while `banixd` stays alive)

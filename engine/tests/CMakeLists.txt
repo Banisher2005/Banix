@@ -9,8 +9,9 @@ add_executable(banix_rt_tests
   test_mic_chain.cpp
   test_m1_mixer.cpp
   test_matrix_mixer.cpp
+  test_ipc_protocol.cpp
 )
-target_link_libraries(banix_rt_tests PRIVATE banix_graph GTest::gtest_main)
+target_link_libraries(banix_rt_tests PRIVATE banix_ipc_core GTest::gtest_main)
 if(WIN32)
   target_link_libraries(banix_rt_tests PRIVATE avrt)
 endif()
@@ -22,7 +23,12 @@ if(WIN32)
     test_process_loopback.cpp
     test_policy_config.cpp
     test_supervisor.cpp
+    test_ipc_integration.cpp
   )
-  target_link_libraries(banix_wasapi_tests PRIVATE banix_platform banix_wasapi ole32 mmdevapi GTest::gtest_main)
+  add_dependencies(banix_wasapi_tests banixd)
+  target_compile_definitions(banix_wasapi_tests PRIVATE
+    BANIXD_EXE_PATH_W=L"$<TARGET_FILE:banixd>"
+  )
+  target_link_libraries(banix_wasapi_tests PRIVATE banix_ipc banix_platform banix_wasapi ole32 mmdevapi GTest::gtest_main)
   gtest_discover_tests(banix_wasapi_tests)
 endif()

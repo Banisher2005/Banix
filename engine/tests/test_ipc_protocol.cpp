@@ -1,0 +1,122 @@
+#include "banix/ipc/preset_store.hpp"
+#include "banix/ipc/protocol.hpp"
+#include "shm_layout.h"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <filesystem>
+#include <vector>
+
+namespace {
+
+TEST(IpcProtocolTest, RoundTripsCommandsAndRejectsVersionMismatch) {
+  banix::ipc::EngineStateModel state;
+  const auto tmpDir = std::filesystem::temp_directory_path() / "banix_ipc_proto_test";
+  std::filesystem::remove_all(tmpDir);
+
+  banix::ipc::CommandRouter router(state, tmpDir);
+
+  // Ping
+  {
+    const auto frame = banix::ipc::encodeFrame({{"v", 1}, {"id", "1"}, {"cmd", "Ping"}});
+    const auto resp = router.handleRawPayload(frame.data() + 4, frame.size() - 4);
+    EXPECT_TRUE(resp.value("ok", false));
+    EXPECT_EQ(resp["id"], "1");
+    EXPECT_TRUE(resp["data"]["pong"].get<bool>());
+  }
+
+  // Version mismatch
+  {
+    const auto frame = banix::ipc::encodeFrame({{"v", 99}, {"id", "2"}, {"cmd", "Ping"}});
+    const auto resp = router.handleRawPayload(frame.data() + 4, frame.size() - 4);
+    EXPECT_FALSE(resp.value("ok", true));
+    EXPECT_EQ(resp["error"], "version_mismatch");
+  }
+
+  // P1 Mix-minus rejection over IPC
+  {
+    const auto frame = banix::ipc::encodeFrame({
+        {"v", 1},
+        {"id", "3"},
+        {"cmd", "SetRoute"},
+        {"src", 3},
+        {"bus", 2},
+        {"gain_db", 0.0},
+        {"enabled", true},
+    });
+    const auto resp = router.handleRawPayload(frame.data() + 4, frame.size() - 4);
+    EXPECT_FALSE(resp.value("ok", true));
+    EXPECT_EQ(resp["error"], "mix_minus_violation");
+  }
+
+  // P1 Cycle rejection over IPC
+  {
+    const auto f1 = banix::ipc::encodeFrame({
+        {"v", 1}, {"id", "4"}, {"cmd", "SetRoute"}, {"src", 2}, {"bus", 0}, {"gain_db", 0.0}, {"enabled", true},
+    });
+    EXPECT_TRUE(router.handleRawPayload(f1.data() + 4, f1.size() - 4).value("ok", false));
+
+    const auto f2 = banix::ipc::encodeFrame({
+        {"v", 1}, {"id", "5"}, {"cmd", "SetExternalFeedbackLink"}, {"bus", 0}, {"src", 2}, {"linked", true},
+    });
+    const auto resp = router.handleRawPayload(f2.data() + 4, f2.size() - 4);
+    EXPECT_FALSE(resp.value("ok", true));
+    EXPECT_EQ(resp["error"], "cycle_detected");
+  }
+
+  // Preset save & load round-trip + invalid preset name rejection
+  {
+    const auto fDelay = banix::ipc::encodeFrame(
+        {{"v", 1}, {"id", "6"}, {"cmd", "SetBusDelay"}, {"bus", 0}, {"ms", 12.5}});
+    EXPECT_TRUE(router.handleRawPayload(fDelay.data() + 4, fDelay.size() - 4).value("ok", false));
+
+    const auto fSave = banix::ipc::encodeFrame(
+        {{"v", 1}, {"id", "7"}, {"cmd", "SavePreset"}, {"name", "gaming"}});
+    EXPECT_TRUE(router.handleRawPayload(fSave.data() + 4, fSave.size() - 4).value("ok", false));
+
+    const auto fBadSave = banix::ipc::encodeFrame(
+        {{"v", 1}, {"id", "8"}, {"cmd", "SavePreset"}, {"name", "../escape"}});
+    EXPECT_FALSE(
+        router.handleRawPayload(fBadSave.data() + 4, fBadSave.size() - 4).value("ok", true));
+
+    const auto fDelayReset = banix::ipc::encodeFrame(
+        {{"v", 1}, {"id", "9"}, {"cmd", "SetBusDelay"}, {"bus", 0}, {"ms", 0.0}});
+    EXPECT_TRUE(
+        router.handleRawPayload(fDelayReset.data() + 4, fDelayReset.size() - 4).value("ok", false));
+
+    const auto fLoad = banix::ipc::encodeFrame(
+        {{"v", 1}, {"id", "10"}, {"cmd", "LoadPreset"}, {"name", "gaming"}});
+    const auto resp = router.handleRawPayload(fLoad.data() + 4, fLoad.size() - 4);
+    EXPECT_TRUE(resp.value("ok", false));
+    EXPECT_NEAR(resp["data"]["buses"][0]["delay_ms"].get<double>(), 12.5, 0.01);
+  }
+
+  std::filesystem::remove_all(tmpDir);
+}
+
+TEST(IpcProtocolTest, FuzzDecoderNeverCrashesOnMalformedOrRandomPayloads) {
+  banix::ipc::EngineStateModel state;
+  banix::ipc::CommandRouter router(state, std::filesystem::temp_directory_path());
+
+  // Empty & oversized payloads
+  EXPECT_FALSE(banix::ipc::decodePayload(nullptr, 0).ok);
+  const std::uint8_t oneByte = 0x80;
+  EXPECT_FALSE(banix::ipc::decodePayload(&oneByte, banix::ipc::kMaxFrameBytes + 1).ok);
+
+  // Deterministic LCG fuzzing across 2000 corrupted/random payloads
+  std::uint32_t rng = 0xDEADBEEFu;
+  for (int iter = 0; iter < 2000; ++iter) {
+    const std::size_t len = (rng % 128) + 1;
+    std::vector<std::uint8_t> buf(len);
+    for (std::size_t i = 0; i < len; ++i) {
+      rng = rng * 1664525u + 1013904223u;
+      buf[i] = static_cast<std::uint8_t>((rng >> 24) & 0xFFu);
+    }
+    const auto resp = router.handleRawPayload(buf.data(), buf.size());
+    EXPECT_TRUE(resp.is_object());
+    EXPECT_EQ(resp["v"], banix::ipc::kProtocolVersion);
+  }
+}
+
+}  // namespace

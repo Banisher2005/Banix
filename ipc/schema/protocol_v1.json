@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Banix IPC Protocol v1",
+  "protocol_version": 1,
+  "framing": "4-byte little-endian uint32 payload length (max 1048576 bytes) followed by MessagePack object",
+  "pipe_name": "\\\\.\\pipe\\banix-control",
+  "shm_name": "Local\\banix-meters",
+  "commands": [
+    "Ping",
+    "GetState",
+    "ListDevices",
+    "ListSessions",
+    "SetChannelGain",
+    "SetMute",
+    "SetRoute",
+    "AssignApp",
+    "SetBusDevice",
+    "SetBusDelay",
+    "SetMicChain",
+    "LoadPreset",
+    "SavePreset",
+    "ListPresets",
+    "Subscribe",
+    "Shutdown"
+  ],
+  "events": [
+    "DeviceChanged",
+    "StreamError",
+    "XrunCount",
+    "SessionAppeared",
+    "SessionGone"
+  ]
+}

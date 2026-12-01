@@ -31,6 +31,10 @@ if(BANIX_BUILD_WINDOWS_ONLY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cli/CMakeLis
   add_subdirectory(cli)
 endif()
 
+if(BANIX_BUILD_WINDOWS_ONLY AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/daemon/CMakeLists.txt")
+  add_subdirectory(daemon)
+endif()
+
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tools/CMakeLists.txt")
   add_subdirectory(tools)
 endif()

@@ -32,6 +32,18 @@ target_link_libraries(banix_graph
 )
 target_compile_features(banix_graph PUBLIC cxx_std_20)
 
+add_library(banix_ipc_core STATIC
+  src/ipc/protocol.cpp
+  src/ipc/preset_store.cpp
+)
+target_include_directories(banix_ipc_core
+  PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/ipc"
+)
+target_link_libraries(banix_ipc_core
+  PUBLIC banix_graph nlohmann_json::nlohmann_json
+)
+target_compile_features(banix_ipc_core PUBLIC cxx_std_20)
+
 if(WIN32)
   add_library(banix_wasapi STATIC
     src/wasapi/device_enum.cpp
@@ -59,6 +71,19 @@ if(WIN32)
     PRIVATE ole32 runtimeobject powrprof
   )
   target_compile_features(banix_platform PUBLIC cxx_std_20)
+
+  add_library(banix_ipc STATIC
+    src/ipc/shm_meters.cpp
+    src/ipc/pipe_server.cpp
+  )
+  target_include_directories(banix_ipc
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/ipc"
+  )
+  target_link_libraries(banix_ipc
+    PUBLIC banix_ipc_core
+    PRIVATE advapi32
+  )
+  target_compile_features(banix_ipc PUBLIC cxx_std_20)
 endif()
 
 if(BANIX_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")

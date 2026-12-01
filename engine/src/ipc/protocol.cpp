@@ -1,0 +1,369 @@
+#include "banix/ipc/protocol.hpp"
+#include "banix/ipc/preset_store.hpp"
+
+#include <cstring>
+
+namespace banix::ipc {
+namespace {
+
+const char* routeErrorStr(graph::RouteError err) noexcept {
+  switch (err) {
+    case graph::RouteError::Ok: return "ok";
+    case graph::RouteError::InvalidSource: return "invalid_source";
+    case graph::RouteError::InvalidBus: return "invalid_bus";
+    case graph::RouteError::MixMinusViolation: return "mix_minus_violation";
+    case graph::RouteError::CycleDetected: return "cycle_detected";
+  }
+  return "unknown_route_error";
+}
+
+}  // namespace
+
+std::vector<std::uint8_t> encodeFrame(const nlohmann::json& obj) {
+  std::vector<std::uint8_t> payload = nlohmann::json::to_msgpack(obj);
+  std::vector<std::uint8_t> frame(4 + payload.size());
+  const std::uint32_t len = static_cast<std::uint32_t>(payload.size());
+  frame[0] = static_cast<std::uint8_t>(len & 0xFFu);
+  frame[1] = static_cast<std::uint8_t>((len >> 8) & 0xFFu);
+  frame[2] = static_cast<std::uint8_t>((len >> 16) & 0xFFu);
+  frame[3] = static_cast<std::uint8_t>((len >> 24) & 0xFFu);
+  if (!payload.empty()) {
+    std::memcpy(frame.data() + 4, payload.data(), payload.size());
+  }
+  return frame;
+}
+
+DecodedMessage decodePayload(const std::uint8_t* data, std::size_t size) noexcept {
+  DecodedMessage res{};
+  if (!data || size == 0 || size > kMaxFrameBytes) {
+    res.error = "invalid_frame_size";
+    return res;
+  }
+  try {
+    nlohmann::json parsed = nlohmann::json::from_msgpack(data, data + size, true, false);
+    if (parsed.is_discarded() || !parsed.is_object()) {
+      res.error = "malformed_msgpack";
+      return res;
+    }
+    if (!parsed.contains("v") || !parsed["v"].is_number_integer()) {
+      res.error = "missing_version";
+      return res;
+    }
+    const std::int64_t verSigned = parsed["v"].get<std::int64_t>();
+    if (verSigned <= 0 || verSigned > 0xFFFFFFFFLL) {
+      res.error = "invalid_version";
+      return res;
+    }
+    res.version = static_cast<std::uint32_t>(verSigned);
+    if (res.version != kProtocolVersion) {
+      res.error = "version_mismatch";
+      return res;
+    }
+    if (!parsed.contains("cmd") || !parsed["cmd"].is_string()) {
+      res.error = "missing_cmd";
+      return res;
+    }
+    res.cmd = parsed["cmd"].get<std::string>();
+    if (res.cmd.empty() || res.cmd.size() > 64) {
+      res.error = "invalid_cmd";
+      return res;
+    }
+    res.payload = std::move(parsed);
+    res.ok = true;
+    return res;
+  } catch (...) {
+    res.ok = false;
+    res.error = "decode_exception";
+    return res;
+  }
+}
+
+nlohmann::json makeResponse(bool ok, const std::string& id, const std::string& error,
+                            nlohmann::json data) {
+  nlohmann::json resp{
+      {"v", kProtocolVersion},
+      {"ok", ok},
+      {"id", id},
+      {"data", std::move(data)},
+  };
+  if (!ok) {
+    resp["error"] = error.empty() ? "error" : error;
+  }
+  return resp;
+}
+
+CommandRouter::CommandRouter(EngineStateModel& state, std::filesystem::path presetsDir,
+                             RuntimeCallbacks callbacks)
+    : state_(state), presetsDir_(std::move(presetsDir)), callbacks_(std::move(callbacks)) {}
+
+nlohmann::json CommandRouter::exportStateJson() const {
+  const auto& snap = state_.policy.snapshot();
+  nlohmann::json sources = nlohmann::json::array();
+  for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
+    sources.push_back({
+        {"index", s},
+        {"role", static_cast<int>(snap.sources[s].role)},
+        {"gain_db", snap.sources[s].gainDb},
+        {"muted", snap.sources[s].muted},
+        {"active", snap.sources[s].active},
+    });
+  }
+  nlohmann::json buses = nlohmann::json::array();
+  for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+    buses.push_back({
+        {"index", b},
+        {"gain_db", snap.buses[b].gainDb},
+        {"muted", snap.buses[b].muted},
+        {"active", snap.buses[b].active},
+        {"delay_ms", snap.buses[b].delayMs},
+        {"device_id", state_.busDevices[b]},
+    });
+  }
+  nlohmann::json routes = nlohmann::json::array();
+  for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
+    for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+      routes.push_back({
+          {"src", s},
+          {"bus", b},
+          {"gain_db", snap.matrix[s][b].gainDb},
+          {"enabled", snap.matrix[s][b].enabled},
+      });
+    }
+  }
+  const auto& mc = state_.micChain;
+  return {
+      {"active_preset", state_.activePreset},
+      {"sources", std::move(sources)},
+      {"buses", std::move(buses)},
+      {"routes", std::move(routes)},
+      {"mic_chain",
+       {
+           {"hpf_enabled", mc.hpf.enabled},
+           {"hpf_hz", mc.hpf.cutoffHz},
+           {"rnnoise_enabled", mc.rnnoise.enabled},
+           {"gate_enabled", mc.gate.enabled},
+           {"gate_open_db", mc.gate.openThresholdDb},
+           {"gate_close_db", mc.gate.closeThresholdDb},
+           {"comp_enabled", mc.compressor.enabled},
+           {"comp_threshold_db", mc.compressor.thresholdDb},
+           {"comp_ratio", mc.compressor.ratio},
+           {"comp_makeup_db", mc.compressor.makeupDb},
+           {"limiter_enabled", mc.limiter.enabled},
+           {"limiter_ceiling_db", mc.limiter.ceilingDb},
+       }},
+  };
+}
+
+nlohmann::json CommandRouter::handleRawPayload(const std::uint8_t* data, std::size_t size) {
+  const auto decoded = decodePayload(data, size);
+  return handle(decoded);
+}
+
+nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
+  std::string reqId;
+  if (msg.payload.is_object() && msg.payload.contains("id") && msg.payload["id"].is_string()) {
+    reqId = msg.payload["id"].get<std::string>();
+  }
+
+  if (!msg.ok) {
+    return makeResponse(false, reqId, msg.error);
+  }
+
+  const auto& p = msg.payload;
+  const std::string& cmd = msg.cmd;
+
+  auto publish = [&]() {
+    if (callbacks_.applyEngineState) {
+      callbacks_.applyEngineState(state_.policy.snapshot(), state_.micChain);
+    }
+  };
+
+  if (cmd == "Ping") {
+    return makeResponse(true, reqId, {}, {{"pong", true}, {"protocol_version", kProtocolVersion}});
+  }
+
+  if (cmd == "GetState") {
+    return makeResponse(true, reqId, {}, exportStateJson());
+  }
+
+  if (cmd == "ListDevices") {
+    nlohmann::json devs = callbacks_.listDevices ? callbacks_.listDevices() : nlohmann::json::array();
+    return makeResponse(true, reqId, {}, {{"devices", std::move(devs)}});
+  }
+
+  if (cmd == "ListSessions") {
+    nlohmann::json sess =
+        callbacks_.listSessions ? callbacks_.listSessions() : nlohmann::json::array();
+    return makeResponse(true, reqId, {}, {{"sessions", std::move(sess)}});
+  }
+
+  if (cmd == "SetChannelGain") {
+    if (!p.contains("ch") || !p["ch"].is_number_unsigned() || !p.contains("db") ||
+        !p["db"].is_number()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    const auto ch = p["ch"].get<std::size_t>();
+    const auto db = p["db"].get<float>();
+    const auto err = state_.policy.setSourceGainDb(ch, db);
+    if (err != graph::RouteError::Ok) return makeResponse(false, reqId, routeErrorStr(err));
+    publish();
+    return makeResponse(true, reqId);
+  }
+
+  if (cmd == "SetMute") {
+    if (!p.contains("target") || !p["target"].is_string() || !p.contains("index") ||
+        !p["index"].is_number_unsigned() || !p.contains("muted") || !p["muted"].is_boolean()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    const auto target = p["target"].get<std::string>();
+    const auto idx = p["index"].get<std::size_t>();
+    const bool muted = p["muted"].get<bool>();
+    graph::RouteError err = graph::RouteError::InvalidSource;
+    if (target == "channel" || target == "source") {
+      err = state_.policy.setSourceMuted(idx, muted);
+    } else if (target == "bus") {
+      err = state_.policy.setBusMuted(idx, muted);
+    } else {
+      return makeResponse(false, reqId, "invalid_target");
+    }
+    if (err != graph::RouteError::Ok) return makeResponse(false, reqId, routeErrorStr(err));
+    publish();
+    return makeResponse(true, reqId);
+  }
+
+  if (cmd == "SetRoute") {
+    if (!p.contains("src") || !p["src"].is_number_unsigned() || !p.contains("bus") ||
+        !p["bus"].is_number_unsigned() || !p.contains("gain_db") || !p["gain_db"].is_number() ||
+        !p.contains("enabled") || !p["enabled"].is_boolean()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    const auto src = p["src"].get<std::size_t>();
+    const auto bus = p["bus"].get<std::size_t>();
+    const auto gainDb = p["gain_db"].get<float>();
+    const bool enabled = p["enabled"].get<bool>();
+    const auto err = state_.policy.setRoute(src, bus, gainDb, enabled);
+    if (err != graph::RouteError::Ok) return makeResponse(false, reqId, routeErrorStr(err));
+    publish();
+    return makeResponse(true, reqId);
+  }
+
+  if (cmd == "SetExternalFeedbackLink") {
+    if (!p.contains("bus") || !p["bus"].is_number_unsigned() || !p.contains("src") ||
+        !p["src"].is_number_unsigned() || !p.contains("linked") || !p["linked"].is_boolean()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    const auto err = state_.policy.setExternalFeedbackLink(
+        p["bus"].get<std::size_t>(), p["src"].get<std::size_t>(), p["linked"].get<bool>());
+    if (err != graph::RouteError::Ok) return makeResponse(false, reqId, routeErrorStr(err));
+    return makeResponse(true, reqId);
+  }
+
+  if (cmd == "SetBusDelay") {
+    if (!p.contains("bus") || !p["bus"].is_number_unsigned() || !p.contains("ms") ||
+        !p["ms"].is_number()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    const auto err = state_.policy.setBusDelayMs(p["bus"].get<std::size_t>(), p["ms"].get<float>());
+    if (err != graph::RouteError::Ok) return makeResponse(false, reqId, routeErrorStr(err));
+    publish();
+    return makeResponse(true, reqId);
+  }
+
+  if (cmd == "SetBusDevice") {
+    if (!p.contains("bus") || !p["bus"].is_number_unsigned() || !p.contains("device_id") ||
+        !p["device_id"].is_string()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    const auto bus = p["bus"].get<std::size_t>();
+    if (bus >= graph::kMaxBuses) return makeResponse(false, reqId, "invalid_bus");
+    const auto devId = p["device_id"].get<std::string>();
+    state_.busDevices[bus] = devId;
+    if (callbacks_.setBusDevice) {
+      const auto [ok, err] = callbacks_.setBusDevice(bus, devId);
+      if (!ok) return makeResponse(false, reqId, err);
+    }
+    return makeResponse(true, reqId);
+  }
+
+  if (cmd == "AssignApp") {
+    if (!p.contains("pid") || !p["pid"].is_number_unsigned() || !p.contains("channel") ||
+        !p["channel"].is_number_unsigned()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    if (!callbacks_.assignApp) return makeResponse(false, reqId, "feature_unavailable");
+    const auto [ok, err] =
+        callbacks_.assignApp(p["pid"].get<std::uint32_t>(), p["channel"].get<std::size_t>());
+    return makeResponse(ok, reqId, err);
+  }
+
+  if (cmd == "SetMicChain") {
+    auto& mc = state_.micChain;
+    if (p.contains("hpf_enabled") && p["hpf_enabled"].is_boolean())
+      mc.hpf.enabled = p["hpf_enabled"].get<bool>();
+    if (p.contains("hpf_hz") && p["hpf_hz"].is_number())
+      mc.hpf.cutoffHz = p["hpf_hz"].get<float>();
+    if (p.contains("rnnoise_enabled") && p["rnnoise_enabled"].is_boolean())
+      mc.rnnoise.enabled = p["rnnoise_enabled"].get<bool>();
+    if (p.contains("gate_enabled") && p["gate_enabled"].is_boolean())
+      mc.gate.enabled = p["gate_enabled"].get<bool>();
+    if (p.contains("gate_open_db") && p["gate_open_db"].is_number())
+      mc.gate.openThresholdDb = p["gate_open_db"].get<float>();
+    if (p.contains("gate_close_db") && p["gate_close_db"].is_number())
+      mc.gate.closeThresholdDb = p["gate_close_db"].get<float>();
+    if (p.contains("comp_enabled") && p["comp_enabled"].is_boolean())
+      mc.compressor.enabled = p["comp_enabled"].get<bool>();
+    if (p.contains("comp_threshold_db") && p["comp_threshold_db"].is_number())
+      mc.compressor.thresholdDb = p["comp_threshold_db"].get<float>();
+    if (p.contains("comp_ratio") && p["comp_ratio"].is_number())
+      mc.compressor.ratio = p["comp_ratio"].get<float>();
+    if (p.contains("comp_makeup_db") && p["comp_makeup_db"].is_number())
+      mc.compressor.makeupDb = p["comp_makeup_db"].get<float>();
+    if (p.contains("limiter_enabled") && p["limiter_enabled"].is_boolean())
+      mc.limiter.enabled = p["limiter_enabled"].get<bool>();
+    if (p.contains("limiter_ceiling_db") && p["limiter_ceiling_db"].is_number())
+      mc.limiter.ceilingDb = p["limiter_ceiling_db"].get<float>();
+    publish();
+    return makeResponse(true, reqId);
+  }
+
+  if (cmd == "SavePreset") {
+    if (!p.contains("name") || !p["name"].is_string()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    std::string err;
+    if (!PresetStore::save(presetsDir_, p["name"].get<std::string>(), state_, err)) {
+      return makeResponse(false, reqId, err);
+    }
+    state_.activePreset = p["name"].get<std::string>();
+    return makeResponse(true, reqId, {}, {{"name", state_.activePreset}});
+  }
+
+  if (cmd == "LoadPreset") {
+    if (!p.contains("name") || !p["name"].is_string()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    std::string err;
+    if (!PresetStore::load(presetsDir_, p["name"].get<std::string>(), state_, err)) {
+      return makeResponse(false, reqId, err);
+    }
+    publish();
+    return makeResponse(true, reqId, {}, exportStateJson());
+  }
+
+  if (cmd == "ListPresets") {
+    return makeResponse(true, reqId, {}, {{"presets", PresetStore::list(presetsDir_)}});
+  }
+
+  if (cmd == "Subscribe") {
+    return makeResponse(true, reqId, {}, {{"subscribed", true}});
+  }
+
+  if (cmd == "Shutdown") {
+    if (callbacks_.requestShutdown) callbacks_.requestShutdown();
+    return makeResponse(true, reqId, {}, {{"shutting_down", true}});
+  }
+
+  return makeResponse(false, reqId, "unknown_command");
+}
+
+}  // namespace banix::ipc
