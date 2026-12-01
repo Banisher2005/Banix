@@ -6,8 +6,9 @@ add_executable(banix_rt_tests
   test_rt_guard.cpp
   test_drift_controller.cpp
   test_resampler.cpp
+  test_m1_mixer.cpp
 )
-target_link_libraries(banix_rt_tests PRIVATE banix_dsp GTest::gtest_main)
+target_link_libraries(banix_rt_tests PRIVATE banix_graph GTest::gtest_main)
 if(WIN32)
   target_link_libraries(banix_rt_tests PRIVATE avrt)
 endif()

@@ -18,6 +18,17 @@ target_link_libraries(banix_dsp
 )
 target_compile_features(banix_dsp PUBLIC cxx_std_20)
 
+add_library(banix_graph STATIC
+  src/graph/m1_mixer.cpp
+)
+target_include_directories(banix_graph
+  PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+target_link_libraries(banix_graph
+  PUBLIC banix_dsp banix_rt
+)
+target_compile_features(banix_graph PUBLIC cxx_std_20)
+
 if(WIN32)
   add_library(banix_wasapi STATIC
     src/wasapi/device_enum.cpp

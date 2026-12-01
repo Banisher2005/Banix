@@ -9,7 +9,7 @@
 - [x] **M1.4** `soxr` probe (`tools/probe-soxr`) & variable-rate resampler (`engine/include/banix/dsp/resampler.hpp` + `engine/src/resampler.cpp`) + test (`test_resampler`)
 - [x] **M1.5** WASAPI endpoint enumeration & `tools/probe-wasapi` (verify `GetMixFormat`, `IAudioClient3` vs fallback, loopback behavior on real machine)
 - [x] **M1.6** WASAPI event-driven capture & render streams (`engine/include/banix/wasapi/streams.hpp` + `IAudioClient::Initialize` fallback + format adaptation)
-- [ ] **M1.7** 2-input Milestone 1 mixer (`engine/include/banix/graph/m1_mixer.hpp` + `engine/src/m1_mixer.cpp`) + offline deterministic test (`test_m1_mixer`)
+- [x] **M1.7** 2-input Milestone 1 mixer (`engine/include/banix/graph/m1_mixer.hpp` + `engine/src/m1_mixer.cpp`) + offline deterministic test (`test_m1_mixer`)
 - [ ] **M1.8** `cli/` (`banixctl list-devices` and `banixctl run --mic <id> --app-endpoint <id> --out <id>`)
 - [ ] **M1.9** `tools/glitch-detect` & `tools/clock-skew-sim` + automated M1 acceptance script (`scripts/verify-m1.ps1`)
 - [ ] **M1.10** CI workflow validation & M1 gate sign-off (note any human-only real-hardware soak / VB-Cable items in `docs/BLOCKERS.md`)
