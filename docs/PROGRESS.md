@@ -3,7 +3,7 @@
 ## Milestone 1: Headless CLI Prototype (`banixctl`)
 
 - [x] **M1.0** Repo scaffold (`CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json`, `.gitignore`, `README.md`, `LICENSE`, `AGENTS.md`, `docs/*`, `.github/workflows/ci.yml`)
-- [ ] **M1.1** `engine/include/banix/rt/spsc_ring.hpp` + unit & multi-thread concurrency stress tests (`test_spsc_ring`)
+- [x] **M1.1** `engine/include/banix/rt/spsc_ring.hpp` + unit & multi-thread concurrency stress tests (`test_spsc_ring`)
 - [ ] **M1.2** `engine/include/banix/rt/rt_guard.hpp` + unit verification (`test_rt_guard`)
 - [ ] **M1.3** `engine/include/banix/rt/drift_controller.hpp` + ±200 ppm closed-loop simulation test (`test_drift_controller`)
 - [ ] **M1.4** `soxr` probe (`tools/probe-soxr`) & variable-rate resampler (`engine/include/banix/dsp/resampler.hpp` + `engine/src/resampler.cpp`) + test (`test_resampler`)
