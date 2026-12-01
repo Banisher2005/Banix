@@ -17,42 +17,47 @@ jobs:
         with:
           arch: x64
 
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
         with:
-          vcpkgGitCommitId: "2026-11-30"
+          vcpkgGitCommitId: "ed403b337098c6dab8fbdf4dfdba9ec89612eb27"
           runVcpkgInstall: false
 
-      - name: Configure (Release)
-        run: cmake --preset release
+      - name: Configure & Build (Release)
+        run: |
+          cmake --preset release
+          cmake --build --preset release
 
-      - name: Build (Release)
-        run: cmake --build --preset release
+      - name: Engine, DSP, Matrix, Platform, IPC & Drift Acceptance (Release)
+        run: pwsh -File scripts/verify-m3.ps1 -Preset release -SkipBuild
 
-      - name: Test (Release)
-        run: ctest --preset release --output-on-failure
-
-      - name: Configure (ASan)
-        run: cmake --preset asan
-
-      - name: Build (ASan)
-        run: cmake --build --preset asan
-
-      - name: Test (ASan)
-        run: ctest --preset asan --output-on-failure
-
-      - name: Synthetic ±200 ppm Drift & Glitch Acceptance
-        run: pwsh -File scripts/verify-m1.ps1 -Preset release -SkipBuild
+      - name: UI Frontend & Tauri Shell Tests
+        run: |
+          npm --prefix ui ci
+          npm --prefix ui test
+          npm --prefix ui run build
+          cargo test --manifest-path ui/src-tauri/Cargo.toml
 
   linux-tsan-rt:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y ninja-build clang cmake libsoxr-dev libgtest-dev
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Configure (TSan RT/DSP/Graph tests)
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build clang cmake libsoxr-dev libgtest-dev nlohmann-json3-dev
+
+      - name: Configure (TSan RT/DSP/Graph/IPC tests)
         env:
           CC: clang
           CXX: clang++

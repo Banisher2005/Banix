@@ -1,21 +1,80 @@
 # Banix
 
-Low-latency Windows audio routing, drift-compensated mixing, and virtual audio engine (`banixd` / `banixctl`).
+Low-latency Windows audio routing daemon (`banixd`), headless calibration harness (`banixctl`), and minimal dark console UI (`banix-ui`), built in C++20 and Tauri v2 (Rust + Svelte).
 
-## Milestone 1 (Current)
-- Real-time lock-free SPSC frame ring (`banix::rt::SpscFrameRing`)
-- MMCSS `"Pro Audio"` + FTZ/DAZ thread guard (`banix::rt::RtThreadScope`)
-- PI drift controller + dynamic `libsoxr` variable-rate resampler
-- Event-driven WASAPI capture, loopback, and render loops
-- 2-input Milestone 1 mixer + headless CLI (`banixctl`)
-- Verification tools: `clock-skew-sim`, `glitch-detect`, and hardware probes (`tools/probe-*`)
+---
 
-## Build (Windows, MSVC, C++20, Ninja, vcpkg)
+## Release Tiers
+
+| Edition | Version | Virtual Audio Endpoints | Contents |
+| :--- | :--- | :--- | :--- |
+| **No-Driver Preview Edition** | `v0.1.0-preview` *(current)* | Uses per-app Windows Process Loopback, `IAudioPolicyConfigFactory` app routing, physical audio interfaces, and optional VB-Cable fallback (`DriverEndpoints`). | `banix-ui.exe` + `banixd.exe` + `banixctl.exe` + `soxr.dll` (`Banix-Setup-0.1.0-preview.exe` & portable `.zip`). |
+| **Driver Edition** | `v0.2.0` *(upcoming)* | Adds native `banixdrv.sys` WaveRT virtual cables (`Banix System/Game/Chat/Media/Aux` + `Mic Feed -> Banix Mic`, HVCI-safe, WHQL attested). | Installer + attested kernel driver (`driver/`). |
+
+---
+
+## Key Capabilities
+
+- **Drift-Compensated Resampling Engine:** Lock-free SPSC ring buffers (`banix::rt::SpscFrameRing`), MMCSS `"Pro Audio"` + FTZ/DAZ guards, PI clock-drift controller, and dynamic `libsoxr` resampling targeting zero xruns across mismatched clocks (e.g., `44.1 kHz` USB mic -> `48 kHz` output).
+- **Voice Clarity & Mic DSP Chain:** Real-time `80 Hz HPF -> RNNoise (nnnoiseless 480-frame) -> Noise Gate -> Compressor -> True-Peak Limiter`, accessible via a single **Voice Clarity** toggle plus an **Advanced** DSP drawer.
+- **Matrix Mixer & Mix-Minus (`B1`):** Crosspoint gains/mutes, per-bus `0–200 ms` delay alignment, DAG cycle rejection, and automatic mix-minus on chat/stream bus `B1`.
+- **Per-App Capture & Routing:** OS-version-guarded Windows Process Loopback (`ActivateAudioInterfaceAsync` excluding `banixd`) and `IAudioPolicyConfigFactory` per-app endpoint assignment.
+- **Default-Device Guard & Tray Daemon:** `banixd` persists in the Windows tray, opts out of EcoQoS, handles sleep/resume and device hot-plugs (`IMMNotificationClient`), and backs up/restores the default Windows audio device on exit or crash recovery (`--restore-default-device`).
+- **Low-Overhead IPC & Console UI:** MessagePack framed named pipe (`\\.\pipe\banix-control`) + 60 Hz shared-memory meter ring (`Local\banix-meters`) rendered at 30 Hz in Svelte (`banix-ui`). Closing the UI window completely terminates WebView2/Tauri processes while leaving `banixd` running in the tray.
+
+---
+
+## Quick Start (`v0.1.0-preview`)
+
+1. Download **`Banix-Setup-0.1.0-preview.exe`** (or the portable `.zip`) from Releases and run it (no Administrator prompt or reboot required).
+2. Ensure **Settings -> Privacy & security -> Microphone -> Let desktop apps access your microphone** is enabled in Windows if capturing a physical mic.
+3. Optional: if you want a virtual microphone output before `v0.2.0` ships `banixdrv.sys`, install VB-Cable (`DriverEndpoints` automatically detects `CABLE Input` / `CABLE Output`).
+
+---
+
+## Building from Source (Windows 10/11 x64)
+
+### Prerequisites
+- Visual Studio 2022 / 2026 Build Tools (Desktop C++ workload), Windows SDK `10.0.26100.0`, CMake, Ninja
+- `vcpkg` (`VCPKG_ROOT` set cleanly; manifests install `nlohmann-json`, `libsoxr`, `gtest`)
+- Rust toolchain (`cargo` for `third_party/rnnoise_ffi` and `ui/src-tauri`)
+- Node.js 20+ (`npm`)
+- Optional: Inno Setup 6 (`iscc`) for building the Windows installer
+
+### Commands
+
 ```powershell
-# Ensure VCPKG_ROOT is set (e.g. C:\Users\tanu\vcpkg) and VS Developer Shell is active
-cmake --preset release
-cmake --build --preset release
-ctest --preset release --output-on-failure
+# 1. Milestone 1 unit + 60s ASan + synthetic clock-skew & glitch acceptance
+.\scripts\verify-m1.ps1 -Preset release
+
+# 2. Full engine, DSP, Matrix Mixer, IPC, PolicyConfig, Supervisor & DriverEndpoints tests
+.\scripts\verify-m3.ps1 -Preset release
+
+# 3. UI frontend & Tauri shell tests
+npm --prefix ui install
+npm --prefix ui test
+cargo test --manifest-path ui\src-tauri\Cargo.toml
+
+# 4. Build installer + portable zip + SHA256SUMS.txt + silent install/uninstall smoke test
+.\scripts\release-dry-run.ps1
 ```
 
-See [docs/PROGRESS.md](docs/PROGRESS.md), [docs/DECISIONS.md](docs/DECISIONS.md), and [docs/BLOCKERS.md](docs/BLOCKERS.md).
+---
+
+## Repository Layout
+
+- [`engine/`](engine/) — Real-time audio engine libraries (`banix_rt`, `banix_dsp`, `banix_graph`, `banix_wasapi`, `banix_platform`, `banix_ipc`)
+- [`daemon/`](daemon/) — Tray-resident background audio engine (`banixd.exe`)
+- [`cli/`](cli/) — Headless prototype & device/soak CLI (`banixctl.exe`)
+- [`ui/`](ui/) — Tauri v2 + Svelte console (`banix-ui.exe`)
+- [`driver/`](driver/) — SysVAD WaveRT virtual audio cable driver source & INF (`v0.2.0`)
+- [`ipc/`](ipc/) — Shared MessagePack protocol schema & `static_assert`ed SHM struct (`ipc/shm_layout.h`)
+- [`tools/`](tools/) — `clock-skew-sim`, `glitch-detect`, and Windows API probe binaries
+- [`installer/`](installer/) — Inno Setup 6 Windows installer script (`installer/banix.iss`)
+- [`docs/`](docs/) — [`PROGRESS.md`](docs/PROGRESS.md), [`DECISIONS.md`](docs/DECISIONS.md), [`BLOCKERS.md`](docs/BLOCKERS.md), [`PERF.md`](docs/PERF.md), [`signing.md`](docs/signing.md)
+
+---
+
+## License
+
+Banix source code is licensed under the [MIT License](LICENSE). Third-party dependencies (including dynamically linked LGPL `soxr.dll` and BSD-3 `nnnoiseless`) are detailed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

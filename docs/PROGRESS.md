@@ -37,7 +37,7 @@
 - [x] **D.2** Engine `DriverEndpoints` module (reads Banix cables via loopback, feeds `Mic Feed`, graceful "no driver present" mode) + WDK status logged in `docs/BLOCKERS.md` if WDK unavailable
 
 ## Phase E: Release Engineering (`v0.1.0-preview`)
-- [ ] **E.1** `installer/` Inno Setup / WiX installer & uninstaller (`banixd` + UI + autostart + default-device restore; Driver edition hook)
-- [ ] **E.2** `.github/workflows/release.yml` (tags `v*.*.*`, Release x64 build, tests, UI + installer, `Banix-Setup-<ver>.exe`, `Banix-<ver>-portable.zip`, `SHA256SUMS.txt`, GitHub Release)
-- [ ] **E.3** Docs & notices (`README.md`, `CHANGELOG.md`, `THIRD_PARTY_NOTICES.md`, `SECURITY.md`, `CONTRIBUTING.md`, `.github/ISSUE_TEMPLATE/*`)
-- [ ] **E.4** Release tiers & `scripts/release-dry-run.ps1` + silent install/uninstall smoke test + local tag `v0.1.0-preview` + `RELEASE_STEPS.md`
+- [x] **E.1** `installer/` Inno Setup / WiX installer & uninstaller (`banixd` + UI + autostart + default-device restore; Driver edition hook)
+- [x] **E.2** `.github/workflows/release.yml` (tags `v*.*.*`, Release x64 build, tests, UI + installer, `Banix-Setup-<ver>.exe`, `Banix-<ver>-portable.zip`, `SHA256SUMS.txt`, GitHub Release)
+- [x] **E.3** Docs & notices (`README.md`, `CHANGELOG.md`, `THIRD_PARTY_NOTICES.md`, `SECURITY.md`, `CONTRIBUTING.md`, `.github/ISSUE_TEMPLATE/*`)
+- [x] **E.4** Release tiers & `scripts/release-dry-run.ps1` + silent install/uninstall smoke test + local tag `v0.1.0-preview` + `RELEASE_STEPS.md`

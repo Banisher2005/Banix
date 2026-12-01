@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to Banix are documented in this file.
+
+## [0.1.0-preview] - 2026-12-01 (No-Driver Preview Edition)
+
+### Added
+- **Real-Time Audio Engine (`banixd`, `banixctl`):**
+  - Lock-free SPSC frame rings (`SpscFrameRing`), MMCSS `"Pro Audio"` + FTZ/DAZ thread guard (`RtThreadScope`), PI drift controller + dynamic `libsoxr` resampler, event-driven WASAPI capture/loopback/render streams.
+  - Full `N x M` Matrix Mixer with crosspoint gain/mute, per-bus delay compensation (`0–200 ms`), soft limiter, routing cycle rejection, and broadcast/chat Mix-Minus enforcement (`B1` blocks mic + chat loopback).
+  - Real-time Mic DSP chain: `80 Hz HPF -> RNNoise (nnnoiseless 480-frame) -> Gate -> Compressor -> True-Peak/Ceiling Limiter`, plus `Voice Clarity` smart macro.
+  - Windows Per-App Capture & Routing: OS-version-guarded process loopback (`ActivateAudioInterfaceAsync` with `banixd` self-exclusion) and `IAudioPolicyConfigFactory` wrapper.
+  - Supervisor & Default-Device Guard: `IMMNotificationClient` hot-plug handling, crash-safe default-device backup/restore, EcoQoS opt-out.
+- **IPC & Daemon (`banixd`):**
+  - MessagePack framed named pipe (`\\.\pipe\banix-control`, current-user DACL) and 60 Hz shared-memory meters (`Local\banix-meters`), versioned JSON presets (`%APPDATA%\Banix\presets`), Windows tray icon & Run-key autostart support.
+- **Console UI (`banix-ui`, Tauri v2 + Svelte):**
+  - Dark minimal mixer console: channel strips + 30 Hz live VU meters, routing matrix, output buses with delay sliders, Mic Clarity card + Advanced DSP drawer, presets switcher, per-app routing table, global/push-to-play hotkeys, and first-run microphone privacy + VB-Cable setup banner.
+- **Virtual Cable Blueprint (`driver/`):**
+  - SysVAD-derived WaveRT kernel driver source (`System/Game/Chat/Media/Aux` + `Mic Feed -> Banix Mic`, `48 kHz` stereo float32, x64 + ARM64 INF, HVCI/Spectre build project), `DriverEndpoints` user-mode detector, `docs/signing.md`, `scripts/testsign-vm.ps1`, and `scripts/attest-submit.ps1` (shipping compiled & signed in `v0.2.0`).
+- **Installer & Release Tooling:**
+  - Inno Setup installer/uninstaller (`installer/banix.iss`), portable zip + `SHA256SUMS.txt`, GitHub Actions CI & Release workflows, `glitch-detect` + `clock-skew-sim` verification tools.
