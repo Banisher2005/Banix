@@ -46,3 +46,8 @@ This log records conservative engineering decisions made when the specification 
 - **What:** Use `nlohmann-json` (`vcpkg.json`) in C++ for both MessagePack binary IPC encoding/decoding (`json::to_msgpack`/`from_msgpack`) and versioned JSON presets (`%APPDATA%\Banix`), paired with `rmp-serde` + `serde_json` in the Rust Tauri shell.
 - **Why:** Single small header-only vcpkg dependency that covers both MessagePack and JSON without Boost macro overhead while preserving standard MessagePack wire interoperability.
 - **How to reverse:** Swap `nlohmann::json` serialization in `engine/src/ipc/` for `msgpack-cxx` or FlatBuffers while keeping `ipc/schema/` unchanged.
+
+## D-010: Process Loopback verified on Windows 11 Build `26340`
+- **What:** `tools/probe-process-loopback` verified `ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK)` with `AUDCLNT_ACTIVATION_TYPE_PROCESS_LOOPBACK` and `PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE` on OS build `10.0.26340` (`hr=0x00000000`, `bufFrames=480`, `Start()` `S_OK`).
+- **Why:** Confirms explicit 48 kHz stereo `WAVEFORMATEXTENSIBLE` float32 format works without `GetMixFormat` and `RtlGetVersion` gates unsupported builds (`< 19041`) with graceful fallback.
+- **How to reverse:** Update build floor in `isProcessLoopbackOsSupported()` inside `engine/src/wasapi/process_loopback.cpp`.

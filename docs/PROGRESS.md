@@ -16,7 +16,7 @@
 ## Phase A: Milestone 3 Core Engine (No Driver Needed)
 - [x] **A.1** Mic DSP chain (`HPF 80 Hz -> RNNoise [480-frame staging] -> noise gate -> compressor -> limiter`, RT-safe, unit tests per stage + measurable noise-floor reduction test)
 - [x] **A.2** Matrix mixer (`N sources x M buses`, crosspoint gain/mute, per-bus delay line, master gain, limiter, DAG cycle rejection & B1 mix-minus enforcement + unit tests)
-- [ ] **A.3** Process loopback probe (`tools/probe-process-loopback`) & module (`ActivateAudioInterfaceAsync`, OS detection, graceful fallback, `EXCLUDE_TARGET_PROCESS_TREE` of `banixd`)
+- [x] **A.3** Process loopback probe (`tools/probe-process-loopback`) & module (`ActivateAudioInterfaceAsync`, OS detection, graceful fallback, `EXCLUDE_TARGET_PROCESS_TREE` of `banixd`)
 - [ ] **A.4** Per-app endpoint assignment probe (`tools/probe-policy-config`) & version-guarded `IAudioPolicyConfigFactory` wrapper with fallback
 - [ ] **A.5** Supervisor (`IMMNotificationClient` device churn, stream rebuild, sleep/resume, EcoQoS opt-out, default-device fail-safe guard P2)
 - [ ] **A.6** Phase A Gate: `scripts/verify-m1.ps1` + `scripts/verify-m3.ps1` green

@@ -34,13 +34,14 @@ target_compile_features(banix_graph PUBLIC cxx_std_20)
 if(WIN32)
   add_library(banix_wasapi STATIC
     src/wasapi/device_enum.cpp
+    src/wasapi/process_loopback.cpp
   )
   target_include_directories(banix_wasapi
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
   )
   target_link_libraries(banix_wasapi
     PUBLIC banix_rt
-    PRIVATE ole32 avrt
+    PRIVATE ole32 avrt mmdevapi
   )
   target_compile_features(banix_wasapi PUBLIC cxx_std_20)
 endif()
