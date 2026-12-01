@@ -1,6 +1,22 @@
+find_path(SOXR_INCLUDE_DIR NAMES soxr.h REQUIRED)
+find_library(SOXR_LIBRARY NAMES soxr REQUIRED)
+
 add_library(banix_rt INTERFACE)
 target_include_directories(banix_rt INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_features(banix_rt INTERFACE cxx_std_20)
+
+add_library(banix_dsp STATIC
+  src/resampler.cpp
+)
+target_include_directories(banix_dsp
+  PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+  PRIVATE ${SOXR_INCLUDE_DIR}
+)
+target_link_libraries(banix_dsp
+  PUBLIC banix_rt
+  PRIVATE ${SOXR_LIBRARY}
+)
+target_compile_features(banix_dsp PUBLIC cxx_std_20)
 
 if(BANIX_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")
   add_subdirectory(tests)

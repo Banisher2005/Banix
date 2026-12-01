@@ -6,7 +6,7 @@
 - [x] **M1.1** `engine/include/banix/rt/spsc_ring.hpp` + unit & multi-thread concurrency stress tests (`test_spsc_ring`)
 - [x] **M1.2** `engine/include/banix/rt/rt_guard.hpp` + unit verification (`test_rt_guard`)
 - [x] **M1.3** `engine/include/banix/rt/drift_controller.hpp` + ±200 ppm closed-loop simulation test (`test_drift_controller`)
-- [ ] **M1.4** `soxr` probe (`tools/probe-soxr`) & variable-rate resampler (`engine/include/banix/dsp/resampler.hpp` + `engine/src/resampler.cpp`) + test (`test_resampler`)
+- [x] **M1.4** `soxr` probe (`tools/probe-soxr`) & variable-rate resampler (`engine/include/banix/dsp/resampler.hpp` + `engine/src/resampler.cpp`) + test (`test_resampler`)
 - [ ] **M1.5** WASAPI endpoint enumeration & `tools/probe-wasapi` (verify `GetMixFormat`, `IAudioClient3` vs fallback, loopback behavior on real machine)
 - [ ] **M1.6** WASAPI event-driven capture & render streams (`engine/include/banix/wasapi/streams.hpp` + `IAudioClient::Initialize` fallback + format adaptation)
 - [ ] **M1.7** 2-input Milestone 1 mixer (`engine/include/banix/graph/m1_mixer.hpp` + `engine/src/m1_mixer.cpp`) + offline deterministic test (`test_m1_mixer`)
