@@ -91,3 +91,18 @@ This log records conservative engineering decisions made when the specification 
 - **What:** Added `--locked` to `cargo build` / `cargo test` in `third_party/rnnoise_ffi/CMakeLists.txt`, `.github/workflows/{ci,release}.yml`, and `scripts/release-dry-run.ps1`, and pinned Inno Setup `6.7.3` in `.github/workflows/release.yml`.
 - **Why:** Ensures lockfile enforcement (`Cargo.lock`, `package-lock.json`, `vcpkg` baseline `ed403b33...`) so release builds are bit-deterministic with respect to dependency versions.
 - **How to reverse:** Update pinned Inno Setup version or Cargo lockfiles intentionally in dedicated dependency-bump commits.
+
+## D-019: P1 — Live `AudioEngine` Architecture & Real WASAPI Stream Clocking
+- **What:** Added `banix::runtime::AudioEngine` (`engine/include/banix/runtime/audio_engine.hpp`, `engine/src/runtime/audio_engine.cpp`) and `enumerateAudioSessions()` (`engine/src/wasapi/session_enum.cpp`) backing `banixd.exe`, driving real capture, render loopback, process loopback (`IncludeTree` excluding `banixd`), `A1` master render clock, drift+`soxr` resampled `A2`/`B1`/`B2` slave render buses, and fallback 10 ms mixer clock when no A1 device is bound.
+- **Why:** Prior `banixd` without `--synthetic` ran a timer loop with zero WASAPI streams and returned an empty session array; `AudioEngine` makes every UI/CLI bus, fader, mute, delay, and per-app route operate on live hardware endpoints.
+- **How to reverse:** Pass `--synthetic` to `banixd.exe` for driverless synthetic testing.
+
+## D-020: P1 — VB-Cable Period-Lock Mitigation & Single-Pin Constraint
+- **What:** Updated `InitLowLatencyShared()` (`engine/include/banix/wasapi/streams.hpp`) so shared endpoints reporting `minPeriod < sampleRate / 200` (`< 5 ms`, such as VB-Cable's `128`-frame minimum) initialize at `defaultPeriod` (`480` frames / 10 ms) rather than locking hardware to `minPeriod`, avoiding `0x8889000a` (`AUDCLNT_E_DEVICE_IN_USE`) for concurrent loopback/shared clients.
+- **Why:** Empirically probed on host VB-Cable (`CABLE Input`): locking at `128` frames blocked subsequent loopback capture readers; also `CABLE In 16ch` and `CABLE Input` share the single VB-Cable WaveRT kernel pin and cannot open simultaneously.
+- **How to reverse:** Adjust the `sampleRate / 200` threshold in `InitLowLatencyShared()`.
+
+## D-021: P1 — Windows 11 Build 26100 Process Loopback vs. `IAudioPolicyConfigFactory`
+- **What:** Verified live on host (`docs/EVIDENCE/p1-e2e-report.txt`) that Windows Process Loopback (`IncludeTree` by PID) captures app audio cleanly (`0` glitches, `0` steady-state xruns, `-33.02 dBFS` RMS, `-12.00 dB` fader tracking) even when Windows endpoint volume is `0%`, while `IAudioPolicyConfigFactory` / `IPolicyConfig` returned `0x80070057` (`E_INVALIDARG`) for dynamic per-app reassignment on Build 26100.
+- **Why:** Keeps `ProcessLoopback` (`mode="process_loopback"`) as the primary reliable per-app capture/routing mechanism while retaining `PolicyConfig` strictly behind its guarded wrapper.
+- **How to reverse:** Update `engine/src/platform/policy_config.cpp` if Windows adds a documented public per-app routing API.

@@ -1,8 +1,13 @@
 #include "banix/wasapi/device_enum.hpp"
+#include "banix/wasapi/session_enum.hpp"
 #include "banix/wasapi/streams.hpp"
+#include "banix/runtime/audio_engine.hpp"
 
 #include <gtest/gtest.h>
 
+#include <chrono>
+#include <set>
+#include <thread>
 #include <wrl/client.h>
 
 namespace {
@@ -44,6 +49,48 @@ TEST(WasapiStreamsTest, EnumeratesAndInitializesLoopbackIfRenderEndpointPresent)
     CoTaskMemFree(mixFmt);
   }
   CloseHandle(ev);
+}
+
+TEST(SessionEnumTest, EnumeratesWithoutSelfPidAndDeduplicatesByPidEndpoint) {
+  const auto sessions = banix::wasapi::enumerateAudioSessions();
+  const DWORD selfPid = GetCurrentProcessId();
+  std::set<std::pair<std::uint32_t, std::string>> seen;
+  for (const auto& s : sessions) {
+    EXPECT_NE(s.pid, selfPid);
+    EXPECT_NE(s.pid, 0u);
+    const auto key = std::make_pair(s.pid, s.endpointId);
+    EXPECT_TRUE(seen.insert(key).second) << "Duplicate PID/endpoint session entry: " << s.pid;
+  }
+}
+
+TEST(AudioEngineTest, SyntheticEngineStartsProducesCallbacksAndAppliesState) {
+  banix::ipc::EngineStateModel state;
+  banix::runtime::AudioEngine engine;
+  banix::runtime::AudioEngine::Options opts;
+  opts.synthetic = true;
+  opts.noDefaultAutoBind = true;
+
+  ASSERT_TRUE(engine.start(state, opts));
+  banix::graph::MatrixMetersSnapshot meters{};
+  for (int i = 0; i < 40; ++i) {
+    meters = engine.readMeters();
+    if (meters.callbacks >= 2 && meters.busPeak[0] > 0.01f) break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(15));
+  }
+  EXPECT_GE(meters.callbacks, 1u);
+  EXPECT_GT(meters.sourcePeak[0], 0.0005f);
+  EXPECT_GT(meters.sourcePeak[2], 0.05f);
+  EXPECT_GT(meters.busPeak[0], 0.01f);
+
+  engine.applyState(state.policy.snapshot(), state.micChain);
+  const auto devs = engine.listDevicesJson();
+  EXPECT_TRUE(devs.is_array());
+  const auto telemetry = engine.engineTelemetryJson();
+  EXPECT_TRUE(telemetry.contains("driver_mode"));
+  EXPECT_TRUE(telemetry.contains("source_bindings"));
+  EXPECT_TRUE(telemetry["source_bindings"].is_array());
+
+  engine.stop();
 }
 
 }  // namespace

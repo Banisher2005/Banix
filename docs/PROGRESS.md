@@ -53,9 +53,9 @@
 - [x] **P0.4** Reproduce user symptoms with installed (`Banix-Setup` in temp prefix) build, capture `docs/EVIDENCE/p0-*`, write `docs/ROOT_CAUSES.md` (symptom -> cause -> fix), and push milestone
 
 ### P1: Core Audio Works End-to-End on Real Devices (`banixd` Real WASAPI Wiring)
-- [ ] **P1.1** Wire real WASAPI capture, loopback, process loopback, and multi-bus render (`A1`/`A2`/`B1`) streams + supervisor stream rebuild into `banixd.exe` (no longer synthetic-only!)
-- [ ] **P1.2** Implement live `ListSessions` audio session enumeration (`IAudioSessionManager2`) & live `AssignApp` (`IAudioPolicyConfigFactory`) + `SetBusDevice` dynamic stream routing in `banixd`
-- [ ] **P1.3** Build host-safe `scripts/e2e-real-audio.ps1` (snapshot & restore defaults + watchdog; real signal -> `banixd` -> real/VB-Cable outputs -> WAV `glitch-detect` over `>= 5 min`; multi-output delay/mute/gain, Mic->B1 mix-minus, DSP noise-floor difference, process loopback of scripted player) and capture `docs/EVIDENCE/p1-*`; fix every real failure; push milestone
+- [x] **P1.1** Wire real WASAPI capture, loopback, process loopback, and multi-bus render (`A1`/`A2`/`B1`) streams + supervisor stream rebuild into `banixd.exe` (no longer synthetic-only!)
+- [x] **P1.2** Implement live `ListSessions` audio session enumeration (`IAudioSessionManager2`) & live `AssignApp` (`IAudioPolicyConfigFactory`) + `SetBusDevice` dynamic stream routing in `banixd`
+- [x] **P1.3** Build host-safe `scripts/e2e-real-audio.ps1` (snapshot & restore defaults + watchdog; real signal -> `banixd` -> real/VB-Cable outputs -> WAV `glitch-detect` over `>= 5 min`; multi-output delay/mute/gain, Mic->B1 mix-minus, DSP noise-floor difference, process loopback of scripted player) and capture `docs/EVIDENCE/p1-*`; fix every real failure; push milestone
 
 ### P2: Daemon <-> UI Contract Proven on Real Stack (Zero Fake Data)
 - [ ] **P2.1** Auto-start `banixd.exe` cleanly from `banix-ui.exe` if offline (one-click/auto-launch with sibling path lookup), remove/compile-gate all fabricated/mock UI state

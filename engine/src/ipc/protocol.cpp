@@ -183,7 +183,16 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
   }
 
   if (cmd == "GetState") {
-    return makeResponse(true, reqId, {}, exportStateJson());
+    nlohmann::json data = exportStateJson();
+    if (callbacks_.extraStateJson) {
+      const nlohmann::json extra = callbacks_.extraStateJson();
+      if (extra.is_object()) {
+        for (auto it = extra.begin(); it != extra.end(); ++it) {
+          data[it.key()] = it.value();
+        }
+      }
+    }
+    return makeResponse(true, reqId, {}, std::move(data));
   }
 
   if (cmd == "ListDevices") {
@@ -285,14 +294,40 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
     return makeResponse(true, reqId);
   }
 
+  if (cmd == "SetSourceDevice") {
+    if (!p.contains("ch") || !p["ch"].is_number_unsigned()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    const auto ch = p["ch"].get<std::size_t>();
+    if (ch >= graph::kMaxSources) return makeResponse(false, reqId, "invalid_source");
+    const std::string kind =
+        (p.contains("kind") && p["kind"].is_string()) ? p["kind"].get<std::string>() : "capture";
+    const std::string devId = (p.contains("device_id") && p["device_id"].is_string())
+                                  ? p["device_id"].get<std::string>()
+                                  : std::string{};
+    const std::uint32_t pid =
+        (p.contains("pid") && p["pid"].is_number_unsigned()) ? p["pid"].get<std::uint32_t>() : 0u;
+    if (!callbacks_.setSourceDevice) return makeResponse(false, reqId, "feature_unavailable");
+    const auto [ok, err] = callbacks_.setSourceDevice(ch, kind, devId, pid);
+    return makeResponse(ok, reqId, err);
+  }
+
   if (cmd == "AssignApp") {
     if (!p.contains("pid") || !p["pid"].is_number_unsigned() || !p.contains("channel") ||
         !p["channel"].is_number_unsigned()) {
       return makeResponse(false, reqId, "invalid_args");
     }
+    const auto pid = p["pid"].get<std::uint32_t>();
+    const auto ch = p["channel"].get<std::size_t>();
+    const std::string mode = (p.contains("mode") && p["mode"].is_string())
+                                 ? p["mode"].get<std::string>()
+                                 : "process_loopback";
+    if (callbacks_.assignAppWithMode) {
+      const auto [ok, err] = callbacks_.assignAppWithMode(pid, ch, mode);
+      return makeResponse(ok, reqId, err);
+    }
     if (!callbacks_.assignApp) return makeResponse(false, reqId, "feature_unavailable");
-    const auto [ok, err] =
-        callbacks_.assignApp(p["pid"].get<std::uint32_t>(), p["channel"].get<std::size_t>());
+    const auto [ok, err] = callbacks_.assignApp(pid, ch);
     return makeResponse(ok, reqId, err);
   }
 

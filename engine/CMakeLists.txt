@@ -50,6 +50,7 @@ if(WIN32)
     src/wasapi/device_enum.cpp
     src/wasapi/driver_endpoints.cpp
     src/wasapi/process_loopback.cpp
+    src/wasapi/session_enum.cpp
   )
   target_include_directories(banix_wasapi
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -86,6 +87,18 @@ if(WIN32)
     PRIVATE advapi32
   )
   target_compile_features(banix_ipc PUBLIC cxx_std_20)
+
+  add_library(banix_runtime STATIC
+    src/runtime/audio_engine.cpp
+  )
+  target_include_directories(banix_runtime
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/ipc"
+  )
+  target_link_libraries(banix_runtime
+    PUBLIC banix_ipc banix_platform banix_wasapi banix_graph
+    PRIVATE ole32 avrt mmdevapi
+  )
+  target_compile_features(banix_runtime PUBLIC cxx_std_20)
 endif()
 
 if(BANIX_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")

@@ -42,6 +42,6 @@ if(WIN32)
   target_compile_definitions(banix_wasapi_tests PRIVATE
     BANIXD_EXE_PATH_W=L"$<TARGET_FILE:banixd>"
   )
-  target_link_libraries(banix_wasapi_tests PRIVATE banix_ipc banix_platform banix_wasapi ole32 mmdevapi authz advapi32 GTest::gtest_main)
+  target_link_libraries(banix_wasapi_tests PRIVATE banix_runtime banix_ipc banix_platform banix_wasapi ole32 mmdevapi authz advapi32 GTest::gtest_main)
   gtest_discover_tests(banix_wasapi_tests)
 endif()

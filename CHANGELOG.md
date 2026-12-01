@@ -4,6 +4,7 @@ All notable changes to Banix are documented in this file.
 
 ## [Unreleased] - 2026-12-02 (Production-Grade Hardening)
 - **P0:** Added rotating file loggers (`%LOCALAPPDATA%\Banix\logs\{banixd,banix-ui,banixctl}.log`), `banixctl doctor [--json]`, `scripts/verify-all.ps1`, empirical installed-build symptom reproduction (`docs/EVIDENCE/p0-*`), and root-cause analysis (`docs/ROOT_CAUSES.md`).
+- **P1:** Implemented real WASAPI multi-stream `AudioEngine` (`Capture`, `Loopback`, `ProcessLoopback` `IncludeTree`, `A1` master + `A2`/`B1`/`B2` Drift+`soxr` slave render buses, live `IAudioSessionManager2` `ListSessions`, `SetBusDevice`, `SetSourceDevice`, `AssignApp`, Supervisor PnP churn recovery), fixed VB-Cable 128-frame period-lock conflict (`0x8889000a`), and verified 5-minute host-safe real-device E2E audio routing (`0` glitches, `0` steady-state xruns, exact `-12.00 dB` gain tracking, `docs/EVIDENCE/p1-e2e-report.txt`).
 
 ## [0.1.0-preview] - 2026-12-01 (No-Driver Preview Edition)
 

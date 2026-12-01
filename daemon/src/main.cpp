@@ -7,6 +7,7 @@
 #include "banix/platform/default_device_guard.hpp"
 #include "banix/platform/policy_config.hpp"
 #include "banix/platform/supervisor.hpp"
+#include "banix/runtime/audio_engine.hpp"
 #include "banix/wasapi/device_enum.hpp"
 
 #ifndef NOMINMAX
@@ -192,6 +193,7 @@ void runTrayThread(HANDLE stopEv) {
 int main(int argc, char** argv) {
   bool headless = false;
   bool synthetic = false;
+  bool noAutoDevices = false;
   std::wstring pipeName = BANIX_PIPE_DEFAULT_NAME;
   std::wstring shmName = BANIX_SHM_DEFAULT_NAME;
   std::filesystem::path presetDir = banix::ipc::PresetStore::defaultPresetsDir();
@@ -208,6 +210,8 @@ int main(int argc, char** argv) {
       headless = true;
     } else if (arg == "--synthetic") {
       synthetic = true;
+    } else if (arg == "--no-auto-devices") {
+      noAutoDevices = true;
     } else if (arg == "--pipe" && nextVal(v)) {
       pipeName = utf8ToWide(v);
     } else if (arg == "--shm" && nextVal(v)) {
@@ -243,73 +247,44 @@ int main(int argc, char** argv) {
   if (!gStopEvent) return 1;
   SetConsoleCtrlHandler(ctrlHandler, TRUE);
 
-  banix::rt::SpscFrameRing micRing(1, 8192);
-  banix::rt::SpscFrameRing gameRing(2, 8192);
-  banix::rt::SpscFrameRing b1Ring(2, 8192);
-
-  std::vector<banix::graph::MatrixSourceConfig> srcCfg{
-      {0, banix::graph::SourceRole::Mic, &micRing, 48000.0, 1, 960.0, synthetic},
-      {2, banix::graph::SourceRole::Game, &gameRing, 48000.0, 2, 960.0, synthetic},
-  };
-  std::vector<banix::graph::MatrixBusConfig> busCfg{
-      {0, banix::graph::BusRole::A1, nullptr, true},
-      {2, banix::graph::BusRole::B1, &b1Ring, true},
-  };
-
-  banix::graph::MatrixMixer mixer(48000.0, 2, 480, srcCfg, busCfg);
-
   banix::ipc::EngineStateModel stateModel;
-  if (synthetic) {
-    stateModel.policy.setSourceActive(0, true);
-    stateModel.policy.setSourceActive(2, true);
-  }
   {
     std::string ignoredErr;
     banix::ipc::PresetStore::load(presetDir, "default", stateModel, ignoredErr);
   }
-  mixer.publishRouting(stateModel.policy.snapshot());
-  mixer.setMicChainParams(stateModel.micChain);
 
-  banix::platform::PolicyConfig policyCfg;
+  banix::runtime::AudioEngine engine;
   std::mutex routerMutex;
 
   banix::ipc::RuntimeCallbacks rtCb;
-  rtCb.listDevices = []() {
-    nlohmann::json arr = nlohmann::json::array();
-    for (const auto& ep : banix::wasapi::enumerateActiveEndpoints()) {
-      arr.push_back({
-          {"id", wideToUtf8(ep.id)},
-          {"name", wideToUtf8(ep.friendlyName)},
-          {"flow", ep.flow == banix::wasapi::EndpointFlow::Render ? "render" : "capture"},
-          {"sample_rate", ep.mixFormat.sampleRate},
-          {"channels", ep.mixFormat.channels},
-          {"default_console", ep.isDefaultConsole},
-          {"enhancements_known", ep.enhancementsKnown},
-          {"enhancements_enabled", ep.enhancementsActive()},
-      });
-    }
-    return arr;
+  rtCb.listDevices = [&]() { return engine.listDevicesJson(); };
+  rtCb.listSessions = [&]() { return engine.listSessionsJson(); };
+  rtCb.assignApp = [&](std::uint32_t pid, std::size_t channel) {
+    return engine.assignApp(pid, channel, "process_loopback");
   };
-  rtCb.listSessions = []() { return nlohmann::json::array(); };
-  rtCb.assignApp = [&](std::uint32_t pid, std::size_t channel) -> std::pair<bool, std::string> {
-    if (!policyCfg.available()) {
-      return {false, policyCfg.status().reason};
-    }
-    if (channel >= banix::graph::kMaxBuses) {
-      return {false, "invalid_channel"};
-    }
-    const std::string& devUtf8 = stateModel.busDevices[channel];
-    const HRESULT hr = policyCfg.setPersistedRenderEndpoint(pid, utf8ToWide(devUtf8));
-    return {SUCCEEDED(hr), SUCCEEDED(hr) ? "" : "policy_config_failed"};
+  rtCb.assignAppWithMode = [&](std::uint32_t pid, std::size_t channel, const std::string& mode) {
+    return engine.assignApp(pid, channel, mode);
   };
   rtCb.applyEngineState = [&](const banix::graph::RoutingSnapshot& snap,
                               const banix::dsp::MicChainParams& mic) {
-    mixer.publishRouting(snap);
-    mixer.setMicChainParams(mic);
+    engine.applyState(snap, mic);
   };
-  rtCb.setBusDevice = [](std::size_t, const std::string&) -> std::pair<bool, std::string> {
-    return {true, ""};
+  rtCb.setBusDevice = [&](std::size_t bus, const std::string& deviceId) {
+    return engine.setBusDevice(bus, deviceId);
   };
+  rtCb.setSourceDevice = [&](std::size_t ch, const std::string& kindStr,
+                             const std::string& devId, std::uint32_t pid) {
+    banix::runtime::SourceBinding b{};
+    if (kindStr == "none") b.kind = banix::runtime::SourceBindingKind::None;
+    else if (kindStr == "loopback") b.kind = banix::runtime::SourceBindingKind::LoopbackDevice;
+    else if (kindStr == "process_include") b.kind = banix::runtime::SourceBindingKind::ProcessInclude;
+    else if (kindStr == "process_exclude") b.kind = banix::runtime::SourceBindingKind::ProcessExclude;
+    else b.kind = banix::runtime::SourceBindingKind::CaptureDevice;
+    b.deviceId = devId;
+    b.pid = pid;
+    return engine.setSourceBinding(ch, b);
+  };
+  rtCb.extraStateJson = [&]() { return engine.engineTelemetryJson(); };
   rtCb.requestShutdown = []() {
     gQuit.store(true, std::memory_order_release);
     if (gStopEvent) SetEvent(gStopEvent);
@@ -329,6 +304,12 @@ int main(int argc, char** argv) {
     return 3;
   }
 
+  banix::runtime::AudioEngine::Options engineOpts{};
+  engineOpts.synthetic = synthetic;
+  engineOpts.noDefaultAutoBind = noAutoDevices;
+  engineOpts.crashBackupPath = defaultBackupPath();
+  engine.start(stateModel, engineOpts);
+
   banix::ipc::PipeServer pipeServer(pipeName);
   if (!pipeServer.start([&](const std::uint8_t* data, std::size_t len) {
         std::lock_guard<std::mutex> lock(routerMutex);
@@ -345,40 +326,6 @@ int main(int argc, char** argv) {
     banix::ipc::FileLogger::instance().info("pipe", "Listening on " + wideToUtf8(pipeName));
   }
 
-  banix::platform::Supervisor supervisor;
-  supervisor.start([](const banix::platform::SupervisorEvent& ev) {
-    banix::ipc::FileLogger::instance().info(
-        "supervisor", "event kind=" + std::to_string(static_cast<int>(ev.kind)) +
-                          " dev=" + wideToUtf8(ev.deviceId));
-  });
-
-  std::thread synthThread;
-  if (synthetic) {
-    synthThread = std::thread([&]() {
-      std::vector<float> micBuf(480, 0.0f);
-      std::vector<float> gameBuf(480 * 2, 0.0f);
-      std::vector<float> a1Out(480 * 2, 0.0f);
-      double p0 = 0.0, p1 = 0.0;
-      const double dp0 = 2.0 * 3.14159265358979323846 * 440.0 / 48000.0;
-      const double dp1 = 2.0 * 3.14159265358979323846 * 1000.0 / 48000.0;
-      while (!gQuit.load(std::memory_order_acquire)) {
-        for (std::size_t i = 0; i < 480; ++i) {
-          micBuf[i] = static_cast<float>(0.25 * std::sin(p0));
-          const float g = static_cast<float>(0.35 * std::sin(p1));
-          gameBuf[i * 2] = g;
-          gameBuf[i * 2 + 1] = g;
-          p0 += dp0;
-          p1 += dp1;
-        }
-        micRing.write(micBuf.data(), 480);
-        gameRing.write(gameBuf.data(), 480);
-        mixer.processBlock(480, a1Out.data(), 0);
-        b1Ring.discard(480);
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-      }
-    });
-  }
-
   std::thread trayThread;
   if (!headless) {
     trayThread = std::thread(runTrayThread, gStopEvent);
@@ -387,16 +334,15 @@ int main(int argc, char** argv) {
   // 60 Hz shared-memory meter writer loop
   while (!gQuit.load(std::memory_order_acquire) &&
          WaitForSingleObject(gStopEvent, 16) == WAIT_TIMEOUT) {
-    const auto m = mixer.readMeters();
-    shmWriter.writeSnapshot(m, mixer.micVadProbability(), 1.0f, 0.0f);
+    const auto m = engine.readMeters();
+    shmWriter.writeSnapshot(m, engine.micVadProbability(), 1.0f, 0.0f);
   }
 
   gQuit.store(true, std::memory_order_release);
   SetEvent(gStopEvent);
-  if (synthThread.joinable()) synthThread.join();
   if (trayThread.joinable()) trayThread.join();
-  supervisor.stop();
   pipeServer.stop();
+  engine.stop();
   shmWriter.close();
   banix::ipc::FileLogger::instance().info("daemon", "banixd shutdown complete");
 

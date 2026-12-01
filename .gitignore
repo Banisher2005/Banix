@@ -23,6 +23,8 @@ CMakeUserPresets.json
 *.exp
 *.obj
 *.wav
+docs/EVIDENCE/verify-smoke-*
+docs/EVIDENCE/p1-smoke-*
 
 # OS & editor
 .DS_Store

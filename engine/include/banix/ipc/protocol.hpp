@@ -45,9 +45,16 @@ struct RuntimeCallbacks {
   std::function<nlohmann::json()> listDevices;
   std::function<nlohmann::json()> listSessions;
   std::function<std::pair<bool, std::string>(std::uint32_t pid, std::size_t channel)> assignApp;
+  std::function<std::pair<bool, std::string>(std::uint32_t pid, std::size_t channel,
+                                             const std::string& mode)>
+      assignAppWithMode;
   std::function<void(const graph::RoutingSnapshot&, const dsp::MicChainParams&)> applyEngineState;
   std::function<std::pair<bool, std::string>(std::size_t bus, const std::string& deviceId)>
       setBusDevice;
+  std::function<std::pair<bool, std::string>(std::size_t ch, const std::string& kind,
+                                             const std::string& deviceId, std::uint32_t pid)>
+      setSourceDevice;
+  std::function<nlohmann::json()> extraStateJson;
   std::function<void()> requestShutdown;
 };
 

@@ -12,6 +12,7 @@
 #include <mmreg.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 
@@ -76,12 +77,16 @@ inline HRESULT InitLowLatencyShared(IMMDevice* dev, bool loopback, HANDLE event,
         UINT32 defP = 0, fundP = 0, minP = 0, maxP = 0;
         if (SUCCEEDED(client3->GetSharedModeEnginePeriod(fmt, &defP, &fundP, &minP, &maxP)) &&
             minP > 0) {
-          hr = client3->InitializeSharedAudioStream(flags, minP, fmt, nullptr);
+          // Avoid sub-5 ms engine-period locks (e.g., 128f on VB-Cable) that trigger
+          // AUDCLNT_E_DEVICE_IN_USE (0x8889000a) in coexisting 10 ms shared/loopback clients.
+          const UINT32 minSafePeriod = std::max<UINT32>(1, fmt->nSamplesPerSec / 200);
+          const UINT32 reqP = (minP < minSafePeriod && defP >= minSafePeriod) ? defP : minP;
+          hr = client3->InitializeSharedAudioStream(flags, reqP, fmt, nullptr);
           if (SUCCEEDED(hr)) {
             hr = client3->SetEventHandle(event);
             if (SUCCEEDED(hr) && SUCCEEDED(client3->GetBufferSize(&bufferFrames))) {
               *mixFmt = fmt;
-              periodFrames = minP;
+              periodFrames = reqP;
               client = client3;
               if (usedClient3) {
                 *usedClient3 = true;

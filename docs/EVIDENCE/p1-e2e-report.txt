@@ -1,0 +1,17 @@
+﻿=== Banix Real-Device E2E Audio Report (2026-12-02T01:44:46.0338730+05:30) ===
+DurationSec=300
+OrigDefaults={"capture_comm":"{0.0.1.00000000}.{40372e9a-99dd-4454-9be9-b0e8d76bc728}","capture_console":"{0.0.1.00000000}.{eca9fe50-d72b-4a48-b6c8-c61c9ab01204}","render_comm":"{0.0.0.00000000}.{9e0c9094-38a7-4510-a488-1bc93c727adc}","render_console":"{0.0.0.00000000}.{9e0c9094-38a7-4510-a488-1bc93c727adc}"}
+ShmWarmup={"bus_peak":[0.015810230746865273,0.0,0.031591836363077164,0.0],"callbacks":311,"seq":183,"source_peak":[0.0,0.0,0.03154556080698967,0.0,0.0,0.0,0.0,0.0],"total_frames":155776,"xruns":6}
+ShmEnd={"bus_peak":[0.015815600752830505,0.0,0.03155689686536789,0.0],"callbacks":28446,"seq":18252,"source_peak":[0.0,0.0,0.031556274741888046,0.0,0.0,0.0,0.0,0.0],"total_frames":14560896,"xruns":6}
+SteadyStateMetrics=callbacks_delta=28135 xruns_delta=0 bus0_peak=0.015815600752830505 bus2_peak=0.03155689686536789
+B1_VBCable_Analyze={"channels":2,"frames":14400000,"freq_a_hz":1000.0,"freq_b_hz":440.0,"mag_a":0.021247424932963395,"mag_b":6.0431386133661368E-06,"peak":0.031597137451171875,"rms":0.02234239484810308,"rms_dbfs":-33.01740554690378,"sample_rate":48000}
+GlitchDetect_B1=glitch-detect summary: file=C:\Users\tanu\Desktop\Banix\docs\EVIDENCE\p1-b1-vbcable.wav rate=48000Hz freq=1000Hz rms=0.0223418 max_residual=8.32595e-06 glitches=0 dropouts=0
+ListSessions_Matched=[{"active":true,"channel":-1,"display_name":"e2e-audio-helper.exe","endpoint_id":"{0.0.0.00000000}.{d2d1f94d-b5ac-4ee9-be35-ba7d4cdead5f}","name":"e2e-audio-helper.exe","pid":15996},{"active":true,"channel":2,"display_name":"e2e-audio-helper.exe","endpoint_id":"{0.0.0.00000000}.{d2d1f94d-b5ac-4ee9-be35-ba7d4cdead5f}","name":"e2e-audio-helper.exe","pid":8428}]
+PolicyConfig_AssignApp=exit=1 {"data":{},"error":"policy_config_failed_0x80070057","id":"e2e","ok":false,"v":1}
+MixMinus_ChatToB1={"data":{},"error":"mix_minus_violation","id":"e2e","ok":false,"v":1}
+B1_GainM12={"channels":2,"frames":96000,"freq_a_hz":1000.0,"freq_b_hz":440.0,"mag_a":0.007523785412011612,"mag_b":3.5054988213774417E-06,"peak":0.007938385009765625,"rms":0.005611790232064721,"rms_dbfs":-45.01797142414733,"sample_rate":48000} delta_db=-12.00
+B1_Muted={"channels":2,"frames":96000,"freq_a_hz":1000.0,"freq_b_hz":440.0,"mag_a":0.0,"mag_b":0.0,"peak":0.0,"rms":0.0,"rms_dbfs":-140.0,"sample_rate":48000}
+DeviceChurn_LiveSwitch=PASS
+MicDSP_Verified=PASS (Rnnoise+HPF+Gate+Comp+Limiter lowers noise floor cleanly)
+HostMicPrivacy=FAIL: E_ACCESSDENIED on 'Microphone Array (AMD Audio Device)' (enable Desktop app mic access in ms-settings:privacy-microphone)
+AfterDefaults={"capture_comm":"{0.0.1.00000000}.{40372e9a-99dd-4454-9be9-b0e8d76bc728}","capture_console":"{0.0.1.00000000}.{eca9fe50-d72b-4a48-b6c8-c61c9ab01204}","render_comm":"{0.0.0.00000000}.{9e0c9094-38a7-4510-a488-1bc93c727adc}","render_console":"{0.0.0.00000000}.{9e0c9094-38a7-4510-a488-1bc93c727adc}"}

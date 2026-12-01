@@ -30,7 +30,7 @@ try {
     $e2eScript = Join-Path $PSScriptRoot "e2e-real-audio.ps1"
     if (-not $SkipRealAudio -and (Test-Path $e2eScript)) {
         Write-Host "Running host-safe real-device E2E audio check..."
-        & $e2eScript -DurationSec 15
+        & $e2eScript -DurationSec 15 -EvidencePrefix "verify-smoke"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 
