@@ -1,0 +1,209 @@
+#pragma once
+
+#include "banix/dsp/delay_line.hpp"
+#include "banix/dsp/mic_chain.hpp"
+#include "banix/dsp/resampler.hpp"
+#include "banix/rt/drift_controller.hpp"
+#include "banix/rt/spsc_ring.hpp"
+
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace banix::graph {
+
+inline constexpr std::size_t kMaxSources = 8;
+inline constexpr std::size_t kMaxBuses = 4;  // A1, A2, B1 (Virtual Mic), B2 (Stream)
+
+enum class SourceRole : std::uint8_t {
+  Mic = 0,
+  System = 1,
+  Game = 2,
+  Chat = 3,
+  Media = 4,
+  Aux = 5,
+  PinnedApp = 6,
+  Soundboard = 7,
+};
+
+enum class BusRole : std::uint8_t {
+  A1 = 0,  // Primary Headphones
+  A2 = 1,  // Secondary Speakers
+  B1 = 2,  // Virtual Mic (mix-minus: NEVER includes Chat)
+  B2 = 3,  // Stream Mix
+};
+
+enum class RouteError : std::uint8_t {
+  Ok = 0,
+  InvalidSource,
+  InvalidBus,
+  MixMinusViolation,  // Pitfall P1: Chat -> B1 rejected
+  CycleDetected,      // Pitfall P1: Routing cycle rejected
+};
+
+struct CrosspointState {
+  bool enabled{false};
+  float gainDb{0.0f};
+  float gainLinear{1.0f};
+};
+
+struct SourceControl {
+  SourceRole role{SourceRole::Aux};
+  float gainDb{0.0f};
+  float gainLinear{1.0f};
+  bool muted{false};
+  bool active{false};
+};
+
+struct BusControl {
+  BusRole role{BusRole::A1};
+  float gainDb{0.0f};
+  float gainLinear{1.0f};
+  bool muted{false};
+  bool active{false};
+  float delayMs{0.0f};
+};
+
+// Immutable routing/parameter snapshot swapped atomically into the RT thread.
+struct RoutingSnapshot {
+  std::array<SourceControl, kMaxSources> sources{};
+  std::array<BusControl, kMaxBuses> buses{};
+  std::array<std::array<CrosspointState, kMaxBuses>, kMaxSources> matrix{};
+  // Optional physical/virtual feedback links (e.g. bus b feeds back into source s externally)
+  std::array<std::array<bool, kMaxSources>, kMaxBuses> busFeedsSource{};
+};
+
+// Command-layer validator and manager for RoutingSnapshot (non-RT).
+class RoutingPolicy {
+public:
+  RoutingPolicy();
+
+  RouteError setRoute(std::size_t src, std::size_t bus, float gainDb, bool enabled);
+  RouteError setSourceGainDb(std::size_t src, float gainDb);
+  RouteError setSourceMuted(std::size_t src, bool muted);
+  RouteError setSourceActive(std::size_t src, bool active);
+  RouteError setSourceRole(std::size_t src, SourceRole role);
+
+  RouteError setBusGainDb(std::size_t bus, float gainDb);
+  RouteError setBusMuted(std::size_t bus, bool muted);
+  RouteError setBusActive(std::size_t bus, bool active);
+  RouteError setBusDelayMs(std::size_t bus, float delayMs);
+
+  // Declares an external loopback edge (bus b -> source s) for DAG cycle validation.
+  RouteError setExternalFeedbackLink(std::size_t bus, std::size_t src, bool linked);
+
+  const RoutingSnapshot& snapshot() const noexcept { return current_; }
+
+  static float dbToLinear(float db) noexcept;
+
+private:
+  bool hasCycle(const RoutingSnapshot& candidate) const noexcept;
+
+  RoutingSnapshot current_{};
+};
+
+struct MatrixSourceConfig {
+  std::size_t index{0};
+  SourceRole role{SourceRole::Aux};
+  rt::SpscFrameRing* ring{nullptr};
+  double sampleRate{48000.0};
+  std::uint32_t channels{2};
+  double targetFillFrames{960.0};
+  bool active{false};
+};
+
+struct MatrixBusConfig {
+  std::size_t index{0};
+  BusRole role{BusRole::A1};
+  rt::SpscFrameRing* outRing{nullptr};  // Optional secondary render ring written by mixer
+  bool active{false};
+};
+
+struct MatrixMetersSnapshot {
+  std::array<float, kMaxSources> sourcePeak{};
+  std::array<float, kMaxSources> sourceRms{};
+  std::array<float, kMaxBuses> busPeak{};
+  std::array<float, kMaxBuses> busRms{};
+  std::array<std::uint64_t, kMaxSources> sourceUnderruns{};
+  std::array<double, kMaxSources> sourceDriftPpm{};
+  std::uint64_t callbacks{0};
+  std::uint64_t totalFrames{0};
+};
+
+// N-source x M-bus RT matrix mixer operating at 48 kHz stereo nominal engine format.
+// Zero allocations and zero locks on processBlock().
+class MatrixMixer {
+public:
+  MatrixMixer(double engineSampleRate, std::uint32_t engineChannels,
+              std::size_t maxBlockFrames,
+              const std::vector<MatrixSourceConfig>& sources,
+              const std::vector<MatrixBusConfig>& buses);
+
+  // Non-RT: atomically publishes a validated snapshot from RoutingPolicy.
+  void publishRouting(const RoutingSnapshot& snapshot) noexcept;
+  void setMicChainParams(const dsp::MicChainParams& params) noexcept;
+
+  // Non-RT or pre-RT rebinding of a source/bus ring (only when RT stream is stopped).
+  void bindSourceRing(std::size_t srcIdx, rt::SpscFrameRing* ring, double sampleRate,
+                      std::uint32_t channels, double targetFillFrames);
+  void bindBusOutRing(std::size_t busIdx, rt::SpscFrameRing* outRing);
+
+  // RT-safe: pulls all active sources, runs MicChain on Mic source, mixes N x M crosspoints,
+  // applies per-bus DelayLine + master gain + PeakLimiter, updates meters, and writes any
+  // configured bus outRings. If `directOutBus0` is non-null, writes bus 0 output directly to it.
+  void processBlock(std::size_t frames, float* directOutBus0 = nullptr,
+                    std::size_t directBusIdx = 0) noexcept;
+
+  MatrixMetersSnapshot readMeters() const noexcept;
+  float micVadProbability() const noexcept {
+    return micChain_ ? micChain_->vadProbability() : 0.0f;
+  }
+
+private:
+  struct SourceRuntime {
+    rt::SpscFrameRing* ring{nullptr};
+    std::uint32_t channels{2};
+    std::unique_ptr<rt::DriftController> drift;
+    std::unique_ptr<dsp::SoxrResampler> resampler;
+    std::vector<float> scratch;
+    std::atomic<float> peak{0.0f};
+    std::atomic<float> rms{0.0f};
+    std::atomic<double> driftPpm{0.0};
+    std::atomic<std::uint64_t> underruns{0};
+  };
+
+  struct BusRuntime {
+    rt::SpscFrameRing* outRing{nullptr};
+    dsp::DelayLine delay;
+    dsp::PeakLimiter limiter;
+    std::vector<float> scratch;
+    std::atomic<float> peak{0.0f};
+    std::atomic<float> rms{0.0f};
+
+    BusRuntime(double sampleRate, std::uint32_t channels, std::size_t maxBlockFrames);
+  };
+
+  static float sampleForChannel(const float* buf, std::size_t frame, std::uint32_t srcCh,
+                                std::uint32_t dstCh) noexcept;
+
+  double engineRate_;
+  std::uint32_t engineChannels_;
+  std::size_t maxBlockFrames_;
+
+  std::unique_ptr<dsp::MicChain> micChain_;
+  std::array<SourceRuntime, kMaxSources> sources_{};
+  std::vector<std::unique_ptr<BusRuntime>> buses_;
+
+  // Lock-free double-buffered snapshot exchange
+  std::array<RoutingSnapshot, 2> snapshotSlots_{};
+  std::atomic<std::uint32_t> publishedSlot_{0};
+
+  std::atomic<std::uint64_t> callbacks_{0};
+  std::atomic<std::uint64_t> totalFrames_{0};
+};
+
+}  // namespace banix::graph

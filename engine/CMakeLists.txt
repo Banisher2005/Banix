@@ -21,6 +21,7 @@ target_compile_features(banix_dsp PUBLIC cxx_std_20)
 
 add_library(banix_graph STATIC
   src/graph/m1_mixer.cpp
+  src/graph/matrix_mixer.cpp
 )
 target_include_directories(banix_graph
   PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"

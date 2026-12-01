@@ -8,6 +8,7 @@ add_executable(banix_rt_tests
   test_resampler.cpp
   test_mic_chain.cpp
   test_m1_mixer.cpp
+  test_matrix_mixer.cpp
 )
 target_link_libraries(banix_rt_tests PRIVATE banix_graph GTest::gtest_main)
 if(WIN32)
