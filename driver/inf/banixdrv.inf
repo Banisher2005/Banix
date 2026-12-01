@@ -1,0 +1,58 @@
+; Banix Virtual Audio Cable Driver INF (x64 + ARM64)
+; Single 48 kHz stereo float32 format, exclusive mode disabled.
+
+[Version]
+Signature="$WINDOWS NT$"
+Class=MEDIA
+ClassGuid={4d36e96c-e325-11ce-bfc1-08002be10318}
+Provider=%ManufacturerName%
+DriverVer=12/01/2026,0.2.0.0
+CatalogFile=banixdrv.cat
+PnpLockdown=1
+
+[Manufacturer]
+%ManufacturerName%=Standard,NTamd64,NTarm64
+
+[Standard.NTamd64]
+%BanixDeviceDesc%=BanixDrv_Install,Root\BanixAudioCable
+
+[Standard.NTarm64]
+%BanixDeviceDesc%=BanixDrv_Install,Root\BanixAudioCable
+
+[DestinationDirs]
+DefaultDestDir=13
+
+[SourceDisksNames]
+1=%DiskName%,,,
+
+[SourceDisksFiles]
+banixdrv.sys=1
+
+[BanixDrv_Install]
+Include=ks.inf,wdmaudio.inf
+Needs=KS.Registration,WDMAUDIO.Registration
+CopyFiles=BanixDrv_CopyFiles
+AddReg=BanixDrv_AddReg
+
+[BanixDrv_CopyFiles]
+banixdrv.sys
+
+[BanixDrv_AddReg]
+; Disable exclusive mode on virtual endpoints so Windows mixer handles all app format conversion (ADR-4)
+HKR,Settings,DisableExclusiveMode,0x00010001,1
+
+[BanixDrv_Install.Services]
+AddService=banixdrv,0x00000002,BanixDrv_Service
+
+[BanixDrv_Service]
+DisplayName=%ServiceDesc%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\banixdrv.sys
+
+[Strings]
+ManufacturerName="Banix Contributors"
+DiskName="Banix Virtual Audio Cable Installation Disk"
+BanixDeviceDesc="Banix Virtual Audio Cables"
+ServiceDesc="Banix Virtual Audio Cable Driver"

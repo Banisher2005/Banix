@@ -20,6 +20,7 @@ gtest_discover_tests(banix_rt_tests)
 if(WIN32)
   add_executable(banix_wasapi_tests
     test_wasapi_streams.cpp
+    test_driver_endpoints.cpp
     test_process_loopback.cpp
     test_policy_config.cpp
     test_supervisor.cpp

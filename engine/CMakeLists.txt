@@ -47,6 +47,7 @@ target_compile_features(banix_ipc_core PUBLIC cxx_std_20)
 if(WIN32)
   add_library(banix_wasapi STATIC
     src/wasapi/device_enum.cpp
+    src/wasapi/driver_endpoints.cpp
     src/wasapi/process_loopback.cpp
   )
   target_include_directories(banix_wasapi

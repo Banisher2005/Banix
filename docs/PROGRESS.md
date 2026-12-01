@@ -33,8 +33,8 @@
 - [x] **C.3** UI component tests (`vitest`) + WebView2/smoke verification + RAM measurement (`docs/PERF.md`)
 
 ## Phase D: Milestone 2 Virtual Driver (Source & Packaging, No Host Install)
-- [ ] **D.1** `driver/` SysVAD-derived Banix cable driver source (`System/Game/Chat/Media/Aux` + `Mic Feed -> Banix Mic`, 48 kHz stereo, exclusive off, HVCI-safe), INF, x64/ARM64 packaging, `docs/signing.md`, `scripts/testsign-vm.ps1`, `scripts/attest-submit.ps1`
-- [ ] **D.2** Engine `DriverEndpoints` module (reads Banix cables via loopback, feeds `Mic Feed`, graceful "no driver present" mode) + WDK status logged in `docs/BLOCKERS.md` if WDK unavailable
+- [x] **D.1** `driver/` SysVAD-derived Banix cable driver source (`System/Game/Chat/Media/Aux` + `Mic Feed -> Banix Mic`, 48 kHz stereo, exclusive off, HVCI-safe), INF, x64/ARM64 packaging, `docs/signing.md`, `scripts/testsign-vm.ps1`, `scripts/attest-submit.ps1`
+- [x] **D.2** Engine `DriverEndpoints` module (reads Banix cables via loopback, feeds `Mic Feed`, graceful "no driver present" mode) + WDK status logged in `docs/BLOCKERS.md` if WDK unavailable
 
 ## Phase E: Release Engineering (`v0.1.0-preview`)
 - [ ] **E.1** `installer/` Inno Setup / WiX installer & uninstaller (`banixd` + UI + autostart + default-device restore; Driver edition hook)

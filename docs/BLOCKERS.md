@@ -22,7 +22,10 @@
   gh run watch
   ```
 
-## Future Milestone Human-Only Items (M2–M4)
-- **H-003 (M2):** EV code-signing certificate acquisition & Microsoft Hardware Dev Center registration.
-- **H-004 (M2):** Hyper-V test VM provisioning (`bcdedit /set testsigning on`, Secure Boot off, KDNET), driver install, and reboot.
-- **H-005 (M2):** Driver CAB attestation submission on Hardware Dev Center.
+## Future Milestone Human-Only Items (`v0.2.0` Virtual Driver)
+- **H-003 (M2 — Driver Unbuilt Locally):** **WDK not installed on build host** (`Windows Kits\10\Include\10.0.26100.0\km` absent). All driver source, cyclic `Mic Feed -> Banix Mic` header/implementation, HVCI-safe `banixdrv.vcxproj`, x64/ARM64 `banixdrv.inf`, `docs/signing.md`, `scripts/testsign-vm.ps1`, and `scripts/attest-submit.ps1` are in place. To compile `banixdrv.sys`:
+  1. Install WDK `10.0.26100.0` matching VS 2022/2026 Build Tools + Specter-mitigated MSVC libs.
+  2. Build `msbuild driver\src\banixdrv.vcxproj /p:Configuration=Release /p:Platform=x64` (and `ARM64`).
+- **H-004 (M2):** EV code-signing certificate acquisition & Microsoft Hardware Dev Center registration (see `docs/signing.md`).
+- **H-005 (M2):** Hyper-V test VM provisioning (`.\scripts\testsign-vm.ps1 -Package`), test-signed driver install (`pnputil /add-driver banixdrv.inf /install`), reboot, Driver Verifier + HVCI check, and OBS/Discord listening verification.
+- **H-006 (M2):** Driver CAB attestation submission on Hardware Dev Center (`.\scripts\attest-submit.ps1`) and WHQL release for `v0.2.0`.

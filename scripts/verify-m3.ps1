@@ -42,13 +42,13 @@ try {
     $rtTests = Join-Path $buildDir "engine\tests\banix_rt_tests.exe"
     $wasapiTests = Join-Path $buildDir "engine\tests\banix_wasapi_tests.exe"
 
-    Write-Host "Running M3 DSP, Matrix Mixer, Mix-Minus, and Delay verification..."
-    & $rtTests --gtest_filter="MicChainStagesTest.*:DelayLineTest.*:RoutingPolicyTest.*:MatrixMixerTest.*"
+    Write-Host "Running M3 DSP, Matrix Mixer, Mix-Minus, Delay, and IPC Protocol verification..."
+    & $rtTests --gtest_filter="MicChainStagesTest.*:DelayLineTest.*:RoutingPolicyTest.*:MatrixMixerTest.*:IpcProtocolTest.*"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     if (Test-Path $wasapiTests) {
-        Write-Host "Running M3 Platform, Process Loopback, PolicyConfig, and Supervisor verification..."
-        & $wasapiTests --gtest_filter="ProcessLoopbackTest.*:PolicyConfigTest.*:DefaultDeviceGuardTest.*:SupervisorTest.*"
+        Write-Host "Running M3 Platform, Process Loopback, PolicyConfig, Supervisor, DriverEndpoints, and IPC Integration verification..."
+        & $wasapiTests --gtest_filter="ProcessLoopbackTest.*:PolicyConfigTest.*:DefaultDeviceGuardTest.*:SupervisorTest.*:DriverEndpointsTest.*:IpcIntegrationTest.*"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 
