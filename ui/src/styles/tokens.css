@@ -1,58 +1,71 @@
 :root {
-  /* Banix Studio Dark (default, Sonar / Wave Link inspired, calm low-glare neutral slate) */
-  --bg-canvas: #0d1117;
-  --bg-surface: #151b23;
-  --bg-elevated: #1c232e;
-  --bg-input: #0f141c;
-  --bg-hover: #232c3a;
+  /* Banix Frosted Glass Dark (Inter / Segoe UI Variable, topographic contour backdrop) */
+  --bg-canvas: #07080c;
+  --bg-surface: rgba(16, 18, 22, 0.56);
+  --bg-elevated: rgba(24, 28, 36, 0.72);
+  --bg-input: rgba(10, 12, 16, 0.78);
+  --bg-hover: rgba(38, 44, 58, 0.78);
+  --glass-bg: rgba(16, 18, 22, 0.56);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass-shadow: 0 10px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 
-  --border-subtle: #253041;
-  --border-strong: #37465d;
+  --border-subtle: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.22);
 
-  --text-primary: #eef2f7;
-  --text-secondary: #a8b4c4;
-  --text-muted: #8a98ab;
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #9aa7b8;
 
   --accent-primary: #38bdf8;
   --accent-primary-hover: #7dd3fc;
-  --accent-soft: rgba(56, 189, 248, 0.14);
-  --accent-border: rgba(56, 189, 248, 0.45);
+  --accent-soft: rgba(56, 189, 248, 0.16);
+  --accent-border: rgba(56, 189, 248, 0.5);
 
-  --ok: #22c55e;
-  --ok-soft: rgba(34, 197, 94, 0.14);
-  --ok-text: #86efac;
+  --ok: #4ade80;
+  --ok-soft: rgba(74, 222, 128, 0.16);
+  --ok-text: #bbf7d0;
 
-  --warn: #f59e0b;
-  --warn-soft: rgba(245, 158, 11, 0.14);
-  --warn-text: #fde68a;
+  --warn: #f5b84a;
+  --warn-soft: rgba(245, 184, 74, 0.16);
+  --warn-text: #fef08a;
 
-  --danger: #f43f5e;
-  --danger-soft: rgba(244, 63, 94, 0.16);
-  --danger-text: #fecdd3;
+  --danger: #ef5b6b;
+  --danger-soft: rgba(239, 91, 107, 0.18);
+  --danger-text: #ffe4e6;
 
-  --meter-track: #0a0e14;
-  --fader-track: #0b1017;
-  --fader-thumb: #e2e8f0;
+  --meter-track: rgba(8, 10, 14, 0.85);
+  --fader-track: rgba(10, 14, 22, 0.85);
+  --fader-thumb: #f1f5f9;
 
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 16px;
   --space-4: 24px;
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-sm: 10px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
 
-  --shadow-modal: 0 20px 48px rgba(0, 0, 0, 0.55);
-  --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --shadow-modal: 0 20px 48px rgba(0, 0, 0, 0.6);
+  --font-sans: 'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  :root {
+    --bg-surface: rgba(20, 22, 26, 0.92);
+    --glass-bg: rgba(20, 22, 26, 0.92);
+  }
 }
 
 :root[data-theme='light'] {
   --bg-canvas: #eef2f6;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f8fafc;
+  --bg-surface: rgba(255, 255, 255, 0.78);
+  --bg-elevated: rgba(248, 250, 252, 0.88);
   --bg-input: #ffffff;
   --bg-hover: #e2e8f0;
+  --glass-bg: rgba(255, 255, 255, 0.8);
+  --glass-border: rgba(15, 23, 42, 0.12);
+  --glass-shadow: 0 10px 32px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.65);
 
   --border-subtle: #cbd5e1;
   --border-strong: #94a3b8;

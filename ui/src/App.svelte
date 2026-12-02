@@ -9,6 +9,7 @@
   import PresetsBar from './components/PresetsBar.svelte';
   import SetupWizard from './components/SetupWizard.svelte';
   import SimpleHome from './components/SimpleHome.svelte';
+  import TopographicBg from './components/TopographicBg.svelte';
   import { createMockDaemonTransport } from './lib/mockDaemon';
   import {
     BUS_NAMES,
@@ -719,6 +720,11 @@
   }
 </script>
 
+<TopographicBg
+  micLevel={meters.mic_raw_level ?? (meters.source_peak[0] ?? 0)}
+  muted={Boolean(sources[0]?.muted)}
+/>
+
 <main class="console">
   <header class="topbar">
     <div class="brand-group">
@@ -1031,6 +1037,8 @@
 
 <style>
   .console {
+    position: relative;
+    z-index: 1;
     max-width: 1480px;
     margin: 0 auto;
     padding: 12px 16px 18px;
@@ -1046,8 +1054,11 @@
     gap: 12px;
     flex-wrap: wrap;
     padding: 8px 12px;
-    background: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
+    background: var(--glass-bg, var(--bg-surface));
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    border: 1px solid var(--glass-border, var(--border-subtle));
+    box-shadow: var(--glass-shadow);
     border-radius: var(--radius-lg);
   }
   .brand-group {
@@ -1198,9 +1209,19 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
+  .workspace-grid :global(section.card) {
+    background: var(--glass-bg, var(--bg-surface));
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    border: 1px solid var(--glass-border, var(--border-subtle));
+    box-shadow: var(--glass-shadow);
+  }
   .offline-card {
-    background: var(--bg-surface);
+    background: var(--glass-bg, var(--bg-surface));
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
     border: 1px solid var(--border-strong);
+    box-shadow: var(--glass-shadow);
     border-radius: var(--radius-lg);
     padding: 24px;
     display: flex;

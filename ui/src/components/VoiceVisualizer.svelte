@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import Orb from './Orb.svelte';
 
   type VizStyle = 'orb' | 'bars' | 'radial' | 'grid' | 'line' | 'dots';
 
@@ -63,6 +64,7 @@
 
   function draw(now: number) {
     rafId = requestAnimationFrame(draw);
+    if (lastFrameTs > 0 && now - lastFrameTs < 33) return;
     const dt = lastFrameTs > 0 ? Math.min(100, now - lastFrameTs) : 33;
     lastFrameTs = now;
     stepSmoothing(dt);
@@ -76,36 +78,8 @@
 
     const cx = w / 2;
     const cy = h / 2;
-    const amp = Math.min(1, smoothLevel * 1.8);
 
-    if (style === 'orb') {
-      const r = Math.min(w, h) * (0.28 + amp * 0.14);
-      const grad = ctx.createRadialGradient(cx, cy, r * 0.12, cx, cy, r * 1.4);
-      if (micError) {
-        grad.addColorStop(0, 'rgba(130, 138, 154, 0.28)');
-        grad.addColorStop(1, 'rgba(30, 34, 42, 0.04)');
-      } else {
-        const violet = muted ? 'rgba(148, 130, 175, 0.42)' : `rgba(156, 67, 254, ${0.35 + amp * 0.55})`;
-        const cyan = muted ? 'rgba(110, 136, 150, 0.24)' : `rgba(76, 194, 233, ${0.22 + amp * 0.5})`;
-        grad.addColorStop(0, cyan);
-        grad.addColorStop(0.65, violet);
-        grad.addColorStop(1, 'rgba(16, 19, 153, 0.02)');
-      }
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r * 1.35, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = micError
-        ? 'rgba(140, 148, 165, 0.35)'
-        : muted
-          ? 'rgba(156, 166, 185, 0.42)'
-          : `rgba(76, 194, 233, ${0.3 + amp * 0.65})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
-    } else if (style === 'bars') {
+    if (style === 'bars') {
       const n = 24;
       const gap = 4;
       const barW = Math.max(4, (w - 40 - gap * (n - 1)) / n);
@@ -197,7 +171,13 @@
 </script>
 
 <div class="viz-wrap" data-testid="voice-visualizer">
-  <canvas bind:this={canvas} width="420" height="170" class="viz-canvas" aria-hidden="true"></canvas>
+  <div class="viz-stage">
+    {#if style === 'orb'}
+      <Orb level={smoothLevel} {micError} {muted} />
+    {:else}
+      <canvas bind:this={canvas} width="420" height="158" class="viz-canvas" aria-hidden="true"></canvas>
+    {/if}
+  </div>
 
   {#if micError}
     <div class="mic-off-badge" aria-hidden="true">Mic off</div>
@@ -228,13 +208,21 @@
     gap: 10px;
     padding: 8px 0 4px;
   }
-  .viz-canvas {
+  .viz-stage {
     width: 100%;
     max-width: 420px;
     height: 158px;
     border-radius: 12px;
-    background: rgba(8, 10, 14, 0.38);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(8, 10, 14, 0.42);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .viz-canvas {
+    width: 100%;
+    height: 158px;
+    display: block;
   }
   .mic-off-badge {
     position: absolute;
