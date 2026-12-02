@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "0.2.0-preview",
+    [string]$Version = "0.3.0-preview",
     [string]$Preset = "release",
     [switch]$SkipBuild,
     [switch]$SkipSmoke
