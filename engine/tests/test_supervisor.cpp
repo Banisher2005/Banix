@@ -15,6 +15,8 @@ class MockDefaultDeviceBackend final : public banix::platform::IDefaultDeviceBac
 public:
   std::wstring consoleId = L"{real-speakers}";
   std::wstring commId = L"{real-headset}";
+  std::wstring captureConsoleId = L"{real-mic}";
+  std::wstring captureCommId = L"{real-mic-comm}";
 
   bool getDefaultRenderEndpoint(banix::platform::AudioRole role,
                                 std::wstring& outDeviceId) override {
@@ -39,6 +41,34 @@ public:
         return true;
       case banix::platform::AudioRole::Communications:
         commId = deviceId;
+        return true;
+    }
+    return false;
+  }
+
+  bool getDefaultCaptureEndpoint(banix::platform::AudioRole role,
+                                 std::wstring& outDeviceId) override {
+    switch (role) {
+      case banix::platform::AudioRole::Console:
+      case banix::platform::AudioRole::Multimedia:
+        outDeviceId = captureConsoleId;
+        return true;
+      case banix::platform::AudioRole::Communications:
+        outDeviceId = captureCommId;
+        return true;
+    }
+    return false;
+  }
+
+  bool setDefaultCaptureEndpoint(const std::wstring& deviceId,
+                                 banix::platform::AudioRole role) override {
+    switch (role) {
+      case banix::platform::AudioRole::Console:
+      case banix::platform::AudioRole::Multimedia:
+        captureConsoleId = deviceId;
+        return true;
+      case banix::platform::AudioRole::Communications:
+        captureCommId = deviceId;
         return true;
     }
     return false;
@@ -145,6 +175,37 @@ TEST(SupervisorTest, HandlesCorruptedCrashBackupAndChurnAndPowerResumeEvents) {
   EXPECT_EQ(defaultChangedCount.load(), 1);
   EXPECT_EQ(resumeCount.load(), 1);
   sup.stop();
+}
+
+TEST(DefaultDeviceGuardTest, SnapshotsAndRestoresBothRenderAndCaptureEndpoints) {
+  const auto backupFile =
+      std::filesystem::temp_directory_path() / "banix_v2_render_capture_backup.json";
+  std::filesystem::remove(backupFile);
+
+  MockDefaultDeviceBackend backend;
+  EXPECT_TRUE(banix::platform::DefaultDeviceGuard::snapshotDefaultsIfMissing(backend, backupFile));
+  EXPECT_TRUE(std::filesystem::exists(backupFile));
+
+  // Mutate both playback and recording defaults as if Banix or user switched them
+  backend.consoleId = L"{cable-in}";
+  backend.commId = L"{cable-in}";
+  backend.captureConsoleId = L"{cable-out}";
+  backend.captureCommId = L"{cable-out}";
+
+  // Back-to-normal / crash restore must restore BOTH playback and recording endpoints
+  EXPECT_TRUE(banix::platform::DefaultDeviceGuard::restoreFromBackup(backend, backupFile, false));
+  EXPECT_EQ(backend.consoleId, L"{real-speakers}");
+  EXPECT_EQ(backend.commId, L"{real-headset}");
+  EXPECT_EQ(backend.captureConsoleId, L"{real-mic}");
+  EXPECT_EQ(backend.captureCommId, L"{real-mic-comm}");
+
+  // Hard-kill cleanup also restores and removes on final teardown when requested
+  backend.consoleId = L"{cable-in}";
+  backend.captureConsoleId = L"{cable-out}";
+  EXPECT_TRUE(banix::platform::DefaultDeviceGuard::restoreFromBackup(backend, backupFile, true));
+  EXPECT_EQ(backend.consoleId, L"{real-speakers}");
+  EXPECT_EQ(backend.captureConsoleId, L"{real-mic}");
+  EXPECT_FALSE(std::filesystem::exists(backupFile));
 }
 
 }  // namespace

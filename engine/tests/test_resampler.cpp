@@ -106,4 +106,41 @@ TEST(SoxrResamplerTest, UnderrunZeroFillsAndRecoversWithoutEofLockup) {
   EXPECT_NEAR(out[255 * 2], 0.25f, 0.01f);
 }
 
+TEST(SoxrResamplerTest, Resamples16kHzBluetoothHfpTo48kHzWithJitterZeroUnderruns) {
+  constexpr double inRate = 16000.0;
+  constexpr double outRate = 48000.0;
+  constexpr std::uint32_t ch = 1;
+  constexpr std::size_t outBlock = 480;
+
+  banix::rt::SpscFrameRing ring(ch, 8192);
+  // 40 ms jitter buffer at 16 kHz = 640 frames (handles bursty Bluetooth HFP packets cleanly)
+  banix::rt::DriftController drift(640.0, 500.0);
+  banix::dsp::SoxrResampler resampler(inRate, outRate, ch, outBlock, 500.0);
+  ASSERT_TRUE(resampler.valid());
+
+  double phase = 0.0;
+  const double dPhase = kTwoPi * 500.0 / inRate;
+  auto pushFrames = [&](std::size_t n) {
+    std::vector<float> buf(n, 0.0f);
+    for (std::size_t i = 0; i < n; ++i) {
+      buf[i] = 0.4f * static_cast<float>(std::sin(phase));
+      phase += dPhase;
+    }
+    ring.write(buf.data(), n);
+  };
+  pushFrames(640);
+
+  std::vector<float> output(200 * outBlock, 0.0f);
+  for (std::size_t c = 0; c < 200; ++c) {
+    if (c % 2 == 0) {
+      pushFrames(320);
+    }
+    const double factor = drift.update(static_cast<double>(ring.sizeFrames() + resampler.pendingInputFrames()));
+    resampler.processFromRing(ring, output.data() + c * outBlock, outBlock, factor);
+  }
+
+  EXPECT_EQ(resampler.underruns(), 0u);
+  EXPECT_LT(maxSampleToSampleJumpFromSine(output, 1, 500.0, outRate, 960), 1.5);
+}
+
 }  // namespace

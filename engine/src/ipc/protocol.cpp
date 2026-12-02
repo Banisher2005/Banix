@@ -133,6 +133,9 @@ nlohmann::json CommandRouter::exportStateJson() const {
   const auto& mc = state_.micChain;
   return {
       {"active_preset", state_.activePreset},
+      {"standby", state_.standby},
+      {"state_gen", state_.stateGen},
+      {"source_devices", state_.sourceDevices},
       {"sources", std::move(sources)},
       {"buses", std::move(buses)},
       {"routes", std::move(routes)},
@@ -173,6 +176,7 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
   const std::string& cmd = msg.cmd;
 
   auto publish = [&]() {
+    ++state_.stateGen;
     if (callbacks_.applyEngineState) {
       callbacks_.applyEngineState(state_.policy.snapshot(), state_.micChain);
     }
@@ -250,6 +254,21 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
     const auto bus = p["bus"].get<std::size_t>();
     const auto gainDb = p["gain_db"].get<float>();
     const bool enabled = p["enabled"].get<bool>();
+    if (enabled && bus == 2 && src < graph::kMaxSources) {
+      auto lowerContains = [](const std::string& haystack, const char* needle) {
+        std::string l = haystack;
+        for (char& c : l) {
+          if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        }
+        return l.find(needle) != std::string::npos;
+      };
+      const auto& srcDev = state_.sourceDevices[src];
+      const auto& b1Dev = state_.busDevices[2];
+      if ((lowerContains(srcDev, "cable output") || lowerContains(srcDev, "vb-audio")) &&
+          (b1Dev.empty() || lowerContains(b1Dev, "cable input") || lowerContains(b1Dev, "vb-audio"))) {
+        return makeResponse(false, reqId, "loop_detected");
+      }
+    }
     const auto err = state_.policy.setRoute(src, bus, gainDb, enabled);
     if (err != graph::RouteError::Ok) return makeResponse(false, reqId, routeErrorStr(err));
     publish();
@@ -286,11 +305,16 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
     const auto bus = p["bus"].get<std::size_t>();
     if (bus >= graph::kMaxBuses) return makeResponse(false, reqId, "invalid_bus");
     const auto devId = p["device_id"].get<std::string>();
+    const auto prevDev = state_.busDevices[bus];
     state_.busDevices[bus] = devId;
     if (callbacks_.setBusDevice) {
       const auto [ok, err] = callbacks_.setBusDevice(bus, devId);
-      if (!ok) return makeResponse(false, reqId, err);
+      if (!ok) {
+        state_.busDevices[bus] = prevDev;
+        return makeResponse(false, reqId, err);
+      }
     }
+    ++state_.stateGen;
     return makeResponse(true, reqId);
   }
 
@@ -309,6 +333,10 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
         (p.contains("pid") && p["pid"].is_number_unsigned()) ? p["pid"].get<std::uint32_t>() : 0u;
     if (!callbacks_.setSourceDevice) return makeResponse(false, reqId, "feature_unavailable");
     const auto [ok, err] = callbacks_.setSourceDevice(ch, kind, devId, pid);
+    if (ok) {
+      state_.sourceDevices[ch] = devId;
+      ++state_.stateGen;
+    }
     return makeResponse(ok, reqId, err);
   }
 
@@ -324,10 +352,12 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
                                  : "process_loopback";
     if (callbacks_.assignAppWithMode) {
       const auto [ok, err] = callbacks_.assignAppWithMode(pid, ch, mode);
+      if (ok) ++state_.stateGen;
       return makeResponse(ok, reqId, err);
     }
     if (!callbacks_.assignApp) return makeResponse(false, reqId, "feature_unavailable");
     const auto [ok, err] = callbacks_.assignApp(pid, ch);
+    if (ok) ++state_.stateGen;
     return makeResponse(ok, reqId, err);
   }
 
@@ -391,6 +421,67 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
 
   if (cmd == "Subscribe") {
     return makeResponse(true, reqId, {}, {{"subscribed", true}});
+  }
+
+  if (cmd == "BackToNormal") {
+    if (!state_.standby) {
+      state_.savedSnapshot = state_.policy.snapshot();
+      state_.savedBusDevices = state_.busDevices;
+      state_.savedSourceDevices = state_.sourceDevices;
+      state_.hasSavedStandby = true;
+    }
+    for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
+      state_.policy.setSourceMuted(s, false);
+      for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+        state_.policy.setRoute(s, b, 0.0f, false);
+      }
+    }
+    for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+      state_.policy.setBusMuted(b, false);
+    }
+    state_.standby = true;
+    publish();
+    if (callbacks_.backToNormal) {
+      const auto [ok, err] = callbacks_.backToNormal();
+      if (!ok) return makeResponse(false, reqId, err);
+    }
+    return makeResponse(true, reqId, {}, {{"standby", true}});
+  }
+
+  if (cmd == "TurnBanixOn") {
+    if (state_.hasSavedStandby) {
+      for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
+        state_.policy.setSourceMuted(s, state_.savedSnapshot.sources[s].muted);
+        state_.policy.setSourceGainDb(s, state_.savedSnapshot.sources[s].gainDb);
+        for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+          const auto& cp = state_.savedSnapshot.matrix[s][b];
+          state_.policy.setRoute(s, b, cp.gainDb, cp.enabled);
+        }
+      }
+      for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+        state_.policy.setBusMuted(b, state_.savedSnapshot.buses[b].muted);
+        state_.policy.setBusGainDb(b, state_.savedSnapshot.buses[b].gainDb);
+        state_.policy.setBusDelayMs(b, state_.savedSnapshot.buses[b].delayMs);
+      }
+      state_.busDevices = state_.savedBusDevices;
+      state_.sourceDevices = state_.savedSourceDevices;
+    }
+    state_.standby = false;
+    publish();
+    if (callbacks_.turnBanixOn) {
+      const auto [ok, err] = callbacks_.turnBanixOn();
+      if (!ok) return makeResponse(false, reqId, err);
+    }
+    return makeResponse(true, reqId, {}, {{"standby", false}});
+  }
+
+  if (cmd == "RecheckMic") {
+    if (callbacks_.recheckMic) {
+      const auto [ok, err] = callbacks_.recheckMic();
+      ++state_.stateGen;
+      return makeResponse(ok, reqId, err);
+    }
+    return makeResponse(true, reqId);
   }
 
   if (cmd == "Shutdown") {

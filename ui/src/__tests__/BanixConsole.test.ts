@@ -175,4 +175,47 @@ describe('Banix Console UI', () => {
     expect(startEngine).toHaveBeenCalledTimes(1);
     await screen.findByTestId('channel-strip-0');
   });
+
+  it('shows immediate pressed state, non-color On indicator, error revert on reject, and drag-and-drop onto strip', async () => {
+    let rejectNextRoute = false;
+    const base = makeMockTransport(false);
+    const transport: BanixIpcTransport = {
+      ...base,
+      async sendCommand(cmd: string, args?: Record<string, unknown>) {
+        if (cmd === 'SetRoute' && rejectNextRoute) {
+          return { ok: false, error: 'loop_detected' };
+        }
+        return await base.sendCommand(cmd, args);
+      },
+    };
+    render(App, { props: { transport, skipWizardOnMount: true } });
+
+    await screen.findByText('banixd online');
+
+    // Drag Game App row onto Game strip (index 2) and drop -> AssignApp dispatched
+    const strip = screen.getByTestId('channel-strip-2');
+    const dt = {
+      data: {} as Record<string, string>,
+      setData(k: string, v: string) {
+        this.data[k] = v;
+      },
+      getData(k: string) {
+        return this.data[k] ?? '';
+      },
+    };
+    const row = (await screen.findByText('Game App')).closest('li')!;
+    await fireEvent.dragStart(row, { dataTransfer: dt });
+    await fireEvent.dragOver(strip, { dataTransfer: dt });
+    await fireEvent.drop(strip, { dataTransfer: dt });
+    expect(base.calls.some((c) => c.cmd === 'AssignApp' && c.args?.pid === 4242 && c.args?.channel === 2)).toBe(true);
+
+    // Reject SetRoute -> button must NOT remain active & error feedback toast appears
+    rejectNextRoute = true;
+    const b1Btn = screen.getByTestId('strip-send-0-2') as HTMLButtonElement;
+    await fireEvent.click(b1Btn);
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('feedback-toast')).toBeTruthy();
+    });
+    expect(b1Btn.getAttribute('aria-pressed')).toBe('false');
+  });
 });

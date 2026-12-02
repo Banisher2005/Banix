@@ -29,6 +29,8 @@ struct EndpointInfo {
   bool isDefaultCommunications{false};
   bool enhancementsKnown{false};
   bool enhancementsDisabled{false};
+  bool isBluetooth{false};
+  std::uint32_t formFactor{0};
   MixFormatInfo mixFormat;
 
   // True when Windows audio enhancements / driver APOs are known to be enabled (Pitfall P6).
@@ -42,5 +44,8 @@ std::vector<EndpointInfo> enumerateActiveEndpoints(std::optional<EndpointFlow> f
 
 std::optional<EndpointInfo> findEndpointByIdOrName(const std::wstring& query,
                                                    std::optional<EndpointFlow> filter = std::nullopt);
+
+// Read-only OS endpoint mute + low-volume check via IAudioEndpointVolume.
+bool queryEndpointOsMuted(const std::wstring& endpointId, bool& outMuted, float& outScalar);
 
 }  // namespace banix::wasapi

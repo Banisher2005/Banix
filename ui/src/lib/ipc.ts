@@ -42,14 +42,25 @@ export interface MicChainState {
 export interface MetersSnapshot {
   connected: boolean;
   seq: number;
+  state_gen?: number;
   callbacks: number;
   xruns: number;
   vad_prob: number;
+  mic_raw_level?: number;
+  mic_bands?: number[];
   source_peak: number[];
   source_rms: number[];
   bus_peak: number[];
   bus_rms: number[];
 }
+
+export type MicStatusKind =
+  | 'ok'
+  | 'access_denied'
+  | 'in_use'
+  | 'no_device'
+  | 'muted'
+  | 'wrong_default';
 
 export interface HotkeyBinding {
   id: number;
@@ -92,6 +103,8 @@ export interface AudioDevice {
   sample_rate: number;
   channels: number;
   default_console: boolean;
+  is_bluetooth?: boolean;
+  form_factor?: number;
 }
 
 export const SOURCE_NAMES = [
@@ -115,6 +128,9 @@ export interface BanixIpcTransport {
   exportProblemReport?(): Promise<string>;
   openLogsFolder?(): Promise<void>;
   openExternalUrl?(url: string): Promise<void>;
+  getKeepRunning?(): Promise<boolean>;
+  setKeepRunning?(enabled: boolean): Promise<void>;
+  quitApp?(): Promise<void>;
 }
 
 const isTauri = () =>
@@ -167,15 +183,33 @@ export const tauriTransport: BanixIpcTransport = {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('open_external_url', { url });
   },
+  async getKeepRunning() {
+    if (!isTauri()) return false;
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<boolean>('get_keep_running');
+  },
+  async setKeepRunning(enabled: boolean) {
+    if (!isTauri()) return;
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('set_keep_running', { enabled });
+  },
+  async quitApp() {
+    if (!isTauri()) return;
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().close();
+  },
 };
 
 export function createDefaultMeters(): MetersSnapshot {
   return {
     connected: false,
     seq: 0,
+    state_gen: 0,
     callbacks: 0,
     xruns: 0,
     vad_prob: 0,
+    mic_raw_level: 0,
+    mic_bands: Array(32).fill(0),
     source_peak: Array(8).fill(0),
     source_rms: Array(8).fill(0),
     bus_peak: Array(4).fill(0),

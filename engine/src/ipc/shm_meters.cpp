@@ -61,6 +61,7 @@ bool ShmMetersWriter::open() {
   view_->version = BANIX_SHM_VERSION;
   view_->sourceCount = BANIX_SHM_MAX_SOURCES;
   view_->busCount = BANIX_SHM_MAX_BUSES;
+  view_->micBandsCount = BANIX_SHM_MIC_BANDS;
   return true;
 }
 
@@ -76,7 +77,7 @@ void ShmMetersWriter::close() {
 }
 
 void ShmMetersWriter::writeSnapshot(const graph::MatrixMetersSnapshot& meters, float vadProb,
-                                    float gateGain, float compGrDb) noexcept {
+                                    float gateGain, float compGrDb, std::uint64_t stateGen) noexcept {
   if (!view_) return;
   const auto nowMs = static_cast<std::uint64_t>(
       std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -107,6 +108,12 @@ void ShmMetersWriter::writeSnapshot(const graph::MatrixMetersSnapshot& meters, f
   view_->micGateGain = gateGain;
   view_->micGrDb = compGrDb;
   view_->updatedUnixMs = nowMs;
+  view_->stateGen = stateGen;
+  view_->micRawLevel = meters.micRawLevel;
+  view_->micBandsCount = BANIX_SHM_MIC_BANDS;
+  for (std::size_t k = 0; k < BANIX_SHM_MIC_BANDS; ++k) {
+    view_->micBands[k] = meters.micBands[k];
+  }
 
   MemoryBarrier();
   view_->seq = ++seq_;

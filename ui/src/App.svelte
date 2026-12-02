@@ -21,6 +21,7 @@
     type LiveSession,
     type MetersSnapshot,
     type MicChainState,
+    type MicStatusKind,
     type RouteEntry,
     type SourceBindingTelemetry,
     type SourceState,
@@ -33,8 +34,16 @@
   let engineState: 'connecting' | 'online' | 'offline' = 'connecting';
   let startingEngine = false;
   let micAccessDenied = false;
+  let micStatus: MicStatusKind = 'ok';
+  let micStatusDetail = '';
   let virtualCableDetected = false;
   let errorBanner = '';
+  let toastMessage = '';
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingKeys: Record<string, boolean> = {};
+  let errorKeys: Record<string, boolean> = {};
+  let lastStateGen = 0;
+  let micRecheckTimer: ReturnType<typeof setInterval> | null = null;
   let theme: 'dark' | 'light' = 'dark';
   let wizardOpen = false;
   let diagOpen = false;
@@ -88,6 +97,33 @@
       !renderDevices.some((d) => d.id === b.device_id || d.name === b.device_id),
   );
   $: hasUnplugged = lostSourceDevices.length > 0 || lostBusDevices.length > 0;
+
+  function showToast(msg: string) {
+    toastMessage = msg;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastMessage = '';
+    }, 3500);
+  }
+
+  function markPending(key: string, val: boolean) {
+    pendingKeys = { ...pendingKeys, [key]: val };
+  }
+
+  function flashErrorKey(key: string) {
+    errorKeys = { ...errorKeys, [key]: true };
+    setTimeout(() => {
+      errorKeys = { ...errorKeys, [key]: false };
+    }, 650);
+  }
+
+  function humanErrorReason(raw: unknown): string {
+    const code = String(raw ?? 'unknown');
+    if (code === 'loop_detected') return 'That would create an audio feedback loop into your virtual mic.';
+    if (code === 'mix_minus_violation') return 'Chat cannot be sent to B1 Virtual Mic (prevents echo).';
+    if (code === 'cycle_detected') return 'That route creates a routing cycle.';
+    return `Action rejected (${code}).`;
+  }
 
   function applyTheme(next: 'dark' | 'light') {
     theme = next;
@@ -165,8 +201,15 @@
       connected = true;
       engineState = 'online';
       const d = stateResp.data as Record<string, unknown>;
+      if (typeof d.state_gen === 'number') lastStateGen = d.state_gen;
       if (typeof d.active_preset === 'string') activePreset = d.active_preset;
       if (typeof d.mic_privacy_denied === 'boolean') micAccessDenied = d.mic_privacy_denied;
+      if (typeof d.mic_status === 'string') {
+        micStatus = d.mic_status as MicStatusKind;
+      } else {
+        micStatus = micAccessDenied ? 'access_denied' : 'ok';
+      }
+      if (typeof d.mic_status_detail === 'string') micStatusDetail = d.mic_status_detail;
       if (typeof d.driver_mode === 'string') {
         virtualCableDetected =
           d.driver_mode === 'banix_driver' || d.driver_mode === 'compatible_cable';
@@ -341,7 +384,7 @@
         if (!ev.payload.connected) {
           connected = false;
           if (!startingEngine) engineState = 'offline';
-        } else if (!wasConnected) {
+        } else if (!wasConnected || (ev.payload.state_gen && ev.payload.state_gen !== lastStateGen)) {
           void refreshState();
         }
       });
@@ -349,6 +392,19 @@
         void refreshState();
       });
     }
+    const onFocus = () => {
+      if (connected && micStatus !== 'ok') {
+        void transport.sendCommand('RecheckMic').then(() => refreshState());
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', onFocus);
+    }
+    micRecheckTimer = setInterval(() => {
+      if (connected && micStatus !== 'ok') {
+        void transport.sendCommand('RecheckMic').then(() => refreshState());
+      }
+    }, 2000);
     refreshTimer = setInterval(() => {
       if (connected) {
         void refreshDevicesAndSessions();
@@ -360,6 +416,8 @@
     if (unlistenMeters) unlistenMeters();
     if (unlistenReady) unlistenReady();
     if (refreshTimer) clearInterval(refreshTimer);
+    if (micRecheckTimer) clearInterval(micRecheckTimer);
+    if (toastTimer) clearTimeout(toastTimer);
   });
 
   async function onGainChange(e: CustomEvent<{ index: number; db: number }>) {
@@ -374,12 +432,20 @@
 
   async function onMuteToggle(e: CustomEvent<{ index: number; muted: boolean }>) {
     const { index, muted } = e.detail;
+    const key = `mute-${index}`;
+    const prev = sources.find((s) => s.index === index)?.muted ?? !muted;
+    sources = sources.map((s) => (s.index === index ? { ...s, muted } : s));
+    markPending(key, true);
     const resp = await transport.sendCommand('SetMute', { target: 'source', index, muted });
+    markPending(key, false);
     if (resp.ok === false) {
-      errorBanner = `Mute failed: ${String(resp.error ?? 'unknown')}`;
+      sources = sources.map((s) => (s.index === index ? { ...s, muted: prev } : s));
+      flashErrorKey(key);
+      const reason = humanErrorReason(resp.error);
+      errorBanner = reason;
+      showToast(reason);
       return;
     }
-    sources = sources.map((s) => (s.index === index ? { ...s, muted } : s));
   }
 
   async function onSoloToggle(e: CustomEvent<{ index: number }>) {
@@ -413,18 +479,29 @@
     e: CustomEvent<{ src: number; bus: number; enabled: boolean; gainDb: number }>,
   ) {
     const { src, bus, enabled, gainDb } = e.detail;
+    const key = `route-${src}-${bus}`;
+    const prevEnabled = routes.find((r) => r.src === src && r.bus === bus)?.enabled ?? false;
+    const applyLocal = (en: boolean) => {
+      const existing = routes.find((r) => r.src === src && r.bus === bus);
+      if (existing) {
+        routes = routes.map((r) => (r.src === src && r.bus === bus ? { ...r, enabled: en } : r));
+      } else {
+        routes = [...routes, { src, bus, gain_db: gainDb, enabled: en }];
+      }
+    };
+    applyLocal(enabled);
+    markPending(key, true);
     const resp = await transport.sendCommand('SetRoute', { src, bus, gain_db: gainDb, enabled });
-    if (resp.ok === false && resp.error) {
-      errorBanner = `Route rejected: ${String(resp.error)}`;
+    markPending(key, false);
+    if (resp.ok === false) {
+      applyLocal(prevEnabled);
+      flashErrorKey(key);
+      const reason = humanErrorReason(resp.error);
+      errorBanner = `Route rejected: ${String(resp.error ?? 'unknown')}`;
+      showToast(reason);
       return;
     }
     errorBanner = '';
-    const existing = routes.find((r) => r.src === src && r.bus === bus);
-    if (existing) {
-      routes = routes.map((r) => (r.src === src && r.bus === bus ? { ...r, enabled } : r));
-    } else {
-      routes = [...routes, { src, bus, gain_db: gainDb, enabled }];
-    }
   }
 
   async function onMicChainUpdate(e: CustomEvent<MicChainState>) {
@@ -650,6 +727,8 @@
               peak={meters.source_peak[src.index] ?? 0}
               rms={meters.source_rms[src.index] ?? 0}
               {routes}
+              {pendingKeys}
+              {errorKeys}
               assignedApps={appsForChannel(src.index)}
               on:gainChange={onGainChange}
               on:muteToggle={onMuteToggle}
@@ -663,7 +742,7 @@
         <MicChain
           {micChain}
           vadProb={meters.vad_prob}
-          micPeak={meters.source_peak[0] ?? 0}
+          micPeak={meters.mic_raw_level || (meters.source_peak[0] ?? 0)}
           micRms={meters.source_rms[0] ?? 0}
           {captureDevices}
           {selectedMicDeviceId}
@@ -735,6 +814,11 @@
           </button>
         </footer>
       </div>
+    </div>
+  {/if}
+  {#if toastMessage}
+    <div class="feedback-toast" role="status" aria-live="polite" data-testid="feedback-toast">
+      {toastMessage}
     </div>
   {/if}
 </main>
@@ -1006,5 +1090,18 @@
     font-size: 11.5px;
     color: var(--ok-text);
     word-break: break-all;
+  }
+  .feedback-toast {
+    position: fixed;
+    bottom: 18px;
+    right: 18px;
+    z-index: 90;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: rgba(24, 16, 20, 0.94);
+    border: 1px solid rgba(239, 91, 107, 0.7);
+    color: #ffe4e8;
+    font-size: 12.5px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   }
 </style>

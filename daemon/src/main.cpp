@@ -433,6 +433,7 @@ int main(int argc, char** argv) {
 
   banix::runtime::AudioEngine engine;
   std::mutex routerMutex;
+  std::atomic<std::uint64_t> cachedStateGen{1};
 
   banix::ipc::RuntimeCallbacks rtCb;
   rtCb.listDevices = [&]() { return engine.listDevicesJson(); };
@@ -462,6 +463,9 @@ int main(int argc, char** argv) {
     b.pid = pid;
     return engine.setSourceBinding(ch, b);
   };
+  rtCb.backToNormal = [&]() { return engine.enterBackToNormal(); };
+  rtCb.turnBanixOn = [&]() { return engine.leaveBackToNormal(); };
+  rtCb.recheckMic = [&]() { return engine.recheckMic(); };
   rtCb.extraStateJson = [&]() { return engine.engineTelemetryJson(); };
   rtCb.requestShutdown = []() {
     gQuit.store(true, std::memory_order_release);
@@ -492,6 +496,7 @@ int main(int argc, char** argv) {
   if (!pipeServer.start([&](const std::uint8_t* data, std::size_t len) {
         std::lock_guard<std::mutex> lock(routerMutex);
         const auto resp = router.handleRawPayload(data, len);
+        cachedStateGen.store(stateModel.stateGen, std::memory_order_release);
         if (!resp.value("ok", false)) {
           banix::ipc::FileLogger::instance().warn(
               "pipe", "IPC error=" + resp.value("error", std::string("unknown")));
@@ -520,7 +525,8 @@ int main(int argc, char** argv) {
   while (!gQuit.load(std::memory_order_acquire) &&
          WaitForSingleObject(gStopEvent, 16) == WAIT_TIMEOUT) {
     const auto m = engine.readMeters();
-    shmWriter.writeSnapshot(m, engine.micVadProbability(), 1.0f, 0.0f);
+    shmWriter.writeSnapshot(m, engine.micVadProbability(), 1.0f, 0.0f,
+                            cachedStateGen.load(std::memory_order_acquire));
   }
 
   gQuit.store(true, std::memory_order_release);

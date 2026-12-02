@@ -35,6 +35,10 @@ struct SourceBinding {
   bool active{false};
 };
 
+// Classifies microphone capture initialization/runtime state into user-actionable categories.
+std::string classifyMicStatus(long hr, const std::string& internalDiag, bool osMuted,
+                              bool wrongDefaultVirtual) noexcept;
+
 // Real-time multi-stream WASAPI audio engine backing banixd and E2E tests.
 // Owns MatrixMixer, per-source capture/loopback/process-loopback streams,
 // per-bus render streams (A1/A2/B1/B2), Supervisor churn recovery, and PolicyConfig.
@@ -70,6 +74,10 @@ public:
   nlohmann::json listDevicesJson() const;
   nlohmann::json listSessionsJson() const;
   nlohmann::json engineTelemetryJson() const;
+
+  std::pair<bool, std::string> enterBackToNormal();
+  std::pair<bool, std::string> leaveBackToNormal();
+  std::pair<bool, std::string> recheckMic();
 
   graph::MatrixMetersSnapshot readMeters() const noexcept;
   float micVadProbability() const noexcept;

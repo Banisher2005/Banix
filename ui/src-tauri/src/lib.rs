@@ -35,7 +35,7 @@ fn window_state_path() -> PathBuf {
 fn load_window_geometry() -> Option<SavedWindowGeometry> {
     let raw = std::fs::read_to_string(window_state_path()).ok()?;
     let g: SavedWindowGeometry = serde_json::from_str(&raw).ok()?;
-    if g.width < 960 || g.height < 640 || g.width > 8192 || g.height > 8192 {
+    if g.width < 900 || g.height < 600 || g.width > 8192 || g.height > 8192 {
         return None;
     }
     Some(g)
@@ -43,7 +43,7 @@ fn load_window_geometry() -> Option<SavedWindowGeometry> {
 
 fn save_window_geometry(window: &tauri::Window) {
     if let (Ok(size), Ok(pos)) = (window.outer_size(), window.outer_position()) {
-        if size.width < 960 || size.height < 640 {
+        if size.width < 900 || size.height < 600 {
             return;
         }
         let geom = SavedWindowGeometry {
@@ -486,6 +486,30 @@ async fn export_problem_report() -> Result<String, String> {
     Ok(path)
 }
 
+fn keep_running_flag_path() -> PathBuf {
+    banix_local_data_dir().join("keep-running.flag")
+}
+
+fn is_keep_running_enabled() -> bool {
+    std::fs::read_to_string(keep_running_flag_path())
+        .map(|s| s.trim() == "1")
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+fn get_keep_running() -> bool {
+    is_keep_running_enabled()
+}
+
+#[tauri::command]
+fn set_keep_running(enabled: bool) -> Result<(), String> {
+    let path = keep_running_flag_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::write(path, if enabled { "1" } else { "0" }).map_err(|e| e.to_string())
+}
+
 pub fn run() {
     logger::log_line("INFO", "app", "banix-ui starting");
     let stop_flag = Arc::new(AtomicBool::new(false));
@@ -502,7 +526,9 @@ pub fn run() {
             open_logs_folder,
             get_diagnostics,
             export_problem_report,
-            start_engine
+            start_engine,
+            get_keep_running,
+            set_keep_running
         ])
         .setup(move |app| {
             if let Some(win) = app.get_webview_window("main") {
@@ -546,10 +572,25 @@ pub fn run() {
             if matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) {
                 save_window_geometry(window);
             }
-            // Strict ADR-7 lifecycle: UI process fully exits on window close; banixd stays alive.
-            if matches!(event, WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed) {
+            if matches!(event, WindowEvent::CloseRequested { .. }) {
                 save_window_geometry(window);
-                logger::log_line("INFO", "app", "banix-ui window closing; exiting UI cleanly");
+                logger::log_line("INFO", "app", "banix-ui clean close requested");
+                stop_for_events.store(true, Ordering::Release);
+                if !is_keep_running_enabled() {
+                    let pipe = pipe_client::effective_pipe_name();
+                    if pipe_client::probe_daemon(&pipe) {
+                        let _ = pipe_client::send_pipe_request(
+                            &pipe,
+                            &serde_json::json!({ "v": 1, "id": "exit-btn", "cmd": "BackToNormal" }),
+                        );
+                        let _ = pipe_client::send_pipe_request(
+                            &pipe,
+                            &serde_json::json!({ "v": 1, "id": "exit-shut", "cmd": "Shutdown" }),
+                        );
+                    }
+                }
+                window.app_handle().exit(0);
+            } else if matches!(event, WindowEvent::Destroyed) {
                 stop_for_events.store(true, Ordering::Release);
                 window.app_handle().exit(0);
             }

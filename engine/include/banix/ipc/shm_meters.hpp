@@ -21,7 +21,7 @@ public:
   bool isOpen() const noexcept { return view_ != nullptr; }
 
   void writeSnapshot(const graph::MatrixMetersSnapshot& meters, float vadProb, float gateGain,
-                     float compGrDb) noexcept;
+                     float compGrDb, std::uint64_t stateGen = 0) noexcept;
 
 private:
   std::wstring name_;

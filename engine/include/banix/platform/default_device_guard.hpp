@@ -24,6 +24,8 @@ public:
   virtual ~IDefaultDeviceBackend() = default;
   virtual bool getDefaultRenderEndpoint(AudioRole role, std::wstring& outDeviceId) = 0;
   virtual bool setDefaultRenderEndpoint(const std::wstring& deviceId, AudioRole role) = 0;
+  virtual bool getDefaultCaptureEndpoint(AudioRole role, std::wstring& outDeviceId) = 0;
+  virtual bool setDefaultCaptureEndpoint(const std::wstring& deviceId, AudioRole role) = 0;
 };
 
 // Production Win32 backend using IMMDeviceEnumerator + IPolicyConfig.
@@ -31,6 +33,8 @@ class Win32DefaultDeviceBackend final : public IDefaultDeviceBackend {
 public:
   bool getDefaultRenderEndpoint(AudioRole role, std::wstring& outDeviceId) override;
   bool setDefaultRenderEndpoint(const std::wstring& deviceId, AudioRole role) override;
+  bool getDefaultCaptureEndpoint(AudioRole role, std::wstring& outDeviceId) override;
+  bool setDefaultCaptureEndpoint(const std::wstring& deviceId, AudioRole role) override;
 };
 
 // Pitfall P2 fail-safe: records previous Windows default render endpoint(s) to memory & disk
@@ -53,6 +57,10 @@ public:
   // Called at startup or by uninstaller/tray supervisor to recover if a previous banixd crashed.
   static bool recoverFromCrashBackup(IDefaultDeviceBackend& backend,
                                      const std::filesystem::path& backupJsonPath);
+  static bool snapshotDefaultsIfMissing(IDefaultDeviceBackend& backend,
+                                        const std::filesystem::path& backupJsonPath);
+  static bool restoreFromBackup(IDefaultDeviceBackend& backend,
+                                const std::filesystem::path& backupJsonPath, bool removeFile);
 
 private:
   bool writeBackupFile() const;

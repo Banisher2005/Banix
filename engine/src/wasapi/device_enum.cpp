@@ -10,7 +10,9 @@
 #include <initguid.h>
 #include <propsys.h>
 #include <audioclient.h>
+#include <endpointvolume.h>
 #include <functiondiscoverykeys_devpkey.h>
+#include <devpkey.h>
 #include <ksmedia.h>
 #include <mmdeviceapi.h>
 #include <mmreg.h>
@@ -143,6 +145,35 @@ void appendFlowEndpoints(IMMDeviceEnumerator* enumerator, EDataFlow dataFlow, En
         ep.enhancementsDisabled = (varSysFx.ulVal != ENDPOINT_SYSFX_ENABLED);
       }
       PropVariantClear(&varSysFx);
+
+      PROPVARIANT varForm;
+      PropVariantInit(&varForm);
+      if (SUCCEEDED(props->GetValue(PKEY_AudioEndpoint_FormFactor, &varForm)) &&
+          varForm.vt == VT_UI4) {
+        ep.formFactor = varForm.ulVal;
+      }
+      PropVariantClear(&varForm);
+
+      PROPVARIANT varEnum;
+      PropVariantInit(&varEnum);
+      if (SUCCEEDED(props->GetValue(PKEY_Device_EnumeratorName, &varEnum)) &&
+          varEnum.vt == VT_LPWSTR && varEnum.pwszVal) {
+        const std::wstring enumLower = toLower(varEnum.pwszVal);
+        if (enumLower.find(L"bth") != std::wstring::npos) {
+          ep.isBluetooth = true;
+        }
+      }
+      PropVariantClear(&varEnum);
+    }
+
+    if (!ep.isBluetooth) {
+      const std::wstring nameLower = toLower(ep.friendlyName);
+      for (const wchar_t* kw : {L"buds", L"airpods", L"bluetooth", L"hands-free", L"bth"}) {
+        if (nameLower.find(kw) != std::wstring::npos) {
+          ep.isBluetooth = true;
+          break;
+        }
+      }
     }
 
     ComPtr<IAudioClient> client;
@@ -203,6 +234,38 @@ std::optional<EndpointInfo> findEndpointByIdOrName(const std::wstring& query,
     }
   }
   return std::nullopt;
+}
+
+bool queryEndpointOsMuted(const std::wstring& endpointId, bool& outMuted, float& outScalar) {
+  outMuted = false;
+  outScalar = 1.0f;
+  if (endpointId.empty()) return false;
+  ComApartment com;
+  ComPtr<IMMDeviceEnumerator> enumerator;
+  if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                              __uuidof(IMMDeviceEnumerator),
+                              reinterpret_cast<void**>(enumerator.GetAddressOf()))) ||
+      !enumerator) {
+    return false;
+  }
+  ComPtr<IMMDevice> dev;
+  if (FAILED(enumerator->GetDevice(endpointId.c_str(), &dev)) || !dev) {
+    return false;
+  }
+  ComPtr<IAudioEndpointVolume> vol;
+  if (FAILED(dev->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
+                           reinterpret_cast<void**>(vol.GetAddressOf()))) ||
+      !vol) {
+    return false;
+  }
+  BOOL muted = FALSE;
+  float scalar = 1.0f;
+  const HRESULT hrM = vol->GetMute(&muted);
+  const HRESULT hrV = vol->GetMasterVolumeLevelScalar(&scalar);
+  if (FAILED(hrM) && FAILED(hrV)) return false;
+  outMuted = (muted != FALSE) || (scalar <= 0.001f);
+  outScalar = scalar;
+  return true;
 }
 
 }  // namespace banix::wasapi

@@ -61,17 +61,32 @@ struct ToneState {
   double dPhase{0.0};
   float amp{0.0316f};  // ~ -30 dBFS
   std::uint32_t channels{2};
+  bool chirp{false};
+  double sampleRate{48000.0};
+  std::uint64_t sampleIdx{0};
+  double durationSec{2.0};
 };
 
 void pullSine(void* ctx, float* out, std::uint32_t frames) noexcept {
   auto* st = static_cast<ToneState*>(ctx);
   for (std::uint32_t f = 0; f < frames; ++f) {
-    const float v = st->amp * static_cast<float>(std::sin(st->phase));
+    float v = 0.0f;
+    if (st->chirp) {
+      const double t = std::fmod(static_cast<double>(st->sampleIdx) / st->sampleRate,
+                                 std::max(0.5, st->durationSec));
+      const double freq = 200.0 * std::pow(4000.0 / 200.0, t / std::max(0.5, st->durationSec));
+      st->phase += kTwoPi * freq / st->sampleRate;
+      if (st->phase >= kTwoPi) st->phase -= kTwoPi;
+      v = st->amp * static_cast<float>(std::sin(st->phase));
+      ++st->sampleIdx;
+    } else {
+      v = st->amp * static_cast<float>(std::sin(st->phase));
+      st->phase += st->dPhase;
+      if (st->phase >= kTwoPi) st->phase -= kTwoPi;
+    }
     for (std::uint32_t c = 0; c < st->channels; ++c) {
       out[f * st->channels + c] = v;
     }
-    st->phase += st->dPhase;
-    if (st->phase >= kTwoPi) st->phase -= kTwoPi;
   }
 }
 
@@ -91,7 +106,7 @@ struct WavHeaderF32 {
   std::uint32_t dataSize = 0;
 };
 
-int cmdPlay(const std::string& epQuery, double freq, float amp, int durationSec) {
+int cmdPlay(const std::string& epQuery, double freq, float amp, int durationSec, bool chirp = false) {
   banix::wasapi::ComThreadScope com;
   const auto ep = banix::wasapi::findEndpointByIdOrName(utf8ToWide(epQuery),
                                                         banix::wasapi::EndpointFlow::Render);
@@ -133,7 +148,10 @@ int cmdPlay(const std::string& epQuery, double freq, float amp, int durationSec)
   ToneState st;
   st.channels = mixFmt->nChannels;
   st.amp = std::min(amp, 0.25f);  // Host safety cap: never play louder than -12 dBFS
-  st.dPhase = kTwoPi * freq / static_cast<double>(mixFmt->nSamplesPerSec);
+  st.sampleRate = static_cast<double>(mixFmt->nSamplesPerSec);
+  st.dPhase = kTwoPi * freq / st.sampleRate;
+  st.chirp = chirp;
+  st.durationSec = static_cast<double>(std::max(1, durationSec));
   CoTaskMemFree(mixFmt);
 
   banix::wasapi::StreamHealth health;
@@ -443,6 +461,9 @@ int main(int argc, char** argv) {
     float amp = std::stof(argv[4]);
     int dur = std::stoi(argv[5]);
     return cmdPlay(out, freq, amp, dur);
+  }
+  if (cmd == "play-chirp" && argc >= 5) {
+    return cmdPlay(argv[2], 200.0, std::stof(argv[4]), std::stoi(argv[3]), true);
   }
   if (cmd == "record" && argc >= 5) {
     return cmdRecordLoopback(argv[2], argv[3], std::stoi(argv[4]));

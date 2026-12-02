@@ -93,4 +93,19 @@ TEST(AudioEngineTest, SyntheticEngineStartsProducesCallbacksAndAppliesState) {
   engine.stop();
 }
 
+TEST(MicStatusClassificationTest, ClassifiesAllWindowsCaptureFailureModes) {
+  EXPECT_EQ(banix::runtime::classifyMicStatus(E_ACCESSDENIED, "", false, false), "access_denied");
+  EXPECT_EQ(banix::runtime::classifyMicStatus(S_OK, "mic_access_denied", false, false),
+            "access_denied");
+  EXPECT_EQ(banix::runtime::classifyMicStatus(AUDCLNT_E_DEVICE_IN_USE, "", false, false), "in_use");
+  EXPECT_EQ(banix::runtime::classifyMicStatus(AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED, "", false, false),
+            "in_use");
+  EXPECT_EQ(banix::runtime::classifyMicStatus(HRESULT_FROM_WIN32(ERROR_NOT_FOUND), "", false, false),
+            "no_device");
+  EXPECT_EQ(banix::runtime::classifyMicStatus(S_OK, "no_endpoint_found", false, false), "no_device");
+  EXPECT_EQ(banix::runtime::classifyMicStatus(S_OK, "", true, false), "muted");
+  EXPECT_EQ(banix::runtime::classifyMicStatus(S_OK, "", false, true), "wrong_default");
+  EXPECT_EQ(banix::runtime::classifyMicStatus(S_OK, "", false, false), "ok");
+}
+
 }  // namespace

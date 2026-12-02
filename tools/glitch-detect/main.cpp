@@ -127,6 +127,8 @@ int main(int argc, char** argv) {
   std::uint32_t channel = 0;
   double skipMs = 250.0;
   double threshold = 0.002;
+  bool loopCheck = false;
+  double loopThresh = 0.35;
 
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
@@ -153,6 +155,12 @@ int main(int argc, char** argv) {
       std::string v;
       if (!nextVal(v)) return 2;
       threshold = std::stod(v);
+    } else if (arg == "--loop-check") {
+      loopCheck = true;
+    } else if (arg == "--loop-thresh") {
+      std::string v;
+      if (!nextVal(v)) return 2;
+      loopThresh = std::stod(v);
     } else {
       std::cerr << "Unknown argument: " << arg << "\n";
       return 2;
@@ -193,9 +201,58 @@ int main(int argc, char** argv) {
     sumSq += static_cast<double>(mono[f]) * static_cast<double>(mono[f]);
   }
   const double rms = std::sqrt(sumSq / static_cast<double>(endFrame - skipFrames));
-  if (rms < 0.01) {
-    std::cerr << "Signal RMS too low (" << rms << ") — expected active sine tone.\n";
+  if (rms < 0.005) {
+    std::cerr << "Signal RMS too low (" << rms << ") — expected active audio signal.\n";
     return 1;
+  }
+
+  if (loopCheck) {
+    // 1. Detect repeated 240-frame segments across non-silent frames (buffer repeat / stuck ring)
+    std::size_t repeatedBlocks = 0;
+    constexpr std::size_t kBlock = 240;
+    for (std::size_t pos = skipFrames; pos + kBlock * 2 <= endFrame; pos += kBlock) {
+      double blockEnergy = 0.0;
+      double diffEnergy = 0.0;
+      for (std::size_t k = 0; k < kBlock; ++k) {
+        const double a = mono[pos + k];
+        const double b = mono[pos + kBlock + k];
+        blockEnergy += a * a;
+        const double d = a - b;
+        diffEnergy += d * d;
+      }
+      if (blockEnergy > 1e-4 && diffEnergy < blockEnergy * 1e-5) {
+        ++repeatedBlocks;
+      }
+    }
+
+    // 2. Normalized autocorrelation over lags 20 ms .. 500 ms (echo / feedback loop detector)
+    const std::size_t minLag = static_cast<std::size_t>(0.020 * wav.sampleRate);
+    const std::size_t maxLag = static_cast<std::size_t>(0.500 * wav.sampleRate);
+    const std::size_t stepLag = std::max<std::size_t>(1, wav.sampleRate / 1000);  // 1 ms resolution
+    double peakAc = 0.0;
+    std::size_t peakLag = 0;
+    const std::size_t analyzeEnd = std::min<std::size_t>(endFrame, skipFrames + wav.sampleRate * 4);
+    for (std::size_t lag = minLag; lag <= maxLag && skipFrames + lag + 16 < analyzeEnd; lag += stepLag) {
+      double num = 0.0, e1 = 0.0, e2 = 0.0;
+      for (std::size_t f = skipFrames; f + lag < analyzeEnd; ++f) {
+        const double x = mono[f];
+        const double y = mono[f + lag];
+        num += x * y;
+        e1 += x * x;
+        e2 += y * y;
+      }
+      const double denom = std::sqrt(e1 * e2);
+      const double ac = (denom > 1e-12) ? std::abs(num / denom) : 0.0;
+      if (ac > peakAc) {
+        peakAc = ac;
+        peakLag = lag;
+      }
+    }
+    const double peakLagMs = (static_cast<double>(peakLag) * 1000.0) / static_cast<double>(wav.sampleRate);
+    std::cout << "glitch-detect loop-check: file=" << inputPath << " rate=" << wav.sampleRate
+              << "Hz rms=" << rms << " autocorr_peak=" << peakAc << " autocorr_lag_ms=" << peakLagMs
+              << " repeated_blocks=" << repeatedBlocks << " thresh=" << loopThresh << "\n";
+    return (peakAc < loopThresh && repeatedBlocks == 0) ? 0 : 1;
   }
 
   if (freqHz <= 0.0) {

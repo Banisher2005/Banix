@@ -18,6 +18,7 @@ namespace banix::graph {
 
 inline constexpr std::size_t kMaxSources = 8;
 inline constexpr std::size_t kMaxBuses = 4;  // A1, A2, B1 (Virtual Mic), B2 (Stream)
+inline constexpr std::size_t kMicSpectrumBands = 32;
 
 enum class SourceRole : std::uint8_t {
   Mic = 0,
@@ -130,6 +131,8 @@ struct MatrixMetersSnapshot {
   std::array<float, kMaxBuses> busRms{};
   std::array<std::uint64_t, kMaxSources> sourceUnderruns{};
   std::array<double, kMaxSources> sourceDriftPpm{};
+  float micRawLevel{0.0f};
+  std::array<float, kMicSpectrumBands> micBands{};
   std::uint64_t callbacks{0};
   std::uint64_t totalFrames{0};
 };
@@ -204,6 +207,11 @@ private:
 
   std::atomic<std::uint64_t> callbacks_{0};
   std::atomic<std::uint64_t> totalFrames_{0};
+
+  // Precomputed 32-band Goertzel resonators for real pre-DSP mic spectrum (RT-safe, 0 alloc).
+  std::array<float, kMicSpectrumBands> goertzelCoeff_{};
+  std::atomic<float> micRawLevel_{0.0f};
+  std::array<std::atomic<float>, kMicSpectrumBands> micBands_{};
 };
 
 }  // namespace banix::graph

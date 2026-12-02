@@ -12,9 +12,10 @@ extern "C" {
 #define BANIX_PIPE_DEFAULT_NAME L"\\\\.\\pipe\\banix-control"
 
 #define BANIX_SHM_MAGIC 0x424E584Du  /* 'BNXM' */
-#define BANIX_SHM_VERSION 1u
+#define BANIX_SHM_VERSION 2u
 #define BANIX_SHM_MAX_SOURCES 8u
 #define BANIX_SHM_MAX_BUSES 4u
+#define BANIX_SHM_MIC_BANDS 32u
 
 #ifdef _MSC_VER
 #pragma warning(push)
@@ -42,11 +43,15 @@ typedef struct BanixShmMeters {
   double sourceDriftPpm[BANIX_SHM_MAX_SOURCES];
   uint64_t sourceUnderruns[BANIX_SHM_MAX_SOURCES];
 
-  /* Cache line 4+: bus meters & control flags */
+  /* Cache line 4..6: bus meters, UI sync gen, & real pre-DSP 32-band mic spectrum */
   float busPeak[BANIX_SHM_MAX_BUSES];
   float busRms[BANIX_SHM_MAX_BUSES];
   uint64_t updatedUnixMs;
-  uint8_t pad1[24];
+  uint64_t stateGen;
+  float micRawLevel;
+  uint32_t micBandsCount;
+  float micBands[BANIX_SHM_MIC_BANDS];
+  uint8_t pad1[8];
 } BanixShmMeters;
 
 #ifdef _MSC_VER
@@ -56,7 +61,7 @@ typedef struct BanixShmMeters {
 #ifdef __cplusplus
 }
 
-static_assert(sizeof(BanixShmMeters) == 320, "BanixShmMeters size must match Rust layout");
+static_assert(sizeof(BanixShmMeters) == 448, "BanixShmMeters size must match Rust layout");
 static_assert(offsetof(BanixShmMeters, magic) == 0);
 static_assert(offsetof(BanixShmMeters, seq) == 8);
 static_assert(offsetof(BanixShmMeters, callbacks) == 24);
@@ -68,5 +73,8 @@ static_assert(offsetof(BanixShmMeters, sourceUnderruns) == 192);
 static_assert(offsetof(BanixShmMeters, busPeak) == 256);
 static_assert(offsetof(BanixShmMeters, busRms) == 272);
 static_assert(offsetof(BanixShmMeters, updatedUnixMs) == 288);
+static_assert(offsetof(BanixShmMeters, stateGen) == 296);
+static_assert(offsetof(BanixShmMeters, micRawLevel) == 304);
+static_assert(offsetof(BanixShmMeters, micBands) == 312);
 static_assert(std::is_standard_layout_v<BanixShmMeters>, "BanixShmMeters must be standard layout");
 #endif

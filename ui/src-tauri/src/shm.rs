@@ -2,9 +2,10 @@ use serde::Serialize;
 
 pub const BANIX_SHM_DEFAULT_NAME: &str = "Local\\banix-meters";
 pub const BANIX_SHM_MAGIC: u32 = 0x424E_584D;
-pub const BANIX_SHM_VERSION: u32 = 1;
+pub const BANIX_SHM_VERSION: u32 = 2;
 pub const BANIX_SHM_MAX_SOURCES: usize = 8;
 pub const BANIX_SHM_MAX_BUSES: usize = 4;
+pub const BANIX_SHM_MIC_BANDS: usize = 32;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -28,11 +29,15 @@ pub struct BanixShmMeters {
     pub bus_peak: [f32; BANIX_SHM_MAX_BUSES],
     pub bus_rms: [f32; BANIX_SHM_MAX_BUSES],
     pub updated_unix_ms: u64,
-    pub pad1: [u8; 24],
+    pub state_gen: u64,
+    pub mic_raw_level: f32,
+    pub mic_bands_count: u32,
+    pub mic_bands: [f32; BANIX_SHM_MIC_BANDS],
+    pub pad1: [u8; 8],
 }
 
 const _: () = {
-    assert!(std::mem::size_of::<BanixShmMeters>() == 320);
+    assert!(std::mem::size_of::<BanixShmMeters>() == 448);
     assert!(std::mem::offset_of!(BanixShmMeters, magic) == 0);
     assert!(std::mem::offset_of!(BanixShmMeters, seq) == 8);
     assert!(std::mem::offset_of!(BanixShmMeters, callbacks) == 24);
@@ -44,15 +49,21 @@ const _: () = {
     assert!(std::mem::offset_of!(BanixShmMeters, bus_peak) == 256);
     assert!(std::mem::offset_of!(BanixShmMeters, bus_rms) == 272);
     assert!(std::mem::offset_of!(BanixShmMeters, updated_unix_ms) == 288);
+    assert!(std::mem::offset_of!(BanixShmMeters, state_gen) == 296);
+    assert!(std::mem::offset_of!(BanixShmMeters, mic_raw_level) == 304);
+    assert!(std::mem::offset_of!(BanixShmMeters, mic_bands) == 312);
 };
 
 #[derive(Clone, Debug, Serialize)]
 pub struct MetersEventPayload {
     pub connected: bool,
     pub seq: u64,
+    pub state_gen: u64,
     pub callbacks: u64,
     pub xruns: u64,
     pub vad_prob: f32,
+    pub mic_raw_level: f32,
+    pub mic_bands: Vec<f32>,
     pub source_peak: Vec<f32>,
     pub source_rms: Vec<f32>,
     pub bus_peak: Vec<f32>,
@@ -64,9 +75,12 @@ impl MetersEventPayload {
         Self {
             connected: false,
             seq: 0,
+            state_gen: 0,
             callbacks: 0,
             xruns: 0,
             vad_prob: 0.0,
+            mic_raw_level: 0.0,
+            mic_bands: vec![0.0; BANIX_SHM_MIC_BANDS],
             source_peak: vec![0.0; BANIX_SHM_MAX_SOURCES],
             source_rms: vec![0.0; BANIX_SHM_MAX_SOURCES],
             bus_peak: vec![0.0; BANIX_SHM_MAX_BUSES],
@@ -109,9 +123,12 @@ pub fn read_shm_snapshot(shm_name: &str) -> MetersEventPayload {
         MetersEventPayload {
             connected: true,
             seq: raw.seq,
+            state_gen: raw.state_gen,
             callbacks: raw.callbacks,
             xruns: raw.xruns,
             vad_prob: raw.vad_prob,
+            mic_raw_level: raw.mic_raw_level,
+            mic_bands: raw.mic_bands.to_vec(),
             source_peak: raw.source_peak.to_vec(),
             source_rms: raw.source_rms.to_vec(),
             bus_peak: raw.bus_peak.to_vec(),

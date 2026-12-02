@@ -180,4 +180,67 @@ TEST(IpcProtocolTest, RejectsPresetPathTraversalAndCorruptedPresetFiles) {
   std::filesystem::remove_all(tmpDir);
 }
 
+TEST(IpcProtocolTest, RejectsVirtualCableFeedbackLoopAndHandlesBackToNormal) {
+  banix::ipc::EngineStateModel state;
+  bool backToNormalCalled = false;
+  bool turnOnCalled = false;
+  banix::ipc::RuntimeCallbacks cbs;
+  cbs.setBusDevice = [&](std::size_t bus, const std::string& dev) -> std::pair<bool, std::string> {
+    if (bus == 2 && dev.find("CABLE Input") != std::string::npos &&
+        state.sourceDevices[0].find("CABLE Output") != std::string::npos) {
+      return {false, "loop_detected"};
+    }
+    return {true, ""};
+  };
+  cbs.setSourceDevice = [&](std::size_t ch, const std::string&, const std::string& dev,
+                            std::uint32_t) -> std::pair<bool, std::string> {
+    if (dev.find("CABLE Output") != std::string::npos &&
+        state.busDevices[2].find("CABLE Input") != std::string::npos) {
+      return {false, "loop_detected"};
+    }
+    if (ch < state.sourceDevices.size()) {
+      state.sourceDevices[ch] = dev;
+    }
+    return {true, ""};
+  };
+  cbs.backToNormal = [&]() -> std::pair<bool, std::string> {
+    backToNormalCalled = true;
+    return {true, ""};
+  };
+  cbs.turnBanixOn = [&]() -> std::pair<bool, std::string> {
+    turnOnCalled = true;
+    return {true, ""};
+  };
+
+  banix::ipc::CommandRouter router(state, std::filesystem::temp_directory_path(), cbs);
+
+  const auto fB1 = banix::ipc::encodeFrame(
+      {{"v", 1}, {"id", "b1"}, {"cmd", "SetBusDevice"}, {"bus", 2}, {"device_id", "CABLE Input (VB-Audio Virtual Cable)"}});
+  EXPECT_TRUE(router.handleRawPayload(fB1.data() + 4, fB1.size() - 4).value("ok", false));
+
+  // Selecting CABLE Output as Mic while B1 is CABLE Input would feed B1 back into B1 -> loop_detected!
+  const auto fMicLoop = banix::ipc::encodeFrame(
+      {{"v", 1}, {"id", "ml"}, {"cmd", "SetSourceDevice"}, {"ch", 0}, {"kind", "capture"}, {"device_id", "CABLE Output (VB-Audio Virtual Cable)"}});
+  const auto rLoop = router.handleRawPayload(fMicLoop.data() + 4, fMicLoop.size() - 4);
+  EXPECT_FALSE(rLoop.value("ok", true));
+  EXPECT_EQ(rLoop.value("error", ""), "loop_detected");
+
+  state.policy.setSourceMuted(0, true);
+  state.policy.setBusMuted(0, true);
+  const auto fBtn = banix::ipc::encodeFrame({{"v", 1}, {"id", "rtn"}, {"cmd", "BackToNormal"}});
+  const auto rBtn = router.handleRawPayload(fBtn.data() + 4, fBtn.size() - 4);
+  EXPECT_TRUE(rBtn.value("ok", false));
+  EXPECT_TRUE(backToNormalCalled);
+  EXPECT_TRUE(state.standby);
+  EXPECT_FALSE(state.policy.snapshot().sources[0].muted);
+  EXPECT_FALSE(state.policy.snapshot().buses[0].muted);
+  EXPECT_FALSE(state.policy.snapshot().matrix[0][0].enabled);
+
+  const auto fOn = banix::ipc::encodeFrame({{"v", 1}, {"id", "on"}, {"cmd", "TurnBanixOn"}});
+  const auto rOn = router.handleRawPayload(fOn.data() + 4, fOn.size() - 4);
+  EXPECT_TRUE(rOn.value("ok", false));
+  EXPECT_TRUE(turnOnCalled);
+  EXPECT_FALSE(state.standby);
+}
+
 }  // namespace

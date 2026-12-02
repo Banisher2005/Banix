@@ -38,7 +38,16 @@ struct EngineStateModel {
   graph::RoutingPolicy policy;
   dsp::MicChainParams micChain;
   std::array<std::string, graph::kMaxBuses> busDevices{};
+  std::array<std::string, graph::kMaxSources> sourceDevices{};
   std::string activePreset{"default"};
+  bool standby{false};
+  std::uint64_t stateGen{1};
+
+  // Saved before entering BackToNormal standby so TurnBanixOn restores previous setup
+  bool hasSavedStandby{false};
+  graph::RoutingSnapshot savedSnapshot{};
+  std::array<std::string, graph::kMaxBuses> savedBusDevices{};
+  std::array<std::string, graph::kMaxSources> savedSourceDevices{};
 };
 
 struct RuntimeCallbacks {
@@ -54,6 +63,9 @@ struct RuntimeCallbacks {
   std::function<std::pair<bool, std::string>(std::size_t ch, const std::string& kind,
                                              const std::string& deviceId, std::uint32_t pid)>
       setSourceDevice;
+  std::function<std::pair<bool, std::string>()> backToNormal;
+  std::function<std::pair<bool, std::string>()> turnBanixOn;
+  std::function<std::pair<bool, std::string>()> recheckMic;
   std::function<nlohmann::json()> extraStateJson;
   std::function<void()> requestShutdown;
 };

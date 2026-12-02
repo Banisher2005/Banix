@@ -110,4 +110,76 @@ TEST(MatrixMixerTest, RoutesMultiBusWithDelayAndEnforcesMixMinus) {
   EXPECT_LT(meters.busPeak[2], 0.35f);
 }
 
+TEST(MatrixMixerTest, MuteSilencesOutputToZeroAndComputesPreGateRawMic32Bands) {
+  constexpr double rate = 48000.0;
+  constexpr double kPi = 3.14159265358979323846;
+
+  banix::rt::SpscFrameRing micRing(1, 8192);
+  banix::rt::SpscFrameRing gameRing(2, 8192);
+  banix::rt::SpscFrameRing b1OutRing(2, 8192);
+
+  std::vector<float> micBuf(480 * 4);
+  std::vector<float> gameBuf(480 * 4 * 2);
+  for (std::size_t f = 0; f < 480 * 4; ++f) {
+    micBuf[f] = 0.4f * static_cast<float>(std::sin(2.0 * kPi * 1000.0 * static_cast<double>(f) / rate));
+    const float g = 0.35f * static_cast<float>(std::sin(2.0 * kPi * 440.0 * static_cast<double>(f) / rate));
+    gameBuf[f * 2] = g;
+    gameBuf[f * 2 + 1] = g;
+  }
+  micRing.write(micBuf.data(), micBuf.size());
+  gameRing.write(gameBuf.data(), gameBuf.size() / 2);
+
+  std::vector<MatrixSourceConfig> sources{
+      {0, SourceRole::Mic, &micRing, rate, 1, 960.0, true},
+      {2, SourceRole::Game, &gameRing, rate, 2, 960.0, true},
+  };
+  std::vector<MatrixBusConfig> buses{
+      {0, BusRole::A1, nullptr, true},
+      {2, BusRole::B1, &b1OutRing, true},
+  };
+  MatrixMixer mixer(rate, 2, 480, sources, buses);
+
+  RoutingPolicy policy;
+  policy.setSourceActive(0, true);
+  policy.setSourceActive(2, true);
+  policy.setSourceMuted(0, true);  // Mic muted on outputs, yet raw meter + 32 bands must stay live!
+  policy.setRoute(2, 0, 0.0f, true);
+  policy.setRoute(2, 2, 0.0f, true);
+
+  banix::dsp::MicChainParams mc;
+  mc.gate.enabled = true;
+  mc.gate.openThresholdDb = -10.0f;  // Gate forces closed; raw level still measures pre-gate!
+  mixer.setMicChainParams(mc);
+  mixer.publishRouting(policy.snapshot());
+
+  std::vector<float> a1Out(480 * 2, 0.0f);
+  for (int i = 0; i < 3; ++i) {
+    mixer.processBlock(480, a1Out.data(), 0);
+  }
+  const auto mBeforeMute = mixer.readMeters();
+  EXPECT_GT(mBeforeMute.micRawLevel, 0.1f);
+  float bandMax = 0.0f;
+  std::size_t peakBin = 0;
+  for (std::size_t b = 0; b < 32; ++b) {
+    if (mBeforeMute.micBands[b] > bandMax) {
+      bandMax = mBeforeMute.micBands[b];
+      peakBin = b;
+    }
+  }
+  EXPECT_GT(bandMax, 0.05f);
+  EXPECT_GT(peakBin, 5u);
+  EXPECT_LT(peakBin, 24u);
+  EXPECT_FLOAT_EQ(mBeforeMute.sourcePeak[0], 0.0f);
+  EXPECT_GT(mBeforeMute.busPeak[0], 0.15f);
+
+  // Now mute Game (source 2) and verify A1 output & meters drop to 0.0
+  policy.setSourceMuted(2, true);
+  mixer.publishRouting(policy.snapshot());
+  b1OutRing.discard(b1OutRing.sizeFrames());
+  mixer.processBlock(480, a1Out.data(), 0);
+  const auto mMuted = mixer.readMeters();
+  EXPECT_FLOAT_EQ(mMuted.busPeak[0], 0.0f);
+  EXPECT_FLOAT_EQ(mMuted.busPeak[2], 0.0f);
+}
+
 }  // namespace

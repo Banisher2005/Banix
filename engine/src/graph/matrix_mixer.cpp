@@ -200,6 +200,17 @@ MatrixMixer::MatrixMixer(double engineSampleRate, std::uint32_t engineChannels,
       bindBusOutRing(bc.index, bc.outRing);
     }
   }
+
+  constexpr double kPi = 3.14159265358979323846;
+  constexpr double kMinHz = 80.0;
+  constexpr double kMaxHz = 12000.0;
+  for (std::size_t k = 0; k < kMicSpectrumBands; ++k) {
+    const double t = static_cast<double>(k) / static_cast<double>(kMicSpectrumBands - 1);
+    const double freq = kMinHz * std::pow(kMaxHz / kMinHz, t);
+    const double omega = 2.0 * kPi * freq / engineRate_;
+    goertzelCoeff_[k] = static_cast<float>(2.0 * std::cos(omega));
+    micBands_[k].store(0.0f, std::memory_order_relaxed);
+  }
 }
 
 void MatrixMixer::bindSourceRing(std::size_t srcIdx, rt::SpscFrameRing* ring, double sampleRate,
@@ -262,6 +273,12 @@ void MatrixMixer::processBlock(std::size_t frames, float* directOutBus0,
       if (!sc.active || !src.ring || !src.resampler || !src.drift) {
         src.peak.store(0.0f, std::memory_order_relaxed);
         src.rms.store(0.0f, std::memory_order_relaxed);
+        if (sc.role == SourceRole::Mic) {
+          micRawLevel_.store(0.0f, std::memory_order_relaxed);
+          for (std::size_t k = 0; k < kMicSpectrumBands; ++k) {
+            micBands_[k].store(0.0f, std::memory_order_relaxed);
+          }
+        }
         continue;
       }
 
@@ -272,6 +289,33 @@ void MatrixMixer::processBlock(std::size_t frames, float* directOutBus0,
       src.resampler->processFromRing(*src.ring, src.scratch.data(), block, factor);
       src.underruns.store(src.ring->underruns() + src.resampler->underruns(),
                           std::memory_order_relaxed);
+
+      // Measure raw pre-gate, pre-mute captured mic level & 32-band spectrum for honest UI meters
+      if (sc.role == SourceRole::Mic) {
+        const std::uint32_t mCh = src.channels;
+        float rawPeak = 0.0f;
+        for (std::size_t f = 0; f < block; ++f) {
+          const float v = std::abs(src.scratch[f * mCh]);
+          if (v > rawPeak) rawPeak = v;
+        }
+        micRawLevel_.store(std::min(1.0f, rawPeak), std::memory_order_relaxed);
+
+        const float norm = (block > 0) ? (2.0f / static_cast<float>(block)) : 0.0f;
+        for (std::size_t k = 0; k < kMicSpectrumBands; ++k) {
+          const float coeff = goertzelCoeff_[k];
+          float q1 = 0.0f;
+          float q2 = 0.0f;
+          for (std::size_t f = 0; f < block; ++f) {
+            const float x = src.scratch[f * mCh];
+            const float q0 = coeff * q1 - q2 + x;
+            q2 = q1;
+            q1 = q0;
+          }
+          const float power = std::max(0.0f, q1 * q1 + q2 * q2 - coeff * q1 * q2);
+          const float mag = std::min(1.0f, std::sqrt(power) * norm);
+          micBands_[k].store(mag, std::memory_order_relaxed);
+        }
+      }
 
       // Run Mic DSP chain once on the Mic role source at its channel count
       if (sc.role == SourceRole::Mic && micChain_) {
@@ -380,6 +424,10 @@ MatrixMetersSnapshot MatrixMixer::readMeters() const noexcept {
   for (std::size_t b = 0; b < kMaxBuses; ++b) {
     m.busPeak[b] = buses_[b]->peak.load(std::memory_order_relaxed);
     m.busRms[b] = buses_[b]->rms.load(std::memory_order_relaxed);
+  }
+  m.micRawLevel = micRawLevel_.load(std::memory_order_relaxed);
+  for (std::size_t k = 0; k < kMicSpectrumBands; ++k) {
+    m.micBands[k] = micBands_[k].load(std::memory_order_relaxed);
   }
   m.callbacks = callbacks_.load(std::memory_order_relaxed);
   m.totalFrames = totalFrames_.load(std::memory_order_relaxed);

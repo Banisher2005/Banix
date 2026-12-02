@@ -12,8 +12,18 @@
   export let rms = 0;
   export let routes: RouteEntry[] = [];
   export let assignedApps: string[] = [];
+  export let pendingKeys: Record<string, boolean> = {};
+  export let errorKeys: Record<string, boolean> = {};
 
   let dropHover = false;
+  let pressedKey = '';
+
+  function press(key: string) {
+    pressedKey = key;
+    setTimeout(() => {
+      if (pressedKey === key) pressedKey = '';
+    }, 180);
+  }
 
   const dispatch = createEventDispatcher<{
     gainChange: { index: number; db: number };
@@ -128,18 +138,26 @@
     {#each sendTargets as t}
       {@const locked = index === 3 && t.bus === 2}
       {@const active = !locked && isBusOn(t.bus)}
+      {@const fKey = `route-${index}-${t.bus}`}
       <button
         type="button"
         class="chip"
         class:active
         class:locked
+        class:is-pressed={pressedKey === fKey}
+        class:is-pending={Boolean(pendingKeys[fKey])}
+        class:is-error={Boolean(errorKeys[fKey])}
         disabled={locked}
         aria-pressed={active}
         data-testid={`strip-send-${index}-${t.bus}`}
         title={locked ? 'Locked (Mix-Minus prevents Chat echo into Virtual Mic)' : t.title}
-        on:click={() => toggleSend(t.bus)}
+        on:pointerdown={() => !locked && press(fKey)}
+        on:click={() => {
+          press(fKey);
+          toggleSend(t.bus);
+        }}
       >
-        {t.label}
+        {t.label}{#if active} &#10003;{/if}
       </button>
     {/each}
   </div>
@@ -147,11 +165,18 @@
   <button
     class="mute-btn"
     class:muted
+    class:is-pressed={pressedKey === `mute-${index}`}
+    class:is-pending={Boolean(pendingKeys[`mute-${index}`])}
+    class:is-error={Boolean(errorKeys[`mute-${index}`])}
     type="button"
     aria-pressed={muted}
-    on:click={() => dispatch('muteToggle', { index, muted: !muted })}
+    on:pointerdown={() => press(`mute-${index}`)}
+    on:click={() => {
+      press(`mute-${index}`);
+      dispatch('muteToggle', { index, muted: !muted });
+    }}
   >
-    {muted ? 'Muted' : 'Mute'}
+    {muted ? '✓ Muted' : 'Mute'}
   </button>
 
   {#if assignedApps.length > 0}
@@ -265,10 +290,33 @@
     color: var(--text-secondary);
     cursor: pointer;
   }
+  .chip:hover:not(:disabled) {
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
+  }
   .chip.active {
     background: var(--accent-soft);
     border-color: var(--accent-primary);
     color: var(--text-primary);
+  }
+  .chip.is-pressed,
+  .mute-btn.is-pressed {
+    transform: scale(0.96);
+    filter: brightness(1.15);
+  }
+  .chip.is-pending,
+  .mute-btn.is-pending {
+    opacity: 0.72;
+  }
+  .chip.is-error,
+  .mute-btn.is-error {
+    border-color: var(--danger);
+    animation: ctrlShake 320ms ease;
+  }
+  @keyframes ctrlShake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3px); }
+    75% { transform: translateX(3px); }
   }
   .chip.locked {
     opacity: 0.48;

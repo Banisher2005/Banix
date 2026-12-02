@@ -109,6 +109,37 @@ bool Win32DefaultDeviceBackend::setDefaultRenderEndpoint(const std::wstring& dev
   return ok;
 }
 
+bool Win32DefaultDeviceBackend::getDefaultCaptureEndpoint(AudioRole role,
+                                                          std::wstring& outDeviceId) {
+  outDeviceId.clear();
+  const HRESULT hrCom = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+  ComPtr<IMMDeviceEnumerator> enumerator;
+  HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                __uuidof(IMMDeviceEnumerator),
+                                reinterpret_cast<void**>(enumerator.GetAddressOf()));
+  if (SUCCEEDED(hr) && enumerator) {
+    ComPtr<IMMDevice> dev;
+    hr = enumerator->GetDefaultAudioEndpoint(eCapture, toERole(role), &dev);
+    if (SUCCEEDED(hr) && dev) {
+      LPWSTR raw = nullptr;
+      if (SUCCEEDED(dev->GetId(&raw)) && raw) {
+        outDeviceId = raw;
+        CoTaskMemFree(raw);
+      }
+    }
+  }
+  enumerator.Reset();
+  if (SUCCEEDED(hrCom)) {
+    CoUninitialize();
+  }
+  return !outDeviceId.empty();
+}
+
+bool Win32DefaultDeviceBackend::setDefaultCaptureEndpoint(const std::wstring& deviceId,
+                                                          AudioRole role) {
+  return setDefaultRenderEndpoint(deviceId, role);
+}
+
 DefaultDeviceGuard::DefaultDeviceGuard(IDefaultDeviceBackend& backend,
                                        std::filesystem::path backupJsonPath)
     : backend_(backend), backupPath_(std::move(backupJsonPath)) {}
@@ -205,8 +236,42 @@ void DefaultDeviceGuard::removeBackupFile() const {
   std::filesystem::remove(backupPath_, ec);
 }
 
-bool DefaultDeviceGuard::recoverFromCrashBackup(IDefaultDeviceBackend& backend,
-                                                  const std::filesystem::path& backupJsonPath) {
+bool DefaultDeviceGuard::snapshotDefaultsIfMissing(IDefaultDeviceBackend& backend,
+                                                   const std::filesystem::path& backupJsonPath) {
+  std::error_code ec;
+  if (std::filesystem::exists(backupJsonPath, ec) && std::filesystem::file_size(backupJsonPath, ec) > 0) {
+    return true;
+  }
+  std::wstring rCons, rComm, cCons, cComm;
+  if (!backend.getDefaultRenderEndpoint(AudioRole::Console, rCons)) {
+    return false;
+  }
+  backend.getDefaultRenderEndpoint(AudioRole::Communications, rComm);
+  if (rComm.empty()) rComm = rCons;
+  backend.getDefaultCaptureEndpoint(AudioRole::Console, cCons);
+  backend.getDefaultCaptureEndpoint(AudioRole::Communications, cComm);
+  if (cComm.empty()) cComm = cCons;
+
+  if (backupJsonPath.has_parent_path()) {
+    std::filesystem::create_directories(backupJsonPath.parent_path(), ec);
+  }
+  nlohmann::json j{
+      {"version", 2},
+      {"banix_id", ""},
+      {"prev_console", wideToUtf8(rCons)},
+      {"prev_comm", wideToUtf8(rComm)},
+      {"prev_capture_console", wideToUtf8(cCons)},
+      {"prev_capture_comm", wideToUtf8(cComm)},
+  };
+  std::ofstream ofs(backupJsonPath, std::ios::trunc);
+  if (!ofs) return false;
+  ofs << j.dump(2);
+  return ofs.good();
+}
+
+bool DefaultDeviceGuard::restoreFromBackup(IDefaultDeviceBackend& backend,
+                                           const std::filesystem::path& backupJsonPath,
+                                           bool removeFile) {
   std::error_code ec;
   if (!std::filesystem::exists(backupJsonPath, ec)) {
     return false;
@@ -226,25 +291,48 @@ bool DefaultDeviceGuard::recoverFromCrashBackup(IDefaultDeviceBackend& backend,
     const auto it = j.find(key);
     return (it != j.end() && it->is_string()) ? it->get<std::string>() : std::string{};
   };
+  const int ver = j.contains("version") && j["version"].is_number_integer() ? j["version"].get<int>() : 1;
   const std::wstring banixId = utf8ToWide(strField("banix_id"));
   const std::wstring prevConsole = utf8ToWide(strField("prev_console"));
   const std::wstring prevComm = utf8ToWide(strField("prev_comm"));
+  const std::wstring prevCapConsole = utf8ToWide(strField("prev_capture_console"));
+  const std::wstring prevCapComm = utf8ToWide(strField("prev_capture_comm"));
 
   bool restored = false;
   std::wstring curConsole;
   if (backend.getDefaultRenderEndpoint(AudioRole::Console, curConsole) && !prevConsole.empty() &&
-      prevConsole != banixId && curConsole == banixId) {
-    restored |= backend.setDefaultRenderEndpoint(prevConsole, AudioRole::Console);
-    backend.setDefaultRenderEndpoint(prevConsole, AudioRole::Multimedia);
+      prevConsole != banixId && (ver >= 2 || curConsole == banixId)) {
+    if (curConsole != prevConsole || ver >= 2) {
+      restored |= backend.setDefaultRenderEndpoint(prevConsole, AudioRole::Console);
+      backend.setDefaultRenderEndpoint(prevConsole, AudioRole::Multimedia);
+    }
   }
   std::wstring curComm;
   if (backend.getDefaultRenderEndpoint(AudioRole::Communications, curComm) && !prevComm.empty() &&
-      prevComm != banixId && curComm == banixId) {
-    restored |= backend.setDefaultRenderEndpoint(prevComm, AudioRole::Communications);
+      prevComm != banixId && (ver >= 2 || curComm == banixId)) {
+    if (curComm != prevComm || ver >= 2) {
+      restored |= backend.setDefaultRenderEndpoint(prevComm, AudioRole::Communications);
+    }
+  }
+  std::wstring curCapConsole;
+  if (!prevCapConsole.empty() && backend.getDefaultCaptureEndpoint(AudioRole::Console, curCapConsole)) {
+    restored |= backend.setDefaultCaptureEndpoint(prevCapConsole, AudioRole::Console);
+    backend.setDefaultCaptureEndpoint(prevCapConsole, AudioRole::Multimedia);
+  }
+  std::wstring curCapComm;
+  if (!prevCapComm.empty() && backend.getDefaultCaptureEndpoint(AudioRole::Communications, curCapComm)) {
+    restored |= backend.setDefaultCaptureEndpoint(prevCapComm, AudioRole::Communications);
   }
 
-  std::filesystem::remove(backupJsonPath, ec);
+  if (removeFile) {
+    std::filesystem::remove(backupJsonPath, ec);
+  }
   return restored;
+}
+
+bool DefaultDeviceGuard::recoverFromCrashBackup(IDefaultDeviceBackend& backend,
+                                                  const std::filesystem::path& backupJsonPath) {
+  return restoreFromBackup(backend, backupJsonPath, true);
 }
 
 }  // namespace banix::platform
