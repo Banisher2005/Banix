@@ -47,9 +47,7 @@ try {
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
         Write-Host "Building UI frontend and Tauri binary..."
-        npm --prefix ui run build
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        cargo build --release --locked --manifest-path ui\src-tauri\Cargo.toml
+        npm --prefix ui run tauri build -- --no-bundle -- --locked
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 

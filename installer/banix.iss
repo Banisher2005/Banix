@@ -71,7 +71,59 @@ Filename: "{app}\banixd.exe"; Parameters: "--uninstall-autostart"; Flags: runhid
 Filename: "pnputil.exe"; Parameters: "/delete-driver banixdrv.inf /uninstall"; Flags: runhidden waituntilterminated; Check: IsAdminInstallMode; RunOnceId: "BanixUninstallDriver"
 #endif
 
+[UninstallDelete]
+Type: files; Name: "{localappdata}\Banix\logs\*"
+Type: files; Name: "{localappdata}\Banix\reports\*"
+Type: files; Name: "{localappdata}\Banix\window-state.json"
+Type: files; Name: "{localappdata}\Banix\default_device_backup.json"
+Type: dirifempty; Name: "{localappdata}\Banix\logs"
+Type: dirifempty; Name: "{localappdata}\Banix\reports"
+Type: dirifempty; Name: "{localappdata}\Banix"
+
 [Code]
+function IsWebView2Installed(): Boolean;
+var
+  Ver: String;
+begin
+  Result :=
+    (RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Ver) and (Ver <> '')) or
+    (RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Ver) and (Ver <> '')) or
+    (RegQueryStringValue(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Ver) and (Ver <> ''));
+end;
+
+function IsVcRedistInstalled(): Boolean;
+var
+  Installed: Cardinal;
+begin
+  Result :=
+    RegQueryDWordValue(HKLM, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64', 'Installed', Installed) and
+    (Installed = 1);
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+  if not WizardSilent() then
+  begin
+    if not IsWebView2Installed() then
+    begin
+      if MsgBox('Banix requires the Microsoft Edge WebView2 Runtime to display the console. Continue installation anyway? (Download at https://developer.microsoft.com/en-us/microsoft-edge/webview2/)', mbConfirmation, MB_YESNO) = IDNO then
+      begin
+        Result := False;
+        Exit;
+      end;
+    end;
+    if not IsVcRedistInstalled() then
+    begin
+      if MsgBox('Visual C++ 2015-2022 x64 Redistributable was not detected. Download from https://aka.ms/vs/17/release/vc_redist.x64.exe if Banix fails to launch. Continue?', mbConfirmation, MB_YESNO) = IDNO then
+      begin
+        Result := False;
+        Exit;
+      end;
+    end;
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;

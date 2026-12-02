@@ -40,6 +40,8 @@
   let diagOpen = false;
   let diagText = '';
   let diagCopied = false;
+  let reportStatus = '';
+  let updateStatus = '';
 
   let presets: string[] = [];
   let activePreset = '';
@@ -267,6 +269,39 @@
     setTimeout(() => {
       diagCopied = false;
     }, 2500);
+  }
+
+  async function onExportProblemReport() {
+    reportStatus = 'Creating problem report zip...';
+    try {
+      if (transport.exportProblemReport) {
+        const zipPath = await transport.exportProblemReport();
+        reportStatus = `Saved problem report: ${zipPath}`;
+      } else {
+        reportStatus = 'Problem report export requires desktop Tauri runtime.';
+      }
+    } catch (e) {
+      reportStatus = `Export failed: ${String(e)}`;
+    }
+  }
+
+  async function onCheckUpdates() {
+    updateStatus = 'Checking GitHub Releases...';
+    try {
+      const resp = await fetch('https://api.github.com/repos/Banisher2005/Banix/releases/latest', {
+        headers: { Accept: 'application/vnd.github+json' },
+      });
+      if (!resp.ok) {
+        updateStatus = `Release check unavailable (HTTP ${resp.status}).`;
+        return;
+      }
+      const data = (await resp.json()) as { tag_name?: string; html_url?: string };
+      updateStatus = data.tag_name
+        ? `Latest published release: ${data.tag_name}`
+        : 'You are on the latest release.';
+    } catch {
+      updateStatus = 'Could not reach GitHub Releases (offline or firewall).';
+    }
   }
 
   onMount(async () => {
@@ -686,10 +721,15 @@
           <button type="button" on:click={() => (diagOpen = false)}>Close</button>
         </header>
         <pre class="diag-pre">{diagText}</pre>
+        {#if reportStatus || updateStatus}
+          <p class="diag-note" data-testid="diag-status-note">{reportStatus || updateStatus}</p>
+        {/if}
         <footer class="diag-foot">
+          <button type="button" on:click={onCheckUpdates}>Check for updates</button>
           <button type="button" on:click={() => transport.openLogsFolder?.()}>
             Open Logs Folder
           </button>
+          <button type="button" on:click={onExportProblemReport}>Report a problem (.zip)</button>
           <button type="button" class="primary" on:click={copyDiagnostics}>
             {diagCopied ? 'Copied to Clipboard' : 'Copy diagnostics'}
           </button>
@@ -959,5 +999,12 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
+    flex-wrap: wrap;
+  }
+  .diag-note {
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--ok-text);
+    word-break: break-all;
   }
 </style>

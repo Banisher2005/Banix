@@ -67,8 +67,8 @@
 - [x] **P3.3** Run `>= 3` Playwright/WebView visual QA rounds at `1280x800`, `1024x680`, and `150%` DPI across all states, inspect screenshots ourselves, iterate & push improvements; save final PNGs to `docs/EVIDENCE/ui-*.png` and embed in `README.md`
 
 ### P4: First-Run, Install, Recovery & Diagnostics
-- [ ] **P4.1** Harden installer (`installer/banix.iss`): WebView2 & VC++ runtime check/bootstrapper hook, clean Start Menu/autostart, clean uninstall restoring default devices & removing artifacts
-- [ ] **P4.2** Daemon watchdog crash recovery + `kill -9` default-device restore test, in-app "Report a problem" zip exporter (logs + `doctor`), and optional read-only GitHub Releases update check (`docs/EVIDENCE/p4-*`); push
+- [x] **P4.1** Harden installer (`installer/banix.iss`): WebView2 & VC++ runtime check/bootstrapper hook, clean Start Menu/autostart, clean uninstall restoring default devices & removing artifacts
+- [x] **P4.2** Daemon watchdog crash recovery + `kill -9` default-device restore test, in-app "Report a problem" zip exporter (logs + `doctor`), and optional read-only GitHub Releases update check (`docs/EVIDENCE/p4-*`); push
 
 ### P5: Performance & 30-Minute Real-Device Soak
 - [ ] **P5.1** Execute host-safe 30-minute real-device soak (`>= 1800 s` at `48 kHz`), verify `xruns == 0` / clean `glitch-detect`, CPU `< 2%`, `banixd` idle RAM `< 25 MB`, UI close cleanup, and measure actual round-trip latencies vs budget in `docs/PERF.md` + `docs/EVIDENCE/p5-*`; push

@@ -274,8 +274,8 @@ fn open_logs_folder() -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-fn get_diagnostics() -> String {
+fn get_diagnostics_inner() -> String {
+    logger::log_line("INFO", "diag", "get_diagnostics step 1: pipe GetState");
     let pipe = pipe_client::effective_pipe_name();
     let shm = effective_shm_name();
     let state = pipe_client::send_pipe_request(
@@ -283,19 +283,43 @@ fn get_diagnostics() -> String {
         &serde_json::json!({ "v": 1, "id": "diag", "cmd": "GetState" }),
     );
     let meters = shm::read_shm_snapshot(&shm);
+    logger::log_line("INFO", "diag", "get_diagnostics step 2: spawning banixctl doctor");
     let mut doctor_out = String::new();
     if let Some(ctl) = resolve_sibling_exe("banixctl.exe") {
-        let mut cmd = std::process::Command::new(ctl);
-        cmd.args(["doctor", "--json"]);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000);
-        }
-        if let Ok(out) = cmd.output() {
-            doctor_out = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        static DOC_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let seq = DOC_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let logs_dir = banix_local_data_dir().join("logs");
+        let _ = std::fs::create_dir_all(&logs_dir);
+        let tmp_out = logs_dir.join(format!("doctor-{}-{seq}.tmp", std::process::id()));
+        if let Ok(file) = std::fs::File::create(&tmp_out) {
+            let mut cmd = std::process::Command::new(ctl);
+            cmd.args(["doctor", "--json"]);
+            cmd.stdin(std::process::Stdio::null());
+            cmd.stdout(std::process::Stdio::from(file));
+            cmd.stderr(std::process::Stdio::null());
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x0800_0000);
+            }
+            if let Ok(mut child) = cmd.spawn() {
+                for _ in 0..50 {
+                    if let Ok(Some(_)) = child.try_wait() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(80));
+                }
+                if let Ok(None) = child.try_wait() {
+                    logger::log_line("WARN", "diag", "banixctl doctor timed out after 4s; killing");
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+                doctor_out = std::fs::read_to_string(&tmp_out).unwrap_or_default().trim().to_string();
+            }
+            let _ = std::fs::remove_file(&tmp_out);
         }
     }
+    logger::log_line("INFO", "diag", "get_diagnostics step 3: serializing");
     serde_json::to_string_pretty(&serde_json::json!({
         "generated_at_unix_ms": std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -308,6 +332,158 @@ fn get_diagnostics() -> String {
         "doctor": serde_json::from_str::<Value>(&doctor_out).unwrap_or(Value::String(doctor_out)),
     }))
     .unwrap_or_else(|_| "{}".to_string())
+}
+
+#[tauri::command]
+async fn get_diagnostics() -> String {
+    tauri::async_runtime::spawn_blocking(get_diagnostics_inner)
+        .await
+        .unwrap_or_else(|e| serde_json::json!({ "error": e.to_string() }).to_string())
+}
+
+fn crc32_ieee(data: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in data {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            let mask = (crc & 1).wrapping_neg();
+            crc = (crc >> 1) ^ (0xEDB8_8320u32 & mask);
+        }
+    }
+    !crc
+}
+
+pub fn write_store_zip(dest: &std::path::Path, entries: &[(&str, &[u8])]) -> Result<(), String> {
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let mut buf = Vec::new();
+    let mut central = Vec::new();
+    for &(name, data) in entries {
+        let name_bytes = name.as_bytes();
+        let crc = crc32_ieee(data);
+        let size = data.len() as u32;
+        let offset = buf.len() as u32;
+
+        // Local file header (Store method = 0)
+        buf.extend_from_slice(&0x0403_4B50u32.to_le_bytes());
+        buf.extend_from_slice(&20u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&crc.to_le_bytes());
+        buf.extend_from_slice(&size.to_le_bytes());
+        buf.extend_from_slice(&size.to_le_bytes());
+        buf.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(name_bytes);
+        buf.extend_from_slice(data);
+
+        // Central directory header
+        central.extend_from_slice(&0x0201_4B50u32.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&crc.to_le_bytes());
+        central.extend_from_slice(&size.to_le_bytes());
+        central.extend_from_slice(&size.to_le_bytes());
+        central.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u32.to_le_bytes());
+        central.extend_from_slice(&offset.to_le_bytes());
+        central.extend_from_slice(name_bytes);
+    }
+
+    let cd_offset = buf.len() as u32;
+    let cd_size = central.len() as u32;
+    let count = entries.len() as u16;
+    buf.extend_from_slice(&central);
+
+    // End of central directory record
+    buf.extend_from_slice(&0x0605_4B50u32.to_le_bytes());
+    buf.extend_from_slice(&0u16.to_le_bytes());
+    buf.extend_from_slice(&0u16.to_le_bytes());
+    buf.extend_from_slice(&count.to_le_bytes());
+    buf.extend_from_slice(&count.to_le_bytes());
+    buf.extend_from_slice(&cd_size.to_le_bytes());
+    buf.extend_from_slice(&cd_offset.to_le_bytes());
+    buf.extend_from_slice(&0u16.to_le_bytes());
+
+    std::fs::write(dest, &buf).map_err(|e| e.to_string())
+}
+
+fn redact_pii(text: &str) -> String {
+    let mut out = text.to_string();
+    for var in ["USERNAME", "USER", "USERPROFILE"] {
+        if let Ok(val) = std::env::var(var) {
+            let trimmed = val.trim();
+            if trimmed.len() >= 2 {
+                out = out.replace(trimmed, if var == "USERPROFILE" { "%USERPROFILE%" } else { "%USER%" });
+            }
+        }
+    }
+    out
+}
+
+fn read_tail_redacted(path: &std::path::Path, max_bytes: usize) -> Vec<u8> {
+    let Ok(raw) = std::fs::read(path) else {
+        return Vec::new();
+    };
+    let slice = if raw.len() > max_bytes {
+        &raw[raw.len() - max_bytes..]
+    } else {
+        &raw[..]
+    };
+    redact_pii(&String::from_utf8_lossy(slice)).into_bytes()
+}
+
+pub fn export_problem_report_to(reports_dir: &std::path::Path) -> Result<String, String> {
+    logger::log_line("INFO", "diag", "export_problem_report starting");
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let zip_path = reports_dir.join(format!("Banix-Problem-Report-{ts}.zip"));
+    let diag_bytes = redact_pii(&get_diagnostics_inner()).into_bytes();
+    let logs_dir = banix_local_data_dir().join("logs");
+    let d_log = read_tail_redacted(&logs_dir.join("banixd.log"), 512 * 1024);
+    let ui_log = read_tail_redacted(&logs_dir.join("banix-ui.log"), 256 * 1024);
+    let ctl_log = read_tail_redacted(&logs_dir.join("banixctl.log"), 128 * 1024);
+    let wd_log = read_tail_redacted(&logs_dir.join("banix-watchdog.log"), 128 * 1024);
+
+    let mut entries: Vec<(&str, &[u8])> = vec![("diagnostics.json", &diag_bytes)];
+    if !d_log.is_empty() { entries.push(("logs/banixd.log", &d_log)); }
+    if !ui_log.is_empty() { entries.push(("logs/banix-ui.log", &ui_log)); }
+    if !ctl_log.is_empty() { entries.push(("logs/banixctl.log", &ctl_log)); }
+    if !wd_log.is_empty() { entries.push(("logs/banix-watchdog.log", &wd_log)); }
+
+    write_store_zip(&zip_path, &entries)?;
+    logger::log_line("INFO", "diag", &format!("export_problem_report saved {}", zip_path.display()));
+    Ok(zip_path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+async fn export_problem_report() -> Result<String, String> {
+    let path = tauri::async_runtime::spawn_blocking(|| {
+        let reports_dir = banix_local_data_dir().join("reports");
+        export_problem_report_to(&reports_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    #[cfg(windows)]
+    if std::env::var("BANIX_NO_EXPLORER").ok().as_deref() != Some("1") {
+        let _ = std::process::Command::new("explorer.exe")
+            .args(["/select,", &path])
+            .spawn();
+    }
+    Ok(path)
 }
 
 pub fn run() {
@@ -325,6 +501,7 @@ pub fn run() {
             open_external_url,
             open_logs_folder,
             get_diagnostics,
+            export_problem_report,
             start_engine
         ])
         .setup(move |app| {
@@ -392,5 +569,21 @@ mod tests {
         let resolved = resolve_banixd_path();
         std::env::remove_var("BANIXD_PATH");
         assert_eq!(resolved.as_deref(), Some(exe.as_path()));
+    }
+
+    #[test]
+    fn write_store_zip_produces_valid_archive_header_and_eocd() {
+        let dir = std::env::temp_dir().join("banix_zip_unit_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        let zip_path = dir.join("report.zip");
+        write_store_zip(
+            &zip_path,
+            &[("diagnostics.json", br#"{"ok":true}"#), ("logs/a.log", b"hello")],
+        )
+        .unwrap();
+        let bytes = std::fs::read(&zip_path).unwrap();
+        assert_eq!(&bytes[0..4], b"PK\x03\x04");
+        assert!(bytes.windows(4).any(|w| w == b"PK\x05\x06"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

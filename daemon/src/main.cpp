@@ -292,12 +292,80 @@ void runTrayThread(TrayContext* ctx) {
   UnregisterClassW(wc.lpszClassName, hInst);
 }
 
+int runWatchdog(int argc, char** argv) {
+  banix::ipc::FileLogger::instance().init("banix-watchdog");
+  banix::ipc::FileLogger::instance().info("watchdog", "Banix crash watchdog started");
+
+  wchar_t exePath[MAX_PATH]{};
+  if (GetModuleFileNameW(nullptr, exePath, MAX_PATH) == 0) {
+    return 1;
+  }
+
+  std::wstring baseCmd = std::wstring(L"\"") + exePath + L"\"";
+  for (int i = 1; i < argc; ++i) {
+    const std::string arg = argv[i];
+    if (arg == "--watchdog") continue;
+    baseCmd += L" \"";
+    baseCmd += utf8ToWide(arg);
+    baseCmd += L"\"";
+  }
+
+  int rapidCrashes = 0;
+  auto windowStart = std::chrono::steady_clock::now();
+  while (true) {
+    std::wstring cmdCopy = baseCmd;
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, cmdCopy.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+                        nullptr, nullptr, &si, &pi)) {
+      banix::ipc::FileLogger::instance().error("watchdog", "Failed to spawn banixd child");
+      return 1;
+    }
+
+    banix::ipc::FileLogger::instance().info("watchdog",
+                                            "Monitoring child pid=" + std::to_string(pi.dwProcessId));
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD exitCode = 1;
+    GetExitCodeProcess(pi.hProcess, &exitCode);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+
+    // Always verify default audio endpoints are safe after child exit
+    {
+      banix::platform::Win32DefaultDeviceBackend backend;
+      banix::platform::DefaultDeviceGuard::recoverFromCrashBackup(backend, defaultBackupPath());
+    }
+
+    if (exitCode == 0) {
+      banix::ipc::FileLogger::instance().info("watchdog", "Child exited cleanly (code 0); stopping watchdog");
+      return 0;
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    if (now - windowStart > std::chrono::seconds(30)) {
+      windowStart = now;
+      rapidCrashes = 0;
+    }
+    ++rapidCrashes;
+    banix::ipc::FileLogger::instance().warn(
+        "watchdog", "Child terminated abnormally exit=" + std::to_string(exitCode) +
+                        " crashCount=" + std::to_string(rapidCrashes));
+    if (rapidCrashes > 5) {
+      banix::ipc::FileLogger::instance().error("watchdog", "Too many rapid crashes; halting respawn");
+      return 1;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(350));
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   bool headless = false;
   bool synthetic = false;
   bool noAutoDevices = false;
+  bool watchdog = false;
   std::wstring pipeName = BANIX_PIPE_DEFAULT_NAME;
   std::wstring shmName = BANIX_SHM_DEFAULT_NAME;
   std::filesystem::path presetDir = banix::ipc::PresetStore::defaultPresetsDir();
@@ -310,7 +378,9 @@ int main(int argc, char** argv) {
       return true;
     };
     std::string v;
-    if (arg == "--headless") {
+    if (arg == "--watchdog") {
+      watchdog = true;
+    } else if (arg == "--headless") {
       headless = true;
     } else if (arg == "--synthetic") {
       synthetic = true;
@@ -334,6 +404,10 @@ int main(int argc, char** argv) {
       std::cerr << "Unknown argument: " << arg << "\n";
       return 2;
     }
+  }
+
+  if (watchdog) {
+    return runWatchdog(argc, argv);
   }
 
   banix::ipc::FileLogger::instance().init("banixd");

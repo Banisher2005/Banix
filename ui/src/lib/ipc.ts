@@ -112,6 +112,7 @@ export interface BanixIpcTransport {
   openMicPrivacySettings(): Promise<void>;
   startEngine?(): Promise<Record<string, unknown>>;
   getDiagnostics?(): Promise<string>;
+  exportProblemReport?(): Promise<string>;
   openLogsFolder?(): Promise<void>;
   openExternalUrl?(url: string): Promise<void>;
 }
@@ -148,6 +149,13 @@ export const tauriTransport: BanixIpcTransport = {
     }
     const { invoke } = await import('@tauri-apps/api/core');
     return await invoke<string>('get_diagnostics');
+  },
+  async exportProblemReport() {
+    if (!isTauri()) {
+      throw new Error('Desktop app required to export zip bundle.');
+    }
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<string>('export_problem_report');
   },
   async openLogsFolder() {
     if (!isTauri()) return;
