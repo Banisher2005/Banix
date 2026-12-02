@@ -1,8 +1,8 @@
 ; Banix Windows Installer (Inno Setup 6)
-; Compiles with: iscc /DMyAppVersion=0.1.0-preview /DStagingDir=... installer\banix.iss
+; Compiles with: iscc /DMyAppVersion=0.2.0-preview /DStagingDir=... installer\banix.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.0-preview"
+  #define MyAppVersion "0.2.0-preview"
 #endif
 #ifndef StagingDir
   #define StagingDir "..\dist-staging"

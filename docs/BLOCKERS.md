@@ -1,31 +1,44 @@
 # Banix Blockers & Human-Only Action Items
 
-## Human-Only Items (Milestone 1)
+All core audio routing, UI redesign, installer/watchdog hardening, 30-minute soak telemetry, and GitHub CI items for **`v0.2.0-preview` (No-Driver Edition)** are complete and verified. Only host-desktop permissions/session items and future kernel-driver release tasks remain human-only.
 
-### H-001: Real-Hardware 30-Minute Soak & Listening Test with VB-Cable
-- **Why human-only:** Requires physical microphone (with desktop app microphone access enabled in Windows Privacy), installed VB-Cable virtual device (not currently present per `probe-wasapi`), and audible/hardware listening verification without altering host Windows settings programmatically.
-- **Exact steps to run:**
-  1. Ensure **VB-Cable** is installed and **Microphone access for desktop apps** is enabled (`ms-settings:privacy-microphone`; `probe-wasapi` currently sees `0x80070005` `E_ACCESSDENIED` on `Microphone Array (AMD Audio Device)`).
-  2. Set physical mic to `44.1 kHz` and target playback endpoint to `48 kHz` in Windows Sound settings.
-  3. Run the single-script hardware soak helper (first without args to list endpoints, then with your endpoint IDs/names while playing a `1000 Hz` sine tone):
+## Host Environment Items (Optional Local Verification)
+
+### H-001: Windows Desktop App Microphone Privacy Toggle
+- **Why human-only:** Windows privacy policy blocks programmatic override of *Let desktop apps access your microphone*; on this build host `Microphone Array (AMD Audio Device)` returns `0x80070005` (`E_ACCESSDENIED`) until enabled interactively by the user.
+- **Exact steps to enable & verify:**
+  1. Open `ms-settings:privacy-microphone` (**Settings -> Privacy & security -> Microphone**).
+  2. Turn ON **Microphone access** and **Let desktop apps access your microphone**.
+  3. Verify `banixctl doctor` reports `[PASS] mic_permission`:
      ```powershell
-     .\scripts\run-m1-hw-soak.ps1
-     .\scripts\run-m1-hw-soak.ps1 -Mic "<MIC_ID_OR_NAME>" -AppEndpoint "<APP_RENDER_ID_OR_NAME>" -Out "CABLE Input" -DurationSec 1800
+     .\build\release\cli\banixctl.exe doctor
      ```
-  4. Test hot-unplugging the USB mic mid-run and confirm `banixctl` continues rendering app audio with zero crashes.
 
-### H-002: Remote GitHub Actions CI Run
-- **Why human-only / policy boundary:** Local CI build & tests run via `scripts\verify-m1.ps1`, while triggering `.github/workflows/ci.yml` on GitHub requires pushing commits to `origin` (`https://github.com/Banisher2005/Banix.git`).
-- **Exact steps to run:**
+### H-002: Active Console Session Required for Live Loopback Amplitude Checks
+- **Why human-only:** Windows Audio Engine (`audiodg.exe`) zeroes cross-process loopback and render mixing when a user session is in `WTSDisconnected` state during Fast User Switching (e.g., another Windows account holds the physical console). Hardware `IAudioClient3` callbacks and `xruns_delta == 0` still verify cleanly, while non-zero loopback WAV capture requires running from the active desktop session.
+- **Exact steps to run live real-device WAV E2E + soak when signed into the desktop:**
   ```powershell
-  git push -u origin main
-  gh run watch
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-all.ps1 -Preset release
   ```
 
-## Future Milestone Human-Only Items (`v0.2.0` Virtual Driver)
-- **H-003 (M2 — Driver Unbuilt Locally):** **WDK not installed on build host** (`Windows Kits\10\Include\10.0.26100.0\km` absent). All driver source, cyclic `Mic Feed -> Banix Mic` header/implementation, HVCI-safe `banixdrv.vcxproj`, x64/ARM64 `banixdrv.inf`, `docs/signing.md`, `scripts/testsign-vm.ps1`, and `scripts/attest-submit.ps1` are in place. To compile `banixdrv.sys`:
-  1. Install WDK `10.0.26100.0` matching VS 2022/2026 Build Tools + Specter-mitigated MSVC libs.
-  2. Build `msbuild driver\src\banixdrv.vcxproj /p:Configuration=Release /p:Platform=x64` (and `ARM64`).
-- **H-004 (M2):** EV code-signing certificate acquisition & Microsoft Hardware Dev Center registration (see `docs/signing.md`).
-- **H-005 (M2):** Hyper-V test VM provisioning (`.\scripts\testsign-vm.ps1 -Package`), test-signed driver install (`pnputil /add-driver banixdrv.inf /install`), reboot, Driver Verifier + HVCI check, and OBS/Discord listening verification.
-- **H-006 (M2):** Driver CAB attestation submission on Hardware Dev Center (`.\scripts\attest-submit.ps1`) and WHQL release for `v0.2.0`.
+---
+
+## Future `v0.2.0` Kernel Driver Edition Human-Only Items
+
+### H-003: WDK `10.0.26100.0` Driver Compilation (`banixdrv.sys`)
+- **Why human-only:** Windows Driver Kit (`Windows Kits\10\Include\10.0.26100.0\km`) is not installed on the build host. Driver source, HVCI/Spectre project (`driver\src\banixdrv.vcxproj`), x64/ARM64 INF (`driver\src\banixdrv.inf`), [`docs/signing.md`](signing.md), `scripts\testsign-vm.ps1`, and `scripts\attest-submit.ps1` are ready in the repository.
+- **Exact steps:**
+  1. Install WDK `10.0.26100.0` + Spectre-mitigated MSVC libraries.
+  2. Build:
+     ```powershell
+     msbuild driver\src\banixdrv.vcxproj /p:Configuration=Release /p:Platform=x64
+     ```
+
+### H-004: EV Code-Signing Certificate & Microsoft Hardware Dev Center Account
+- **Why human-only:** Requires commercial identity verification, hardware token / cloud HSM EV certificate, and Microsoft Partner Center / Hardware Dev Center registration (see [`docs/signing.md`](signing.md)).
+
+### H-005: Hyper-V Test VM Driver Install, Reboot, HVCI & Listening Check
+- **Why human-only:** Requires elevated VM/kernel test-signing, Driver Verifier, reboot, and physical OBS/Discord listening verification (`.\scripts\testsign-vm.ps1 -Package`).
+
+### H-006: WHQL Attestation Submission (`banixdrv.cab`)
+- **Why human-only:** Requires signed EV CAB submission and Microsoft attestation counter-signing (`.\scripts\attest-submit.ps1`).

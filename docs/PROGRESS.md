@@ -74,4 +74,4 @@
 - [x] **P5.1** Execute host-safe 30-minute real-device soak (`>= 1800 s` at `48 kHz`), verify `xruns == 0` / clean `glitch-detect`, CPU `< 2%`, `banixd` idle RAM `< 25 MB`, UI close cleanup, and measure actual round-trip latencies vs budget in `docs/PERF.md` + `docs/EVIDENCE/p5-*`; push
 
 ### P6: Production Release Engineering (`v0.2.0-preview`) & Final Docs
-- [ ] **P6.1** Complete production `README.md` (screenshots, 2-min quick start, VB-Cable guide, FAQ, honest limits, uninstall), notices, verified `verify-all.ps1` + `release-dry-run.ps1`, green CI & published GitHub Release `v0.2.0-preview` (`Banix-Setup-0.2.0-preview.exe`, portable `.zip`, `SHA256SUMS.txt`), clean `docs/BLOCKERS.md`
+- [x] **P6.1** Complete production `README.md` (screenshots, 2-min quick start, VB-Cable guide, FAQ, honest limits, uninstall), notices, verified `verify-all.ps1` + `release-dry-run.ps1`, green CI & published GitHub Release `v0.2.0-preview` (`Banix-Setup-0.2.0-preview.exe`, portable `.zip`, `SHA256SUMS.txt`), clean `docs/BLOCKERS.md`

@@ -26,4 +26,4 @@ Banix incorporates or dynamically links the following open-source projects:
 
 6. **Microsoft SysVAD Audio Sample Architecture**
    - License: Microsoft Public License (MS-PL)
-   - Integration: Kernel virtual cable driver blueprint in `driver/` (for `v0.2.0` driver edition; `v0.1.0-preview` ships without kernel drivers).
+   - Integration: Kernel virtual cable driver blueprint in `driver/` (for the upcoming kernel driver edition; `v0.2.0-preview` ships without kernel drivers).
