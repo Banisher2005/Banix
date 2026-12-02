@@ -129,11 +129,15 @@ describe('Banix Console UI', () => {
     expect(transport.openMicPrivacySettings).toHaveBeenCalledTimes(1);
   });
 
-  it('opens 3-step First-Run Wizard and walks through completion cleanly', async () => {
+  it('opens Simple Mode clean without a blocking wizard and opens Setup Guide on click', async () => {
     localStorage.removeItem('banix.wizardDone');
     const transport = makeMockTransport(false);
     render(App, { props: { transport, skipWizardOnMount: false } });
 
+    await screen.findByTestId('simple-mode');
+    expect(screen.queryByTestId('setup-wizard')).toBeNull();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Setup guide' }));
     await screen.findByTestId('setup-wizard');
     await fireEvent.click(screen.getByRole('button', { name: 'Next Step' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Next Step' }));

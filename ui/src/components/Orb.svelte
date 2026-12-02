@@ -130,6 +130,7 @@
       });
       const mesh = new Mesh(gl, { geometry, program });
 
+      let lastStateKey = '';
       const tick = (now: number) => {
         if (reducedMotion) {
           program.uniforms.uLevel.value = micError ? 0 : Math.min(1, level);
@@ -139,18 +140,25 @@
           return;
         }
         rafId = requestAnimationFrame(tick);
-        if (lastTs > 0 && now - lastTs < 33) return;
-        const dt = lastTs > 0 ? Math.min(0.1, (now - lastTs) / 1000) : 0.033;
+        if (lastTs > 0 && now - lastTs < 40) return;
+        const dt = lastTs > 0 ? Math.min(0.1, (now - lastTs) / 1000) : 0.04;
         lastTs = now;
         const clamped = micError ? 0 : Math.max(0, Math.min(1, level * 1.9));
+        const errVal = micError ? 1 : 0;
+        const muteVal = muted ? 1 : 0;
+        const stateKey = clamped < 0.002 ? `idle:${errVal}:${muteVal}:${hue}` : 'active';
+        if (stateKey === lastStateKey && stateKey.startsWith('idle:')) {
+          return;
+        }
+        lastStateKey = stateKey;
         // Only rotate fluid when live sound is present
         phaseTime += dt * (clamped > 0.01 ? 0.5 + clamped * 2.2 : 0);
 
         program.uniforms.uTime.value = phaseTime;
         program.uniforms.uLevel.value = clamped;
         program.uniforms.uHue.value = hue;
-        program.uniforms.uError.value = micError ? 1 : 0;
-        program.uniforms.uMuted.value = muted ? 1 : 0;
+        program.uniforms.uError.value = errVal;
+        program.uniforms.uMuted.value = muteVal;
         renderer.render({ scene: mesh });
       };
       rafId = requestAnimationFrame(tick);

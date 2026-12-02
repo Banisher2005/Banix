@@ -97,6 +97,11 @@
 
   async function onCopyCableName() {
     press('copy-cable');
+    copiedName = true;
+    if (copyTimer) clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      copiedName = false;
+    }, 1500);
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       try {
         await navigator.clipboard.writeText(CABLE_MIC_NAME);
@@ -104,11 +109,6 @@
         // Ignore clipboard errors in non-HTTPS contexts
       }
     }
-    copiedName = true;
-    if (copyTimer) clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => {
-      copiedName = false;
-    }, 1500);
   }
 </script>
 
@@ -152,6 +152,7 @@
           <button
             type="button"
             class="ctrl-btn accent"
+            data-testid="mic-fix-btn"
             on:click={() => dispatch('openMicSettings')}
           >
             Open Windows mic settings
@@ -485,18 +486,19 @@
     75% { transform: translateX(3px); }
   }
   .ctrl-btn.is-on {
-    background: rgba(56, 189, 248, 0.18);
-    border-color: rgba(56, 189, 248, 0.65);
+    background: rgba(14, 42, 60, 0.84);
+    border-color: rgba(56, 189, 248, 0.72);
+    color: #eef9ff;
   }
   .ctrl-btn.is-danger {
-    background: rgba(239, 91, 107, 0.22);
+    background: rgba(74, 22, 30, 0.86);
     border-color: #ef5b6b;
     color: #ffe2e6;
   }
   .ctrl-btn.accent {
-    background: rgba(56, 189, 248, 0.22);
+    background: rgba(12, 46, 68, 0.88);
     border-color: #38bdf8;
-    color: #e8f7ff;
+    color: #f0f9ff;
     font-weight: 600;
   }
   .toggle-card {
@@ -596,6 +598,24 @@
   .last-btns {
     display: flex;
     gap: 8px;
+  }
+  @media (max-height: 660px) {
+    .simple-root {
+      gap: 10px;
+    }
+    .simple-grid {
+      gap: 10px;
+    }
+    .right-stack {
+      gap: 10px;
+    }
+    .glass-card {
+      padding: 12px 14px;
+      gap: 8px;
+    }
+    .last-step {
+      padding: 9px 14px;
+    }
   }
   @media (max-width: 880px) {
     .simple-grid,

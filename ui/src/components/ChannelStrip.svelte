@@ -62,6 +62,7 @@
   function onDragOver(e: DragEvent) {
     if (index === 0) return; // Mic strip takes microphone hardware, not app drops
     e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
     dropHover = true;
   }
 
@@ -87,6 +88,7 @@
   class:muted
   class:drop-hover={dropHover}
   data-testid={`channel-strip-${index}`}
+  on:dragenter={onDragOver}
   on:dragover={onDragOver}
   on:dragleave={() => (dropHover = false)}
   on:drop={onDrop}

@@ -38,8 +38,11 @@
       pid: session.pid,
       exe: session.display_name || session.name || `PID ${session.pid}`,
     });
-    e.dataTransfer?.setData('application/x-banix-app', payload);
-    e.dataTransfer?.setData('text/plain', payload);
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'copyMove';
+      e.dataTransfer.setData('application/x-banix-app', payload);
+      e.dataTransfer.setData('text/plain', payload);
+    }
   }
 </script>
 
@@ -170,6 +173,8 @@
     font-size: 12px;
     color: var(--text-primary);
     cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
   }
   .session-row:active {
     cursor: grabbing;

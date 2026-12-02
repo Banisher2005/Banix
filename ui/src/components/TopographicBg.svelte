@@ -225,8 +225,8 @@
           lastDrawMs = now;
           return;
         }
-        // Cap strictly at 30 fps (>= 33.3 ms) for < 3% idle CPU
-        if (lastDrawMs > 0 && now - lastDrawMs < 33) {
+        // Cap cleanly at ~20 fps (>= 49 ms) for < 3% idle CPU
+        if (lastDrawMs > 0 && now - lastDrawMs < 49) {
           return;
         }
         const dt = lastDrawMs > 0 ? Math.min(0.1, (now - lastDrawMs) / 1000) : 0.033;

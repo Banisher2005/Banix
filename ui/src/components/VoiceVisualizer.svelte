@@ -24,6 +24,7 @@
   let smoothBands: number[] = Array(32).fill(0);
   let rafId = 0;
   let lastFrameTs = 0;
+  let reducedMotion = false;
 
   function loadStyle() {
     if (typeof localStorage === 'undefined') return;
@@ -55,15 +56,19 @@
     const coef = target > smoothLevel ? attack : release;
     smoothLevel += (target - smoothLevel) * coef;
 
-    for (let i = 0; i < 32; i++) {
-      const bTarget = micError ? 0 : Math.max(0, Math.min(1, bands[i] ?? target));
-      const bCoef = bTarget > smoothBands[i] ? attack : release;
-      smoothBands[i] += (bTarget - smoothBands[i]) * bCoef;
+    if (style !== 'orb') {
+      for (let i = 0; i < 32; i++) {
+        const bTarget = micError ? 0 : Math.max(0, Math.min(1, bands[i] ?? target));
+        const bCoef = bTarget > smoothBands[i] ? attack : release;
+        smoothBands[i] += (bTarget - smoothBands[i]) * bCoef;
+      }
     }
   }
 
   function draw(now: number) {
-    rafId = requestAnimationFrame(draw);
+    if (!reducedMotion) {
+      rafId = requestAnimationFrame(draw);
+    }
     if (lastFrameTs > 0 && now - lastFrameTs < 33) return;
     const dt = lastFrameTs > 0 ? Math.min(100, now - lastFrameTs) : 33;
     lastFrameTs = now;
@@ -162,7 +167,12 @@
 
   onMount(() => {
     loadStyle();
-    rafId = requestAnimationFrame(draw);
+    reducedMotion = typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+    if (reducedMotion) {
+      draw(0);
+    } else {
+      rafId = requestAnimationFrame(draw);
+    }
   });
 
   onDestroy(() => {
@@ -177,11 +187,10 @@
     {:else}
       <canvas bind:this={canvas} width="420" height="158" class="viz-canvas" aria-hidden="true"></canvas>
     {/if}
+    {#if micError}
+      <div class="mic-off-badge" aria-hidden="true">Mic off</div>
+    {/if}
   </div>
-
-  {#if micError}
-    <div class="mic-off-badge" aria-hidden="true">Mic off</div>
-  {/if}
 
   <div class="style-seg" role="radiogroup" aria-label="Visualizer style">
     {#each STYLES as s}
@@ -205,10 +214,13 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
+    flex: 1;
     gap: 10px;
     padding: 8px 0 4px;
   }
   .viz-stage {
+    position: relative;
     width: 100%;
     max-width: 420px;
     height: 158px;
@@ -226,11 +238,14 @@
   }
   .mic-off-badge {
     position: absolute;
-    top: 66px;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
     padding: 4px 10px;
     border-radius: 999px;
-    background: rgba(16, 18, 22, 0.85);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(16, 18, 22, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.16);
     color: var(--text-secondary);
     font-size: 12px;
     font-weight: 600;
@@ -261,5 +276,15 @@
     background: rgba(56, 189, 248, 0.16);
     border-color: rgba(56, 189, 248, 0.55);
     color: var(--text-primary);
+  }
+  @media (max-height: 660px) {
+    .viz-wrap {
+      padding: 2px 0;
+      gap: 6px;
+    }
+    .viz-stage,
+    .viz-canvas {
+      height: 124px;
+    }
   }
 </style>

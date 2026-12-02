@@ -26,7 +26,7 @@ export function createMockDaemonTransport(): MockDaemonController {
   let micToHeadphones = false;
   let musicToB1 = true;
   let voiceClarity = true;
-  let musicAppPid = 4242;
+  const appChannels: Record<number, number> = { 4242: 4 };
   let activePreset = 'default';
   let selectedMicId = '{mock-mic-1}';
   let a1DeviceId = btMode ? '{mock-bt-buds}' : '{mock-wired-sp}';
@@ -190,7 +190,7 @@ export function createMockDaemonTransport(): MockDaemonController {
             sessions:
               params.get('mockEmptyApps') === '1'
                 ? []
-                : sessions.map((s) => ({ ...s, channel: s.pid === musicAppPid ? 4 : -1 })),
+                : sessions.map((s) => ({ ...s, channel: appChannels[s.pid] ?? -1 })),
           },
         };
       }
@@ -244,7 +244,9 @@ export function createMockDaemonTransport(): MockDaemonController {
       }
 
       if (cmd === 'AssignApp') {
-        if (typeof args.pid === 'number') musicAppPid = args.pid;
+        if (typeof args.pid === 'number' && typeof args.channel === 'number') {
+          appChannels[args.pid] = args.channel;
+        }
         stateGen++;
         return { ok: true, data: {} };
       }

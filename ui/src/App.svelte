@@ -459,7 +459,7 @@
       }
     }
 
-    if (connected && !skipWizardOnMount && typeof localStorage !== 'undefined') {
+    if (connected && !skipWizardOnMount && viewMode === 'nerds' && typeof localStorage !== 'undefined') {
       try {
         if (localStorage.getItem('banix.wizardDone') !== '1') {
           wizardOpen = true;
@@ -701,8 +701,8 @@
     }
   }
 
-  function appsForChannel(chIdx: number): string[] {
-    return apps.filter((a) => a.channel === chIdx).map((a) => a.exe);
+  function appsForChannel(chIdx: number, list: AppAssignment[]): string[] {
+    return list.filter((a) => a.channel === chIdx).map((a) => a.exe);
   }
 
   $: mediaSource = sources.find((s) => s.index === 4);
@@ -941,7 +941,7 @@
               {routes}
               {pendingKeys}
               {errorKeys}
-              assignedApps={appsForChannel(src.index)}
+              assignedApps={appsForChannel(src.index, apps)}
               on:gainChange={onGainChange}
               on:muteToggle={onMuteToggle}
               on:soloToggle={onSoloToggle}
