@@ -1,0 +1,317 @@
+import type { BanixIpcTransport, MetersSnapshot } from './ipc';
+
+export interface MockDaemonController {
+  transport: BanixIpcTransport;
+  getMeters: () => MetersSnapshot;
+  dispose: () => void;
+}
+
+/**
+ * Dev-only mock daemon activated strictly via `?mock=1` when `import.meta.env.DEV` is true.
+ * Stripped completely out of production release bundles by Vite dead-code elimination.
+ */
+export function createMockDaemonTransport(): MockDaemonController {
+  const params =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+  const micMode = params.get('mockMic') ?? 'ok';
+  const rejectMode = params.get('mockReject') === '1';
+  const btMode = params.get('mockBt') !== '0';
+
+  let standby = false;
+  let stateGen = 1;
+  let seq = 1;
+  let micMuted = false;
+  let musicMuted = false;
+  let musicGainDb = -6;
+  let micToHeadphones = false;
+  let musicToB1 = true;
+  let voiceClarity = true;
+  let musicAppPid = 4242;
+  let activePreset = 'default';
+  let selectedMicId = '{mock-mic-1}';
+  let a1DeviceId = btMode ? '{mock-bt-buds}' : '{mock-wired-sp}';
+
+  const micBands = Array(32).fill(0);
+  const startMs = Date.now();
+
+  const devices = [
+    {
+      id: '{mock-bt-buds}',
+      name: 'Headphones (OnePlus Nord Buds 3)',
+      flow: 'render',
+      sample_rate: 48000,
+      channels: 2,
+      default_console: btMode,
+      is_bluetooth: true,
+    },
+    {
+      id: '{mock-wired-sp}',
+      name: 'Speakers (USB Audio)',
+      flow: 'render',
+      sample_rate: 48000,
+      channels: 2,
+      default_console: !btMode,
+      is_bluetooth: false,
+    },
+    {
+      id: '{mock-cable-in}',
+      name: 'CABLE Input (VB-Audio Virtual Cable)',
+      flow: 'render',
+      sample_rate: 48000,
+      channels: 2,
+      default_console: false,
+      is_bluetooth: false,
+    },
+    {
+      id: '{mock-mic-1}',
+      name: 'Microphone Array (AMD Audio Device)',
+      flow: 'capture',
+      sample_rate: 48000,
+      channels: 2,
+      default_console: true,
+      is_bluetooth: false,
+    },
+    {
+      id: '{mock-cable-out}',
+      name: 'CABLE Output (VB-Audio Virtual Cable)',
+      flow: 'capture',
+      sample_rate: 48000,
+      channels: 2,
+      default_console: false,
+      is_bluetooth: false,
+    },
+  ];
+
+  const sessions = [
+    {
+      pid: 4242,
+      name: 'Spotify.exe',
+      display_name: 'Spotify',
+      endpoint_id: a1DeviceId,
+      active: true,
+      channel: 4,
+    },
+    {
+      pid: 7788,
+      name: 'brave.exe',
+      display_name: 'Brave Browser',
+      endpoint_id: a1DeviceId,
+      active: true,
+      channel: -1,
+    },
+  ];
+
+  const transport: BanixIpcTransport = {
+    async sendCommand(cmd: string, args: Record<string, unknown> = {}) {
+      await new Promise((r) => setTimeout(r, 35));
+
+      if (rejectMode && (cmd === 'SetRoute' || cmd === 'SetMute' || cmd === 'SetMicChain')) {
+        return { ok: false, error: 'loop_detected' };
+      }
+
+      if (cmd === 'GetState') {
+        const micStatusDetail =
+          micMode === 'access_denied'
+            ? 'Windows is blocking your microphone'
+            : micMode === 'in_use'
+              ? 'Another app is using your microphone'
+              : micMode === 'muted'
+                ? 'Microphone is muted in Windows Sound settings'
+                : micMode === 'no_device'
+                  ? 'No microphone detected'
+                  : '';
+        return {
+          ok: true,
+          data: {
+            active_preset: activePreset,
+            standby,
+            state_gen: stateGen,
+            mic_privacy_denied: micMode === 'access_denied',
+            mic_status: micMode,
+            mic_status_detail: micStatusDetail,
+            driver_mode: params.get('mockCable') === '0' ? 'no_driver' : 'compatible_cable',
+            sources: [
+              { index: 0, role: 0, gain_db: 0, muted: micMuted, active: !standby },
+              { index: 1, role: 1, gain_db: 0, muted: false, active: false },
+              { index: 2, role: 2, gain_db: 0, muted: false, active: false },
+              { index: 3, role: 3, gain_db: 0, muted: false, active: false },
+              { index: 4, role: 4, gain_db: musicGainDb, muted: musicMuted, active: !standby },
+              { index: 5, role: 5, gain_db: 0, muted: false, active: false },
+            ],
+            buses: [
+              { index: 0, gain_db: 0, muted: false, active: !standby, delay_ms: 0, device_id: a1DeviceId },
+              { index: 1, gain_db: 0, muted: false, active: false, delay_ms: 0, device_id: '' },
+              { index: 2, gain_db: 0, muted: false, active: !standby, delay_ms: 0, device_id: '{mock-cable-in}' },
+              { index: 3, gain_db: 0, muted: false, active: false, delay_ms: 0, device_id: '' },
+            ],
+            routes: [
+              { src: 0, bus: 0, gain_db: 0, enabled: micToHeadphones },
+              { src: 0, bus: 2, gain_db: 0, enabled: true },
+              { src: 4, bus: 2, gain_db: 0, enabled: musicToB1 },
+            ],
+            source_bindings: [
+              {
+                index: 0,
+                kind: 1,
+                device_id: selectedMicId,
+                pid: 0,
+                active: micMode === 'ok' && !standby,
+                diagnostic: micMode === 'access_denied' ? 'mic_access_denied' : '',
+                device_lost: false,
+              },
+            ],
+            mic_chain: {
+              hpf_enabled: true,
+              hpf_hz: 80,
+              rnnoise_enabled: voiceClarity,
+              gate_enabled: true,
+              gate_open_db: -45,
+              gate_close_db: -50,
+              comp_enabled: true,
+              comp_threshold_db: -18,
+              comp_ratio: 3,
+              comp_makeup_db: 0,
+              limiter_enabled: true,
+              limiter_ceiling_db: -1,
+            },
+          },
+        };
+      }
+
+      if (cmd === 'ListDevices') {
+        const list = params.get('mockCable') === '0' ? devices.filter((d) => !d.id.includes('cable')) : devices;
+        return { ok: true, data: { devices: list } };
+      }
+
+      if (cmd === 'ListSessions') {
+        return {
+          ok: true,
+          data: {
+            sessions:
+              params.get('mockEmptyApps') === '1'
+                ? []
+                : sessions.map((s) => ({ ...s, channel: s.pid === musicAppPid ? 4 : -1 })),
+          },
+        };
+      }
+
+      if (cmd === 'ListPresets') {
+        return { ok: true, data: { presets: ['default', 'music-in-mic'] } };
+      }
+
+      if (cmd === 'SetMute') {
+        if (args.target === 'source' && args.index === 0) micMuted = Boolean(args.muted);
+        if (args.target === 'source' && args.index === 4) musicMuted = Boolean(args.muted);
+        stateGen++;
+        return { ok: true, data: {} };
+      }
+
+      if (cmd === 'SetChannelGain') {
+        if (args.ch === 4 && typeof args.db === 'number') musicGainDb = args.db;
+        stateGen++;
+        return { ok: true, data: {} };
+      }
+
+      if (cmd === 'SetRoute') {
+        if (args.src === 0 && args.bus === 0) micToHeadphones = Boolean(args.enabled);
+        if (args.src === 4 && args.bus === 2) musicToB1 = Boolean(args.enabled);
+        if (args.src === 3 && args.bus === 2 && args.enabled) {
+          return { ok: false, error: 'mix_minus_violation' };
+        }
+        stateGen++;
+        return { ok: true, data: {} };
+      }
+
+      if (cmd === 'SetMicChain') {
+        if (typeof args.rnnoise_enabled === 'boolean') voiceClarity = args.rnnoise_enabled;
+        stateGen++;
+        return { ok: true, data: {} };
+      }
+
+      if (cmd === 'SetSourceDevice') {
+        if (args.ch === 0 && typeof args.device_id === 'string') {
+          if (args.device_id.includes('cable-out')) return { ok: false, error: 'loop_detected' };
+          selectedMicId = args.device_id;
+        }
+        stateGen++;
+        return { ok: true, data: {} };
+      }
+
+      if (cmd === 'SetBusDevice') {
+        if (args.bus === 0 && typeof args.device_id === 'string') a1DeviceId = args.device_id;
+        stateGen++;
+        return { ok: true, data: {} };
+      }
+
+      if (cmd === 'AssignApp') {
+        if (typeof args.pid === 'number') musicAppPid = args.pid;
+        stateGen++;
+        return { ok: true, data: {} };
+      }
+
+      if (cmd === 'LoadPreset') {
+        if (typeof args.name === 'string') activePreset = args.name;
+        stateGen++;
+        return { ok: true, data: {} };
+      }
+
+      if (cmd === 'BackToNormal') {
+        standby = true;
+        micMuted = false;
+        musicMuted = false;
+        stateGen++;
+        return { ok: true, data: { standby: true } };
+      }
+
+      if (cmd === 'TurnBanixOn') {
+        standby = false;
+        stateGen++;
+        return { ok: true, data: { standby: false } };
+      }
+
+      return { ok: true, data: {} };
+    },
+    async startEngine() {
+      return { ok: true };
+    },
+    async openMicPrivacySettings() {},
+    async openExternalUrl() {},
+    async getDiagnostics() {
+      return JSON.stringify({ mock: true, standby, micMode, btMode }, null, 2);
+    },
+  };
+
+  const getMeters = (): MetersSnapshot => {
+    seq++;
+    const elapsed = (Date.now() - startMs) / 1000;
+    const isSilentMock = params.get('mockSilent') === '1' || micMode !== 'ok' || standby;
+    // When active mock audio is requested (?mock=1 without mockSilent), pulse smoothly around speech bands
+    const rawLevel = isSilentMock
+      ? 0
+      : Math.max(0.02, 0.28 + 0.14 * Math.sin(elapsed * 3.1) * Math.cos(elapsed * 1.4));
+    for (let i = 0; i < 32; i++) {
+      const fDist = Math.abs(i - 10) / 10;
+      micBands[i] = isSilentMock ? 0 : Math.max(0, rawLevel * (1 - fDist * 0.65));
+    }
+    return {
+      connected: true,
+      seq,
+      state_gen: stateGen,
+      callbacks: seq * 3,
+      xruns: 0,
+      vad_prob: isSilentMock ? 0 : 0.85,
+      mic_raw_level: rawLevel,
+      mic_bands: [...micBands],
+      source_peak: [micMuted ? 0 : rawLevel, 0, 0, 0, standby || musicMuted ? 0 : 0.18, 0, 0, 0],
+      source_rms: [micMuted ? 0 : rawLevel * 0.65, 0, 0, 0, 0.11, 0, 0, 0],
+      bus_peak: [standby ? 0 : 0.15, 0, standby ? 0 : 0.22, 0],
+      bus_rms: [standby ? 0 : 0.1, 0, standby ? 0 : 0.15, 0],
+    };
+  };
+
+  return {
+    transport,
+    getMeters,
+    dispose: () => {},
+  };
+}

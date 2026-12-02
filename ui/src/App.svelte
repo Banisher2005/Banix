@@ -8,6 +8,8 @@
   import OutputBuses from './components/OutputBuses.svelte';
   import PresetsBar from './components/PresetsBar.svelte';
   import SetupWizard from './components/SetupWizard.svelte';
+  import SimpleHome from './components/SimpleHome.svelte';
+  import { createMockDaemonTransport } from './lib/mockDaemon';
   import {
     BUS_NAMES,
     SOURCE_NAMES,
@@ -29,10 +31,14 @@
 
   export let transport: BanixIpcTransport = tauriTransport;
   export let skipWizardOnMount = false;
+  export let initialMode: 'simple' | 'nerds' | undefined = undefined;
 
   let connected = false;
   let engineState: 'connecting' | 'online' | 'offline' = 'connecting';
   let startingEngine = false;
+  let standby = false;
+  let viewMode: 'simple' | 'nerds' = initialMode ?? 'simple';
+  let keepRunning = false;
   let micAccessDenied = false;
   let micStatus: MicStatusKind = 'ok';
   let micStatusDetail = '';
@@ -44,6 +50,7 @@
   let errorKeys: Record<string, boolean> = {};
   let lastStateGen = 0;
   let micRecheckTimer: ReturnType<typeof setInterval> | null = null;
+  let mockPollTimer: ReturnType<typeof setInterval> | null = null;
   let theme: 'dark' | 'light' = 'dark';
   let wizardOpen = false;
   let diagOpen = false;
@@ -125,6 +132,61 @@
     return `Action rejected (${code}).`;
   }
 
+  function toggleViewMode() {
+    viewMode = viewMode === 'simple' ? 'nerds' : 'simple';
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('banix.viewMode', viewMode);
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  async function onToggleKeepRunning(next: boolean) {
+    keepRunning = next;
+    if (transport.setKeepRunning) {
+      await transport.setKeepRunning(next);
+    }
+  }
+
+  async function onBackToNormal() {
+    markPending('back-to-normal', true);
+    const resp = await transport.sendCommand('BackToNormal');
+    markPending('back-to-normal', false);
+    if (resp.ok === false) {
+      flashErrorKey('back-to-normal');
+      showToast(humanErrorReason(resp.error));
+      return;
+    }
+    standby = true;
+    await refreshState();
+  }
+
+  async function onTurnBanixOn() {
+    markPending('turn-banix-on', true);
+    const resp = await transport.sendCommand('TurnBanixOn');
+    markPending('turn-banix-on', false);
+    if (resp.ok === false) {
+      flashErrorKey('turn-banix-on');
+      showToast(humanErrorReason(resp.error));
+      return;
+    }
+    standby = false;
+    await refreshState();
+  }
+
+  async function onQuitBanix() {
+    if (transport.setKeepRunning) {
+      await transport.setKeepRunning(false);
+    }
+    await transport.sendCommand('BackToNormal');
+    await transport.sendCommand('Shutdown');
+    if (transport.quitApp) {
+      await transport.quitApp();
+    }
+  }
+
   function applyTheme(next: 'dark' | 'light') {
     theme = next;
     if (typeof document !== 'undefined') {
@@ -202,6 +264,7 @@
       engineState = 'online';
       const d = stateResp.data as Record<string, unknown>;
       if (typeof d.state_gen === 'number') lastStateGen = d.state_gen;
+      if (typeof d.standby === 'boolean') standby = d.standby;
       if (typeof d.active_preset === 'string') activePreset = d.active_preset;
       if (typeof d.mic_privacy_denied === 'boolean') micAccessDenied = d.mic_privacy_denied;
       if (typeof d.mic_status === 'string') {
@@ -348,6 +411,35 @@
   }
 
   onMount(async () => {
+    if (import.meta.env.DEV && typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('mock') === '1') {
+        const mock = createMockDaemonTransport();
+        transport = mock.transport;
+        meters = mock.getMeters();
+        mockPollTimer = setInterval(() => {
+          meters = mock.getMeters();
+        }, 33);
+      }
+      const modeParam = sp.get('mode');
+      if (modeParam === 'simple' || modeParam === 'nerds') {
+        viewMode = modeParam;
+      }
+    }
+    if (!initialMode && typeof localStorage !== 'undefined') {
+      try {
+        const sp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+        if (!sp?.get('mode')) {
+          const savedMode = localStorage.getItem('banix.viewMode');
+          if (savedMode === 'simple' || savedMode === 'nerds') viewMode = savedMode;
+        }
+      } catch {
+        // Ignore
+      }
+    }
+    if (transport.getKeepRunning) {
+      keepRunning = await transport.getKeepRunning();
+    }
     if (typeof localStorage !== 'undefined') {
       try {
         const savedTheme = localStorage.getItem('banix.theme');
@@ -417,6 +509,7 @@
     if (unlistenReady) unlistenReady();
     if (refreshTimer) clearInterval(refreshTimer);
     if (micRecheckTimer) clearInterval(micRecheckTimer);
+    if (mockPollTimer) clearInterval(mockPollTimer);
     if (toastTimer) clearTimeout(toastTimer);
   });
 
@@ -505,10 +598,17 @@
   }
 
   async function onMicChainUpdate(e: CustomEvent<MicChainState>) {
+    const prev = micChain;
     micChain = e.detail;
+    markPending('clarity', true);
     const resp = await transport.sendCommand('SetMicChain', { ...micChain });
+    markPending('clarity', false);
     if (resp.ok === false) {
+      micChain = prev;
+      flashErrorKey('clarity');
+      const reason = humanErrorReason(resp.error);
       errorBanner = `Mic DSP update failed: ${String(resp.error ?? 'unknown')}`;
+      showToast(reason);
     }
   }
 
@@ -603,6 +703,20 @@
   function appsForChannel(chIdx: number): string[] {
     return apps.filter((a) => a.channel === chIdx).map((a) => a.exe);
   }
+
+  $: mediaSource = sources.find((s) => s.index === 4);
+  $: musicVolumePct = mediaSource
+    ? Math.max(0, Math.min(100, Math.round(mediaSource.gain_db <= -59 ? 0 : Math.pow(10, mediaSource.gain_db / 20) * 100)))
+    : 100;
+  $: sendMusicToMic = routes.some((r) => r.src === 4 && r.bus === 2 && r.enabled);
+  $: hearMyself = routes.some((r) => r.src === 0 && r.bus === 0 && r.enabled);
+  $: musicAssignedSession = sessions.find((s) => s.channel === 4);
+  $: activeSimpleMusicPid = musicAssignedSession?.pid ?? (apps.find((a) => a.channel === 4)?.pid ?? 0);
+
+  function pctToDb(pct: number): number {
+    if (pct <= 0) return -60;
+    return Math.max(-60, Math.min(0, 20 * Math.log10(pct / 100)));
+  }
 </script>
 
 <main class="console">
@@ -611,35 +725,74 @@
       <div class="logo-mark" aria-hidden="true">BX</div>
       <h1>Banix</h1>
 
-      <span class="pill" class:online={connected} data-testid="engine-status">
+      <span class="pill" class:online={connected && !standby} data-testid="engine-status">
         <span class="dot"></span>
-        {connected ? 'banixd online' : engineState === 'connecting' ? 'starting engine...' : 'banixd offline'}
+        {#if viewMode === 'simple'}
+          {standby ? 'Audio back to normal' : connected ? 'Ready' : engineState === 'connecting' ? 'Starting...' : 'Off'}
+        {:else}
+          {standby ? 'banixd standby' : connected ? 'banixd online' : engineState === 'connecting' ? 'starting engine...' : 'banixd offline'}
+        {/if}
       </span>
 
-      {#if connected}
+      {#if connected && !standby}
         <span
           class="pill"
           class:online={virtualCableDetected}
           class:warn={!virtualCableDetected}
         >
-          {virtualCableDetected ? 'Virtual Mic Ready' : 'Virtual Cable Needed'}
+          {#if viewMode === 'simple'}
+            {virtualCableDetected ? 'Virtual mic ready' : 'Virtual mic needed'}
+          {:else}
+            {virtualCableDetected ? 'Virtual Mic Ready' : 'Virtual Cable Needed'}
+          {/if}
         </span>
-        <span class="metric-pill">xruns: {meters.xruns}</span>
+        {#if viewMode === 'nerds'}
+          <span class="metric-pill">xruns: {meters.xruns}</span>
+        {/if}
       {/if}
     </div>
 
     <div class="top-actions">
-      {#if connected}
+      {#if viewMode === 'nerds' && connected && !standby}
         <PresetsBar {presets} {activePreset} on:load={onLoadPreset} on:save={onSavePreset} />
-        <button type="button" class="tool-btn" on:click={() => (wizardOpen = true)}>
-          Setup Guide
+        <label class="keep-running-chk" title="Keep Banix audio routing running in the tray when you close this window">
+          <input
+            type="checkbox"
+            checked={keepRunning}
+            on:change={(e) => onToggleKeepRunning(e.currentTarget.checked)}
+          />
+          <span>Keep Banix running</span>
+        </label>
+        <button type="button" class="tool-btn" on:click={toggleTheme}>
+          {theme === 'dark' ? 'Light' : 'Dark'}
+        </button>
+        <button type="button" class="tool-btn" on:click={openDiagnostics}>
+          Diagnostics
         </button>
       {/if}
-      <button type="button" class="tool-btn" on:click={toggleTheme}>
-        {theme === 'dark' ? 'Light' : 'Dark'}
-      </button>
-      <button type="button" class="tool-btn" on:click={openDiagnostics}>
-        Diagnostics
+
+      {#if connected && !standby}
+        <button
+          type="button"
+          class="tool-btn back-normal-btn"
+          class:is-pending={Boolean(pendingKeys['back-to-normal'])}
+          data-testid="back-to-normal-btn"
+          on:click={onBackToNormal}
+        >
+          Back to normal
+        </button>
+        <button type="button" class="tool-btn" on:click={() => (wizardOpen = true)}>
+          {viewMode === 'simple' ? 'Setup guide' : 'Setup Guide'}
+        </button>
+      {/if}
+
+      <button
+        type="button"
+        class="tool-btn mode-btn"
+        data-testid="mode-toggle-btn"
+        on:click={toggleViewMode}
+      >
+        {viewMode === 'simple' ? 'For Nerds' : 'Simple'}
       </button>
     </div>
   </header>
@@ -653,8 +806,8 @@
       </h2>
       <p>
         {engineState === 'connecting'
-          ? 'Starting banixd.exe and opening your audio endpoints.'
-          : 'Start the background audio engine to inspect live devices, meters, and routing.'}
+          ? 'Starting audio engine and opening your audio endpoints.'
+          : 'Start the audio engine to inspect your microphone, apps, and routing.'}
       </p>
       <div class="offline-actions">
         <button type="button" class="primary" disabled={startingEngine} on:click={startEngineAndRefresh}>
@@ -666,6 +819,59 @@
         </button>
       </div>
     </section>
+  {:else if standby}
+    <section class="offline-card standby-card" data-testid="standby-card">
+      <h2>Banix is off. Windows audio is back to normal.</h2>
+      <p>All Banix capture and virtual mic streams are stopped and your Windows default playback and recording devices are restored.</p>
+      <div class="offline-actions">
+        <button
+          type="button"
+          class="primary"
+          disabled={Boolean(pendingKeys['turn-banix-on'])}
+          data-testid="turn-banix-on-btn"
+          on:click={onTurnBanixOn}
+        >
+          Turn Banix on
+        </button>
+        <button type="button" data-testid="quit-banix-btn" on:click={onQuitBanix}>Quit Banix</button>
+      </div>
+    </section>
+  {:else if viewMode === 'simple'}
+    <SimpleHome
+      micLevel={meters.mic_raw_level ?? (meters.source_peak[0] ?? 0)}
+      micBands={meters.mic_bands ?? []}
+      micMuted={Boolean(sources[0]?.muted)}
+      voiceClarity={micChain.rnnoise_enabled}
+      {micStatus}
+      {captureDevices}
+      {selectedMicDeviceId}
+      {sessions}
+      musicPid={activeSimpleMusicPid}
+      {musicVolumePct}
+      {sendMusicToMic}
+      {hearMyself}
+      {renderDevices}
+      selectedHeadphoneId={buses[0]?.device_id ?? ''}
+      {virtualCableDetected}
+      {pendingKeys}
+      {errorKeys}
+      on:selectMic={onMicDeviceChange}
+      on:toggleClarity={(e) =>
+        onMicChainUpdate(new CustomEvent('update', { detail: { ...micChain, rnnoise_enabled: e.detail.enabled } }))}
+      on:toggleMicMute={(e) =>
+        onMuteToggle(new CustomEvent('muteToggle', { detail: { index: 0, muted: e.detail.muted } }))}
+      on:openMicSettings={() => transport.openMicPrivacySettings()}
+      on:pickMusicApp={(e) =>
+        onAssignApp(new CustomEvent('assign', { detail: { pid: e.detail.pid, exe: e.detail.exe, channel: 4 } }))}
+      on:musicVolumeChange={(e) =>
+        onGainChange(new CustomEvent('gainChange', { detail: { index: 4, db: pctToDb(e.detail.pct) } }))}
+      on:toggleMusicToMic={(e) =>
+        onRouteToggle(new CustomEvent('routeToggle', { detail: { src: 4, bus: 2, enabled: e.detail.enabled, gainDb: 0 } }))}
+      on:toggleHearMyself={(e) =>
+        onRouteToggle(new CustomEvent('routeToggle', { detail: { src: 0, bus: 0, enabled: e.detail.enabled, gainDb: 0 } }))}
+      on:getVbCable={() => transport.openExternalUrl?.('https://vb-audio.com/Cable/')}
+      on:recheckVbCable={() => refreshState()}
+    />
   {:else}
     {#if micAccessDenied || !virtualCableDetected || hasUnplugged || errorBanner}
       <section class="alerts-stack" aria-label="Status alerts">
@@ -1103,5 +1309,22 @@
     color: #ffe4e8;
     font-size: 12.5px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  .back-normal-btn {
+    border-color: rgba(239, 91, 107, 0.85) !important;
+    color: #ffb8c0 !important;
+    background: rgba(239, 91, 107, 0.1) !important;
+  }
+  .back-normal-btn:hover {
+    background: rgba(239, 91, 107, 0.22) !important;
+  }
+  .keep-running-chk {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 0 4px;
   }
 </style>

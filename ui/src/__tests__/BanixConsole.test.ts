@@ -67,7 +67,7 @@ function makeMockTransport(
 describe('Banix Console UI', () => {
   it('renders channel strips, enforces P1 mix-minus lock, and sends IPC commands', async () => {
     const transport = makeMockTransport();
-    render(App, { props: { transport, skipWizardOnMount: true } });
+    render(App, { props: { transport, skipWizardOnMount: true, initialMode: 'nerds' } });
 
     await vi.waitFor(() => {
       expect(screen.getByText('banixd online')).toBeTruthy();
@@ -121,7 +121,7 @@ describe('Banix Console UI', () => {
 
   it('shows P5 microphone privacy banner and opens ms-settings when denied', async () => {
     const transport = makeMockTransport(true);
-    render(App, { props: { transport, skipWizardOnMount: true } });
+    render(App, { props: { transport, skipWizardOnMount: true, initialMode: 'nerds' } });
 
     const btn = await screen.findByRole('button', { name: 'Open Microphone Privacy' });
     expect(screen.getByText(/Microphone access is blocked in Windows Privacy settings/)).toBeTruthy();
@@ -168,7 +168,7 @@ describe('Banix Console UI', () => {
       openMicPrivacySettings: vi.fn(async () => {}),
     };
 
-    render(App, { props: { transport: offlineTransport, skipWizardOnMount: true } });
+    render(App, { props: { transport: offlineTransport, skipWizardOnMount: true, initialMode: 'nerds' } });
     const startBtn = await screen.findByRole('button', { name: 'Start Audio Engine' });
     expect(screen.queryByTestId('channel-strip-0')).toBeNull();
     await fireEvent.click(startBtn);
@@ -188,7 +188,7 @@ describe('Banix Console UI', () => {
         return await base.sendCommand(cmd, args);
       },
     };
-    render(App, { props: { transport, skipWizardOnMount: true } });
+    render(App, { props: { transport, skipWizardOnMount: true, initialMode: 'nerds' } });
 
     await screen.findByText('banixd online');
 
@@ -217,5 +217,32 @@ describe('Banix Console UI', () => {
       expect(screen.getByTestId('feedback-toast')).toBeTruthy();
     });
     expect(b1Btn.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('defaults to Simple mode, toggles For Nerds <-> Simple, and handles Back to normal', async () => {
+    localStorage.removeItem('banix.viewMode');
+    const transport = makeMockTransport(false);
+    render(App, { props: { transport, skipWizardOnMount: true } });
+
+    await screen.findByTestId('simple-mode');
+    expect(screen.getByText('Your voice')).toBeTruthy();
+    expect(screen.getByText('Play music in my mic')).toBeTruthy();
+    expect(screen.getByText('Hear myself')).toBeTruthy();
+
+    // Switch to For Nerds and back to Simple
+    await fireEvent.click(screen.getByRole('button', { name: 'For Nerds' }));
+    await screen.findByTestId('channel-strip-0');
+    await fireEvent.click(screen.getByRole('button', { name: 'Simple' }));
+    await screen.findByTestId('simple-mode');
+
+    // Back to normal -> standby card -> Turn Banix on
+    await fireEvent.click(screen.getByTestId('back-to-normal-btn'));
+    await screen.findByTestId('standby-card');
+    expect(screen.getByText('Banix is off. Windows audio is back to normal.')).toBeTruthy();
+    expect(transport.calls.some((c) => c.cmd === 'BackToNormal')).toBe(true);
+
+    await fireEvent.click(screen.getByTestId('turn-banix-on-btn'));
+    await screen.findByTestId('simple-mode');
+    expect(transport.calls.some((c) => c.cmd === 'TurnBanixOn')).toBe(true);
   });
 });
