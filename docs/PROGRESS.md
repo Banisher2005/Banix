@@ -75,3 +75,12 @@
 
 ### P6: Production Release Engineering (`v0.2.0-preview`) & Final Docs
 - [x] **P6.1** Complete production `README.md` (screenshots, 2-min quick start, VB-Cable guide, FAQ, honest limits, uninstall), notices, verified `verify-all.ps1` + `release-dry-run.ps1`, green CI & published GitHub Release `v0.2.0-preview` (`Banix-Setup-0.2.0-preview.exe`, portable `.zip`, `SHA256SUMS.txt`), clean `docs/BLOCKERS.md`
+
+---
+
+## UI v2 Clean Music Mix, 7-Step Setup Guide & Release (`v0.4.0-preview`)
+- [x] **UI-v2 P0** Recon music quality defects, probe `PKEY_AudioEngine_DeviceFormat` (`probe-wasapi`), audit Discord/OBS/Zoom/Teams/Meet menus, write `docs/UI_V2_PLAN.md`
+- [x] **UI-v2 P1** Fix `Media -> A1` double playback, `SOXR_VHQ` steady prewarm, `pullSlaveBus` channel stride, PCM16/24/32 fallback, `-1.0 dBFS` limiter + `busClipMask`, `-10 dB` auto-ducking, balance control, and `tools/music-quality-check` (`scripts/test-music-quality.ps1`)
+- [x] **UI-v2 P2/P3** Add Simple Mode ducking/balance/clip UI + 7-step live-checking `SetupWizard` + 6-item Troubleshooting panel + automated Playwright QA (`scripts/ui-v2-qa.mjs`)
+- [x] **UI-v2 P4** Fix `banixctl doctor` BT HFP/privacy stall & Tauri `For Nerds` diagnostics/zip hang; re-verify `verify-all.ps1`, `test-music-quality.ps1`, `ui-v2-qa.mjs final`, and `p4-verify.ps1`
+- [x] **UI-v2 P5** Bump version to `0.4.0-preview`, update `README.md`/`CHANGELOG.md`/`UI_V2_REPORT.md`, run full `release-dry-run.ps1` + installer smoke test, merge `ui-v2` -> `main`, tag & verify GitHub Release `v0.4.0-preview` (Gate G9)

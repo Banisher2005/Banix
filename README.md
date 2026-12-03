@@ -1,31 +1,34 @@
 # Banix
 
-**Per-app Windows audio router, virtual mixer, and real-time voice clarity console (`v0.2.0-preview` — No-Driver Edition).**
+**Per-app Windows audio router, music-into-mic mixer, and real-time voice clarity console (`v0.4.0-preview` — No-Driver Edition).**
 
-Route games, browsers, music players, and your microphone independently to speakers, headphones, stream/chat mixes, and Discord/OBS virtual microphones — with built-in RNNoise voice isolation, Mix-Minus echo protection, and zero kernel driver risk.
+Talk clearly over music in Discord, OBS, Zoom, Teams, or Google Meet — without echo, pitch wobble, or driver risk. Opens in calm **Simple Mode** by default, walks through a 7-step live-checking Setup Guide in under 2 minutes, and offers full `For Nerds` studio mixing when you want it.
 
-![Banix Mixer Console](docs/EVIDENCE/ui-final-1280x800.png)
+![Banix Simple Mode](docs/EVIDENCE/ui-v2-final-simple-1100x720.png)
 
 ---
 
-## 2-Minute Quick Start (`v0.2.0-preview`)
+## 2-Minute Quick Start (`v0.4.0-preview`)
 
 1. **Download & Install**
-   Grab **`Banix-Setup-0.2.0-preview.exe`** (or **`Banix-0.2.0-preview-portable.zip`**) from the [Releases](https://github.com/Banisher2005/Banix/releases) page and run it. No Administrator prompt or reboot required.
+   Grab **`Banix-Setup-0.4.0-preview.exe`** (or **`Banix-0.4.0-preview-portable.zip`**) from the [Releases](https://github.com/Banisher2005/Banix/releases) page and run it. No Administrator prompt or reboot required.
    > **Windows SmartScreen Note:** Because this preview build is currently unsigned, Windows may show *"Windows protected your PC"*. Click **More info** -> **Run anyway**.
 
-2. **Walk Through the First-Run Wizard**
-   Banix automatically launches its background audio engine (`banixd.exe`) and opens the 3-step Setup Wizard to verify **Mic Access**, **Virtual Cable (`VB-Cable`)**, and your **Speakers / Headphones**.
+2. **Complete the 7-Step Live Setup Guide**
+   Banix automatically launches `banixd.exe` and opens the first-run **Banix Setup Guide**:
+   - **Step 1 & 2 (Virtual Cable & Clean Format):** Verifies [VB-Cable](https://vb-audio.com/Cable/) (`CABLE Input` + `CABLE Output`) and checks Windows Sound format (`2 channels, 24-bit, 48000 Hz`, audio enhancements off) so shared music never sounds thin or crunchy.
+   - **Step 3 & 4 (Microphone & Headphones):** Displays a live voice visualizer turning green only on real mic signal, plus a stereo left/right headphone test tone (with Bluetooth `~0.2 s` sidetone echo warning).
+   - **Step 5 & 6 (Music Stereo Test & Chat App Setup):** Sends a built-in stereo clip through the virtual cable to verify zero clipping/crosstalk, then shows exact Discord, OBS Studio, Zoom, Microsoft Teams, and Google Meet settings with a one-click **Copy mic name** button.
+   - Includes a 6-item **Troubleshooting** drawer with one-click fixes.
 
-   ![Banix First-Run Setup Wizard](docs/EVIDENCE/ui-final-wizard.png)
+   ![Banix 7-Step Setup Guide](docs/EVIDENCE/ui-v2-final-wizard-1100x720.png)
 
-3. **Route Apps & Connect Discord / OBS**
-   - In the **Apps** panel on the right, assign open apps (e.g. your game, browser, Spotify) to **Game**, **Media**, or **Chat** using the dropdown or drag-and-drop.
-   - Click a strip's **Send To** chips (`A1 Speakers`, `A2 Monitor`, `B1 Stream / Mic`) to pick where that channel goes.
-   - On **Mic**, toggle **Voice Clarity** for instant background-noise cleanup (`80 Hz HPF -> RNNoise -> Gate -> Compressor -> Limiter`). Expand **Advanced** for studio controls and a live Mic Test meter, or switch between **Dark / Light** studio themes.
-   - In **Discord / OBS / Zoom**, choose **`CABLE Output (VB-Audio Virtual Cable)`** as your **Input / Microphone** device. Banix feeds your **`B1` Stream / Mic** mix directly into it while locking **Chat -> `B1` (Mix-Minus)** so teammates never hear themselves echo.
+3. **Everyday Use in Simple Mode (or `For Nerds`)**
+   - **Your voice:** Live glowing **Orb** (or switch between `Orb / Bars / Radial / Grid / Line / Dots`), one-click **Voice Clarity** (`80 Hz HPF -> RNNoise -> Gate -> Compressor -> Limiter`, bypassed on music), and **Mute my voice**.
+   - **Play music in my mic:** Pick any running app (e.g. Spotify), dial **Music loudness in mic**, adjust **Music vs my voice** (`More mic / Balanced / More music`), and keep **Lower music when I talk (`-10 dB`)** active for smooth auto-ducking. Music is routed strictly into the virtual mic without double-playing back over your headphones.
+   - **Last step & Instant Safety:** Click **Copy name** (`CABLE Output (VB-Audio Virtual Cable)`) for Discord/OBS, or hit **Back to normal** in the top bar anytime to restore normal Windows playback & recording devices immediately. Switch to **For Nerds** anytime for the full 6-strip mixer, routing matrix, delay sync, app drag-and-drop, and diagnostics.
 
-![Banix Light Theme & Advanced Mic Controls](docs/EVIDENCE/ui-final-light-advanced.png)
+   ![Banix For Nerds Console](docs/EVIDENCE/ui-v2-final-nerds-1100x720.png)
 
 ---
 
@@ -33,7 +36,7 @@ Route games, browsers, music players, and your microphone independently to speak
 
 Windows does not include a built-in user-space virtual microphone endpoint, and shipping an unsigned kernel audio driver triggers Windows Driver Signature Enforcement.
 
-- **`v0.2.0-preview` (No-Driver Edition — Current):** Installs safely in user space with **zero kernel drivers** (`no reboot, no anti-cheat hooks`). Pair it with the free **[VB-Audio Virtual Cable (VB-Cable)](https://vb-audio.com/Cable/)** when you want a virtual microphone output (`B1` -> `CABLE Input` -> Discord/OBS `CABLE Output`). Multi-output speaker/headphone monitoring and per-app Process Loopback work even without VB-Cable.
+- **`v0.4.0-preview` (No-Driver Edition — Current):** Installs safely in user space with **zero kernel drivers** (`no reboot, no anti-cheat hooks`). Pair it with the free **[VB-Audio Virtual Cable (VB-Cable)](https://vb-audio.com/Cable/)** when you want a virtual microphone output (`B1` -> `CABLE Input` -> Discord/OBS `CABLE Output`). Multi-output speaker/headphone monitoring and per-app Process Loopback work even without VB-Cable.
 - **Upcoming Kernel Driver Edition:** Source and INF for native WaveRT virtual cables (`Banix System / Game / Chat / Media / Aux` + `Banix Mic`) live in [`driver/`](driver/) and await EV code signing + Microsoft WHQL attestation (`docs/BLOCKERS.md`).
 
 ---
@@ -63,7 +66,7 @@ Windows does not include a built-in user-space virtual microphone endpoint, and 
 - **Where are logs & how do I report a bug?**
   Open **Diagnostics** in the top bar (or run `banixctl doctor`) and click **"Report a problem (.zip)"** to export redacted logs (`%LOCALAPPDATA%\Banix\logs`) + system diagnostics without personal username paths.
 - **Does Banix work with kernel anti-cheat games?**
-  Banix uses documented user-mode WASAPI & Process Loopback APIs only — no DLL injection, API hooking, or unsigned kernel drivers in `v0.2.0-preview`.
+  Banix uses documented user-mode WASAPI & Process Loopback APIs only — no DLL injection, API hooking, or unsigned kernel drivers in `v0.4.0-preview`.
 
 ---
 
@@ -91,8 +94,11 @@ Windows does not include a built-in user-space virtual microphone endpoint, and 
 # 2. Full verification (C++ tests + Vitest + Cargo tests + doctor + host-safe real-device E2E)
 powershell -File .\scripts\verify-all.ps1 -Preset release
 
-# 3. Build Banix-Setup-0.2.0-preview.exe + portable zip + SHA256SUMS.txt + silent install smoke test
-powershell -File .\scripts\release-dry-run.ps1 -Version 0.2.0-preview
+# 3. Objective music-path quality suite (THD+N, SNR, frequency flatness, L/R crosstalk)
+powershell -File .\scripts\test-music-quality.ps1 -Preset release
+
+# 4. Build Banix-Setup-0.4.0-preview.exe + portable zip + SHA256SUMS.txt + silent install smoke test
+powershell -File .\scripts\release-dry-run.ps1 -Version 0.4.0-preview
 ```
 
 ---

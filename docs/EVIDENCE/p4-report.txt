@@ -1,9 +1,9 @@
-﻿=== Banix P4 Installer, Watchdog & Problem Report Verification (2026-12-03T11:05:58.2975070+05:30) ===
+﻿=== Banix P4 Installer, Watchdog & Problem Report Verification (2026-12-03T11:11:43.2706830+05:30) ===
 OrigDefaults={"capture_comm":"{0.0.1.00000000}.{40372e9a-99dd-4454-9be9-b0e8d76bc728}","capture_console":"{0.0.1.00000000}.{eca9fe50-d72b-4a48-b6c8-c61c9ab01204}","render_comm":"{0.0.0.00000000}.{9e0c9094-38a7-4510-a488-1bc93c727adc}","render_console":"{0.0.0.00000000}.{9e0c9094-38a7-4510-a488-1bc93c727adc}"}
-SetupExeSize=5090705
-PortableZipSize=4434569
-SHA256SUMS=baf474aeb0a95acaf8aac27b90c3eade63afd29c09ee8b31aa57cb4b96650605  Banix-Setup-0.3.0-preview.exe | 8c40a908ce86b9546b0f9529961a72be991e3354547cbcb346869d159f46cc4d  Banix-0.3.0-preview-portable.zip
-WatchdogCrashRecoveryAndBackToNormal=PASS child1=9704 child2=18412
-ProblemReportZip=C:\Users\tanu\AppData\Local\Banix\reports\Banix-Problem-Report-1796276173.zip bytes=16052 sig=504b0304
+SetupExeSize=5089111
+PortableZipSize=4435067
+SHA256SUMS=75af085d598f572ad5f2f4dcd56582fbf0a67e8a67de5c58d12f43a237cb608d  Banix-Setup-0.4.0-preview.exe | 799e8304852804f2e70eaafb5f7cb5b18bdc5634efc9033bb703e389056f0d4d  Banix-0.4.0-preview-portable.zip
+WatchdogCrashRecoveryAndBackToNormal=PASS child1=8356 child2=3628
+ProblemReportZip=C:\Users\tanu\AppData\Local\Banix\reports\Banix-Problem-Report-1796276518.zip bytes=16051 sig=504b0304
 InstalledUiBundleAndCleanUninstall=PASS
 AfterDefaults={"capture_comm":"{0.0.1.00000000}.{40372e9a-99dd-4454-9be9-b0e8d76bc728}","capture_console":"{0.0.1.00000000}.{eca9fe50-d72b-4a48-b6c8-c61c9ab01204}","render_comm":"{0.0.0.00000000}.{9e0c9094-38a7-4510-a488-1bc93c727adc}","render_console":"{0.0.0.00000000}.{9e0c9094-38a7-4510-a488-1bc93c727adc}"}

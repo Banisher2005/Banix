@@ -1,84 +1,106 @@
-# Banix UI v2 Verification & Release Report (`0.3.0-preview`)
+# Banix UI v2 Verification & Release Report (`0.4.0-preview`)
 
-**Branch:** `ui-v2` (local preview build; not pushed or tagged)
-**Installer:** `dist-release/Banix-Setup-0.3.0-preview.exe` (`5,076,404` bytes, SHA-256 `2cc37bb376b90e34e12e69178705ba9bfd8ebec4dec62ac5d82a9b7f64c40485`)
-**Portable ZIP:** `dist-release/Banix-0.3.0-preview-portable.zip` (`4,419,799` bytes, SHA-256 `4f05e8a57d90e3f062bed49f99acbec87224dc09df98ba42b78e33a141868b92`)
+**Branch:** `ui-v2` -> `main` (`v0.4.0-preview`)
+**Installer:** `dist-release/Banix-Setup-0.4.0-preview.exe` (`5,089,111` bytes, SHA-256 `75af085d598f572ad5f2f4dcd56582fbf0a67e8a67de5c58d12f43a237cb608d`)
+**Portable ZIP:** `dist-release/Banix-0.4.0-preview-portable.zip` (`4,435,067` bytes, SHA-256 `799e8304852804f2e70eaafb5f7cb5b18bdc5634efc9033bb703e389056f0d4d`)
 
 ---
 
-## 1. Release Gates Summary (G1–G6)
+## 1. Acceptance Gates Summary (G1–G9)
 
 | Gate | Requirement | Command / Evidence | Status | Observed Result |
 | :--- | :--- | :--- | :--- | :--- |
-| **G1 Build & Unit Tests** | C++ engine, CTest, Vitest, Tauri Rust tests, `svelte-check`, local installer | `scripts/verify-all.ps1 -Preset release -SkipRealAudio`, `scripts/release-dry-run.ps1 -Version 0.3.0-preview`, `npx --prefix ui svelte-check` | **PASS** | `54/54` CTest passed (incl. M1 clock-skew soak & M3 WASAPI/IPC), `6/6` Vitest passed, `4/4` `cargo test --locked` passed, `svelte-check` `0` errors / `0` warnings, silent install/uninstall smoke check passed |
-| **G2 Visual & Contrast QA** | Simple default, For Nerds, Mic Error at `900x600`, `1100x720`, `1440x900`; contrast `>= 4.5:1`; `<= 6` blurred cards; keyboard Tab; reduced motion | `node scripts/ui-v2-qa.mjs final` + `docs/EVIDENCE/ui-v2-final-*.png` | **PASS** | `0` horizontal overflow, `0` overlapping controls, `0` console/page errors, `blurredCount` `5` (Simple) / `6` (For Nerds), pixel contrast `>= 7.94:1` (`minContrast 11.68` Simple / `8.43`–`11.83` For Nerds), Tab `:focus-visible` `2px solid`, `0` RAF ticks over 600ms under `prefers-reduced-motion: reduce` |
-| **G3 Interactive Contract** | Instant click/state feedback (`< 100 ms`), confirmed `< 500 ms`, reject toast+revert, `Copy name`, HTML5 drag-and-drop | `node scripts/ui-v2-qa.mjs final` (`?mock=1`, `?mockReject=1`) | **PASS** | Toggle feedback `59 ms`, confirmed `64 ms`; `Copy name` -> `✓ Copied`; `Back to normal` <-> `Turn Banix on` round-trip ok; `?mockReject=1` reverts toggle + shows toast; HTML5 drag-and-drop (`Brave Browser` onto `Game` strip) `assignedBrave: true` |
-| **G4 Real Audio & Loop Check** | Live WASAPI capture + Bluetooth/VB-Cable routing + `glitch-detect --loop-check` | Host check: `banixctl doctor`, `ProcessIdToSessionId` vs `WTSGetActiveConsoleSessionId` | **NOT VERIFIED ON REAL AUDIO** | Automation ran in non-console session `4` while active desktop console session was `3`, and `banixctl doctor` reported `mic_permission: E_ACCESSDENIED` on `Microphone Array (AMD Audio Device)` (`glitch-detect --loop-check` verified cleanly on synthetic WAVs in P1; real hardware loopback left for Step 5 below) |
-| **G5 Safety & Recovery** | `BackToNormal`, `TurnBanixOn`, OS render+capture defaults snapshot, watchdog crash respawn | Live `banixd.exe --watchdog` pipe probe + `BanixSupervisorTest` | **PASS** | `default_device_backup.json` (`version: 2`) captured both `prev_console` and `prev_capture_console`; `BackToNormal` -> `standby: true`; `TurnBanixOn` -> `standby: false`; forced `taskkill /F` on child `banixd.exe` recovered and respawned pipe (`recoveredAfterChildKill: true`, clean shutdown `exit 0`) |
-| **G6 Idle CPU Budget** | Animated WebGL topographic backdrop + Orb calm silence `<= 3%` of 1 core over 5s | CDP `Performance.getMetrics` in `scripts/ui-v2-qa.mjs final` (`1100x720`) | **PASS** | Over 5s idle: `TaskDuration = 0.1108 s` (`mainThreadCpuPct = 2.22%`), `ScriptDuration = 0.0282 s` (`scriptCpuPct = 0.56%`) |
+| **G1 Build & Unit Tests** | C++ engine, CTest, Vitest, Tauri Rust tests, `svelte-check`, installer smoke test | `scripts/verify-all.ps1 -Preset release -SkipRealAudio`, `scripts/release-dry-run.ps1 -Version 0.4.0-preview`, `npm --prefix ui exec svelte-check` | **PASS** | `58/58` CTest passed (`BanixRtZeroAllocTest` green), `7/7` Vitest passed, `4/4` `cargo test --locked` passed, `svelte-check` `0` errors / `0` warnings, silent install/uninstall smoke test passed cleanly |
+| **G2 Visual & Contrast QA** | Simple default, 7-step Wizard + Troubleshooting, For Nerds, Mic Error at `900x600`, `1100x720`, `1440x900`; contrast `>= 4.5:1`; `<= 6` blurred cards; keyboard Tab; reduced motion | `node scripts/ui-v2-qa.mjs final` + `docs/EVIDENCE/ui-v2-final-*.png` | **PASS** | `0` horizontal overflow, `0` overlapping or clipped controls, `0` console/page errors across 13 views; `blurredCount`: `2` (Wizard), `5` (Simple), `6` (For Nerds); min contrast `9.96:1`–`11.84:1`; Tab `:focus-visible` `2px solid`; `0` RAF ticks/600 ms under `prefers-reduced-motion` |
+| **G3 Interactive Contract** | Instant click/state feedback (`< 100 ms`), confirmed `< 500 ms`, reject toast+revert, `Copy name`, HTML5 drag-and-drop | `node scripts/ui-v2-qa.mjs final` (`?mock=1`, `?mockReject=1`) | **PASS** | Toggle feedback `41 ms`, confirmed `43 ms`; `Copy name` -> `✓ Copied`; `Back to normal` <-> `Turn Banix on` ok; `?mockReject=1` reverts toggle + displays toast; HTML5 drag-and-drop (`Brave Browser` onto `Game`) `assignedBrave: true` |
+| **G4 Real Audio & Loop Check** | Live WASAPI capture + Bluetooth/VB-Cable routing + `glitch-detect --loop-check` | Host check: `banixctl doctor`, `CurrentSession=2` vs `WTSGetActiveConsoleSessionId=1` | **NOT VERIFIED ON REAL AUDIO** | Terminal session (`Session 2`) runs disconnected from physical console (`ActiveConsoleSession=1`), and `banixctl doctor` reports `mic_permission: E_ACCESSDENIED` on `Microphone Array (AMD Audio Device)` (see Section 6) |
+| **G5 Safety, Watchdog & Problem Report** | `BackToNormal`, `TurnBanixOn`, OS render+capture defaults snapshot, watchdog `kill -9` respawn, installed UI + `.zip` Problem Report | `powershell -File scripts/p4-verify.ps1 -Preset release -Version 0.4.0-preview` (`docs/EVIDENCE/p4-report.txt`) | **PASS** | `OrigDefaults == AfterDefaults`; `WatchdogCrashRecoveryAndBackToNormal=PASS` (`child1=8356`, `child2=3628`); `ProblemReportZip` `16,051` bytes (`504b0304`); `InstalledUiBundleAndCleanUninstall=PASS` |
+| **G6 Idle CPU Budget** | Animated WebGL topographic backdrop + Orb calm silence `<= 3%` of 1 core over 5s | CDP `Performance.getMetrics` in `scripts/ui-v2-qa.mjs final` (`1100x720`) | **PASS** | Over 5s idle: `TaskDuration = 0.1249 s` (`mainThreadCpuPct = 2.5%`), `ScriptDuration = 0.0356 s` (`scriptCpuPct = 0.71%`) |
+| **G7 Objective Music Path Quality (6E)** | `48k` unity + `44.1k->48k` + BT `+150 ppm` THD+N/SNR, `50 Hz–16 kHz` flatness, Voice Clarity ON vs OFF music bypass/null, L/R crosstalk | `powershell -File scripts/test-music-quality.ps1 -Preset release` (`docs/EVIDENCE/p1-music-quality.json`) | **PASS** | See Section 4 measurements (`passed: true`) |
+| **G8 7-Step Live Setup Guide** | 7-step flow (`< 120 s`), live format check (`2ch/24-bit/48kHz`), music stereo test, broken-setup detection | `node scripts/ui-v2-qa.mjs final` (`?mock=1`, `mockCableFormat=bad`, `mockCable=0`, `mockMic=access_denied`) | **PASS** | Full 7-step walk + setup check finished in `14,957 ms`; all 3 broken setups (`badFormatCaught: true`, `missingCableCaught: true`, `deniedMicCaught: true`) surfaced clear fail/fix cards |
+| **G9 GitHub Release & Checksums** | Push `main`, tag `v0.4.0-preview`, green CI/Release workflows, download assets & verify `SHA256SUMS.txt` | `gh run watch`, `gh release view`, `gh release download` + `Get-FileHash` | **PENDING RELEASE** | To be verified after tagging `v0.4.0-preview` on `main` |
 
 ---
 
-## 2. Before / After Evidence
+## 2. Before / After Screenshots
 
 - **UI v1 Baseline:** [ui-final-1280x800.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-final-1280x800.png)
 - **UI v2 Default Simple Mode (`1100x720`):** [ui-v2-final-simple-1100x720.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-v2-final-simple-1100x720.png)
 - **UI v2 Simple Mode Compact (`900x600`):** [ui-v2-final-simple-900x600.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-v2-final-simple-900x600.png)
 - **UI v2 Simple Mode Large (`1440x900`):** [ui-v2-final-simple-1440x900.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-v2-final-simple-1440x900.png)
-- **UI v2 Mic Permission / Error Banner (`1100x720`):** [ui-v2-final-mic-error-1100x720.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-v2-final-mic-error-1100x720.png)
-- **UI v2 `For Nerds` Mixer Mode (`900x600` / `1100x720` / `1440x900`):**
+- **UI v2 7-Step Setup Guide & Troubleshooting (`1100x720`):**
+  - Step 1 (Virtual cable): [ui-v2-final-wizard-1100x720.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-v2-final-wizard-1100x720.png)
+  - Step 2 (Cable format): [ui-v2-final-wizard-step2-1100x720.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-v2-final-wizard-step2-1100x720.png)
+  - Step 3 (Live mic visualizer): [ui-v2-final-wizard-step3-1100x720.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-v2-final-wizard-step3-1100x720.png)
+  - Step 5 (Stereo music check): [ui-v2-final-wizard-step5-1100x720.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-v2-final-wizard-step5-1100x720.png)
+  - Step 6 (Discord / OBS / Zoom / Teams / Google Meet): [ui-v2-final-wizard-step6-1100x720.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-v2-final-wizard-step6-1100x720.png)
+  - Troubleshooting drawer: [ui-v2-final-wizard-trouble-1100x720.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-v2-final-wizard-trouble-1100x720.png)
+- **UI v2 Mic Error State (`1100x720`):** [ui-v2-final-mic-error-1100x720.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-v2-final-mic-error-1100x720.png)
+- **UI v2 `For Nerds` Mixer (`900x600` / `1100x720` / `1440x900`):**
   - [ui-v2-final-nerds-900x600.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-v2-final-nerds-900x600.png)
   - [ui-v2-final-nerds-1100x720.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-v2-final-nerds-1100x720.png)
   - [ui-v2-final-nerds-1440x900.png](file:///C:/Users/tanu/Desktop/Banix/docs/EVIDENCE/ui-v2-final-nerds-1440x900.png)
 
 ---
 
-## 3. Architecture & Product Decisions
+## 3. Architecture & Product Decisions (`D-025`–`D-029`)
 
 Logged in [DECISIONS.md](file:///C:/Users/tanu/Desktop/Banix/docs/DECISIONS.md):
-- **D-025:** Bluetooth detection via `PKEY_Device_EnumeratorName` (`"bth"` prefix + friendly-name fallback), `40 ms` Bluetooth jitter ring fill + `16 kHz` HFP scaling, SHM v2 (`448` B) pre-gate `micRawLevel` + 32 zero-allocation Goertzel `micBands` + `stateGen`, `DefaultDeviceGuard` `version: 2` render+capture backup + `BackToNormal`/`TurnBanixOn`, VB-Cable `CABLE Output -> CABLE Input` feedback loop guard, `glitch-detect --loop-check`, Tauri `dragDropEnabled: false`, optimistic toggle states.
-- **D-026:** First-run opens directly into non-blocking `Simple` Mode (`Setup guide` remains available in top bar; `SetupWizard` auto-open stays scoped to `For Nerds`), `TopographicBg` capped at ~20 fps (`DPR <= 1.5`), idle-skipping `Orb`, and strict `<= 6` blurred glass surfaces (`5` Simple, `6` For Nerds).
+- **D-025:** Bluetooth endpoint detection (`"bth"` enumerator prefix + friendly-name fallback), `40 ms` BT jitter ring target + `16 kHz` HFP scaling, SHM v2 (`448` B) pre-gate `micRawLevel` + 32-band Goertzel `micBands`, `DefaultDeviceGuard` render+capture snapshot + `BackToNormal`, VB-Cable feedback loop guard, `dragDropEnabled: false` for HTML5 DnD, optimistic control feedback.
+- **D-026:** Visual budget (`#07080c` backdrop, `<= 6` blurred surfaces, ~20 fps contour shader with reduced-motion pause and `<= 3%` idle CPU).
+- **D-027:** Host-probed `PKEY_AudioEngine_DeviceFormat` (`48000 Hz, 2 ch, 24-bit` on VB-Cable), removed `Media -> A1` default double-playback echo, `SOXR_VHQ` steady-state resampler prewarm (eliminating startup ring-drain `-286 ppm` pitch wobble), `pullSlaveBus` multi-channel stride fix, PCM16/24/32 <-> float32 support, `-1.0 dBFS` soft bus ceiling + `busClipMask`, `-10 dB` RT voice-triggered auto-ducking, Voice/Music balance, clean daemon exit default restore.
+- **D-028:** First-run auto-opening 7-step live-checking `SetupWizard` across both `Simple` and `For Nerds` modes (skippable & resumable via `banix.wizardDone` / `banix.wizardStep`), plus verified Discord/OBS/Zoom/Teams/Google Meet guide copy.
+- **D-029:** Bounded `300 ms` default-capture `banixctl doctor` mic probe (skipping non-default BT HFP endpoints that hang in Windows audio/privacy calls) and synchronous `get_diagnostics` / `export_problem_report` Tauri commands fixing dropped `For Nerds` async callbacks in installed builds.
 
 ---
 
-## 4. Self-Critique Loop Summary (3 Loops)
+## 4. Objective 6E Music-Into-Mic Measurements
 
-### Defects Caught & Fixed Across Loops 1–3
-1. **Loop 1:** `"Copy name"` button over bright contour ridge dipped to `4.28:1` on `900x600` -> darkened `.ctrl-btn.accent` / `.is-on` backing (`11.68:1` pixel contrast).
-2. **Loop 1:** Tight bottom edge at `900x600` -> added compact `@media (max-height: 660px)` padding/visualizer height rules so all 3 cards + `Last step` bar fit inside `600px`.
-3. **Loop 1:** `VoiceVisualizer` kept scheduling `requestAnimationFrame` under `prefers-reduced-motion: reduce` (`14` RAFs / 600ms) -> disabled continuous RAF scheduling when reduced motion is active (`0` RAFs / 600ms).
-4. **Loop 2:** `"✓ Copied"` waited on async `navigator.clipboard.writeText` resolution -> updated `copiedName = true` immediately on click.
-5. **Loop 2/3:** Real drag-and-drop failure exposed missing `on:dragenter={onDragOver}` in `ChannelStrip.svelte` and non-reactive `appsForChannel(src.index)` closure in `App.svelte` (Svelte 4 didn't invalidate strip app pills on `apps` changes) -> fixed `appsForChannel(src.index, apps)` reactivity (`DND_TEST assignedBrave: true`).
-6. **Loop 3:** `"Mic off"` badge inside `.viz-wrap` sat slightly high relative to centered orb ring + idle orb kept recomputing 32-band arrays -> moved badge inside `.viz-stage` center and skipped 32-band math when `style === 'orb'` (`2.22%` idle main-thread CPU).
+Measured on the real `MatrixMixer` + `SoxrResampler` (`SOXR_VHQ`) + `MicChain` + `-1.0 dBFS` `PeakLimiter` path via `tools/music-quality-check/main.cpp` (`docs/EVIDENCE/p1-music-quality.json`):
 
-### Fresh-Eyes Walkthrough (Last Loop)
-- **Top bar:** `[BX] Banix` identity, green `Ready` engine pill, `Virtual mic ready` status pill, red-accented `Back to normal` emergency restore button, `Setup guide` modal trigger, `For Nerds` mode toggle.
-- **Card 1 (`Your voice`):** Plain-language title + subtitle, microphone device dropdown, glowing purple/cyan WebGL `Orb` (or `Bars`/`Radial`/`Grid`/`Line`/`Dots`), live green/red status indicator (`Hearing you well` / exact Windows mic fix button), `Voice Clarity` toggle, `Mute my voice` button.
-- **Card 2 (`Play music in my mic`):** Clear `Send to my mic: On/Off` pill, active app dropdown (`● playing now — Spotify`), `Music loudness in mic` `0–100%` slider + footnote explaining headphone volume stays in Windows.
-- **Card 3 (`Hear myself`):** Toggle chip (`On`/`Off`) + honest amber warning when Bluetooth headphones are active (`~0.2 s` delay).
-- **Footer (`Last step`):** Exact virtual mic string (`CABLE Output (VB-Audio Virtual Cable)`) + instant `Copy name` -> `✓ Copied` button.
-
-### Final Self-Scores (1–5)
-- **Readability:** `5 / 5` (`Inter` / `Segoe UI Variable`, crisp labels, zero clipped strings, zero jargon in Simple Mode)
-- **Contrast:** `5 / 5` (lowest measured text-over-glass contrast ratio across all 7 screenshots is `7.94:1`, well above WCAG AA `4.5:1`)
-- **Visual Hierarchy:** `5 / 5` (`Your voice` hero spans left column, secondary music & sidetone stack cleanly on right, copyable virtual-mic name anchors footer)
-- **Interactive Clarity:** `5 / 5` (`< 65 ms` click feedback + confirmed badges, toast + revert on errors, drag-and-drop & picker both verified)
-- **Clutter Reduction:** `5 / 5` (3 cards + footer vs raw 6-strip matrix console; advanced DSP, Delay, Apps matrix, Hotkeys neatly behind `For Nerds`)
-- **Calming Polish:** `5 / 5` (dark `#07080c` canvas, subtle 20 fps contour ridges reacting gently to cursor/voice, smooth 60/250 ms orb ballistics, `2.22%` idle CPU)
+| Check | Measured Value | Threshold | Result |
+| :--- | :--- | :--- | :--- |
+| `48 kHz` unity `1 kHz` @ `-12 dBFS` THD+N / SNR | `-126.77 dB` (`0.00005%`) / `126.77 dB` | `<= -75.0 dB` THD+N | **PASS** |
+| `44.1 kHz -> 48 kHz` `1 kHz` @ `-12 dBFS` THD+N / SNR | `-115.36 dB` (`0.00017%`) / `115.36 dB` | `<= -70.0 dB` THD+N | **PASS** |
+| Bluetooth `44.1 kHz + 150 ppm` skew THD+N / SNR | `-88.10 dB` (`0.00393%`) / `88.10 dB` | `<= -70.0 dB` THD+N | **PASS** |
+| Frequency flatness (`50 Hz – 16 kHz`) | `0.00 dB` max deviation | `<= 1.0 dB` | **PASS** |
+| Aligned stereo null (`48 kHz`, Voice Clarity ON / OFF) | `-62.36 dB` / `-62.36 dB` | `<= -60.0 dB` | **PASS** |
+| Aligned stereo null (`44.1 kHz -> 48 kHz`) | `-61.36 dB` | `<= -50.0 dB` | **PASS** |
+| Voice Clarity ON vs OFF diff on music path | `0.00e+00` | `<= 1e-6` | **PASS** |
+| Left-only stereo separation (L RMS / R crosstalk) | `-15.01 dBFS` / `-240.00 dBFS` | `L in (-16, -14)`, `R < -90 dBFS` | **PASS** |
 
 ---
 
-## 5. Human-Only Items
+## 5. Self-Critique Loop & Scores (P2–P4)
 
-1. Enable **Let desktop apps access your microphone** in Windows Settings (`ms-settings:privacy-microphone`) so `Microphone Array (AMD Audio Device)` stops returning `E_ACCESSDENIED`.
-2. Run live audio tests from your active desktop login (`Session 3`) if automated CI/loopback capture is desired: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/e2e-real-audio.ps1`.
+Across visual inspection + automated QA rounds (`loop1`, `loop2`, `final`) plus installed-binary `p4-verify.ps1`:
+- Caught & fixed `900x600` Simple Mode vertical spacing overflow, wizard background bleed, `wizard-next-btn` persistence across broken-setup reloads, `banixctl doctor` blocking on non-default Bluetooth HFP endpoints (`Headset (OnePlus Nord Buds 3)`) / Windows mic-privacy calls in `%LOCALAPPDATA%\Programs` & `%TEMP%`, and Tauri `For Nerds` dropped `async fn` diagnostics callbacks (`CB_RUNS: []` -> fixed in D-029).
+- Fresh-eyes walk of `ui-v2-final-*.png` confirms clean hierarchy, generous breathing room, crisp readable contrast across all wizard/troubleshooting/simple/nerds views, and zero overlaps or clipping.
+
+| Criterion (Section 7, 1–5) | Score | Notes |
+| :--- | :---: | :--- |
+| **Readability** | `5 / 5` | `Segoe UI Variable` / crisp dark glass contrast (`>= 9.96:1`), zero truncated labels, plain-language copy |
+| **Contrast** | `5 / 5` | Lowest measured pixel contrast ratio across 13 QA captures is `9.96:1` (WCAG AA `>= 4.5:1`) |
+| **Visual Hierarchy** | `5 / 5` | Hero `Your voice` left, `Play music in my mic` + `Hear myself` stacked right, `Last step` anchored cleanly at bottom |
+| **Interactive Clarity** | `5 / 5` | Optimistic button state `< 45 ms`, clear ✓/✗ badges, toast + revert on rejection, instant `✓ Copied` |
+| **Clutter Reduction** | `5 / 5` | Simple Mode shows only 3 cards + copy footer; 6-strip mixer & matrix neatly housed in `For Nerds`; step-by-step Setup Guide keeps onboarding calm |
+| **Calming Polish** | `5 / 5` | Deep matte `#07080c` surface, ~20 fps contour waves pausing on `prefers-reduced-motion`, glowing reactive Orb, `2.5%` idle CPU |
+| **Setup & Reliability Clarity** | `5 / 5` | 7-step Setup Guide catches missing VB-Cable, bad formats (`16ch`/`!=48k`/`enhancements`), denied mic, and bad routing with 1-click Fix actions |
 
 ---
 
-## 6. 2-Minute Real-Earbud Smoke Test (`Banix-Setup-0.3.0-preview.exe`)
+## 6. Human-Only Items
 
-1. Run `dist-release\Banix-Setup-0.3.0-preview.exe` and open **Banix** (starts in **Simple Mode**). Confirm Windows desktop mic permission is enabled if prompted by `Open Windows mic settings`.
-2. Put on earbuds (`Headphones (OnePlus Nord Buds 3)` or wired headphones) and speak into your mic: confirm the glowing `Orb` pulses smoothly and reads **Hearing you well** with **Voice Clarity ✓ On**. (Click **Bars / Radial / Grid / Line / Dots** to verify style switching.)
-3. Start Spotify/YouTube, select it under **Play music in my mic**, set loudness around `35%`, and click **Send to my mic: On**.
-4. Click **Copy name** in **Last step** (`CABLE Output (VB-Audio Virtual Cable)`), select it as Input Device in **Discord Mic Test** (or OBS Audio Input Capture), speak while music plays — confirm friends/recording hear clean voice + music with zero stutter, metallic echo, or crackling.
-5. Click **Back to normal** in the top bar: confirm Windows playback & recording defaults immediately return to normal and closing Banix leaves clean audio.
+1. Enable **Let desktop apps access your microphone** in Windows Settings (`ms-settings:privacy-microphone`) so `Microphone Array (AMD Audio Device)` allows real hardware capture instead of `E_ACCESSDENIED`.
+2. Run live audio capture/loopback verification from your active desktop login session (`ActiveConsoleSession=1`): `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\e2e-real-audio.ps1`.
+3. Kernel virtual audio driver code signing (EV certificate + Microsoft WHQL attestation) remains human-only outside this No-Driver Edition preview (`docs/BLOCKERS.md`).
+
+---
+
+## 7. Real-World 10-Second Smoke Test (Earbuds + Windows Sound Recorder / Discord)
+
+1. Run **`Banix-Setup-0.4.0-preview.exe`** (or launch `Banix`), complete Steps 1–7 of the **Banix Setup Guide** (confirm VB-Cable shows `2 ch, 24-bit, 48000 Hz`, enable Windows desktop mic permission if prompted, speak to turn Step 3 green, and click **Run music test** in Step 5 until it shows **Stereo OK**).
+2. Put on your headphones/earbuds and play a stereo music track in Spotify or Chrome/Brave; pick that app under **Play music in my mic**, set **Music loudness in mic** around `35%`, and keep **Lower music when I talk (`-10 dB`)** On.
+3. Verify music does **not** echo twice in your headphones and plays smoothly over one channel at full stereo richness.
+4. Open **Windows Sound Recorder** (or **Discord Mic Test**), select **`CABLE Output (VB-Audio Virtual Cable)`** as microphone input, record 10 seconds while both talking and playing music, and play it back: verify your voice stays clear over automatically ducked music (`-10 dB`) with zero distortion, pitch wobble, or clipping.
+5. Click **Back to normal** in Banix's top bar and confirm your default Windows playback and recording devices immediately revert cleanly.
