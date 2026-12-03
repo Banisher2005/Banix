@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 
 #include "banix/rt/rt_guard.hpp"
@@ -143,12 +144,46 @@ inline HRESULT InitLowLatencyShared(IMMDevice* dev, bool loopback, HANDLE event,
   return S_OK;
 }
 
-// ---- Capture loop: device -> float32 SPSC ring. Assumes IEEE float32 mix format. ----
-inline void CaptureLoop(IAudioClient* client, IAudioCaptureClient* cap, HANDLE ev, HANDLE stop,
-                        std::uint32_t channels, rt::SpscFrameRing& ring, StreamHealth& health) {
+enum class SampleFormat : std::uint8_t {
+  Float32 = 0,
+  Pcm16 = 1,
+  Pcm24 = 2,
+  Pcm32 = 3,
+};
+
+inline SampleFormat detectSampleFormat(const WAVEFORMATEX* fmt) noexcept {
+  if (!fmt) return SampleFormat::Float32;
+  WORD tag = fmt->wFormatTag;
+  WORD validBits = fmt->wBitsPerSample;
+  if (tag == WAVE_FORMAT_EXTENSIBLE &&
+      fmt->cbSize >= sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX)) {
+    const auto* ext = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(fmt);
+    if (IsEqualGUID(ext->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT)) {
+      return SampleFormat::Float32;
+    }
+    if (IsEqualGUID(ext->SubFormat, KSDATAFORMAT_SUBTYPE_PCM)) {
+      tag = WAVE_FORMAT_PCM;
+      validBits = ext->Samples.wValidBitsPerSample > 0 ? ext->Samples.wValidBitsPerSample
+                                                        : fmt->wBitsPerSample;
+    }
+  }
+  if (tag == WAVE_FORMAT_PCM) {
+    if (fmt->wBitsPerSample == 16) return SampleFormat::Pcm16;
+    if (fmt->wBitsPerSample == 24) return SampleFormat::Pcm24;
+    if (fmt->wBitsPerSample == 32 && validBits <= 24) return SampleFormat::Pcm32;
+    if (fmt->wBitsPerSample == 32) return SampleFormat::Pcm32;
+  }
+  return SampleFormat::Float32;
+}
+
+// ---- Capture loop: device -> float32 SPSC ring (supports float32 + PCM16/24/32 fallback). ----
+inline void CaptureLoopWithFormat(IAudioClient* client, IAudioCaptureClient* cap, HANDLE ev,
+                                  HANDLE stop, std::uint32_t channels, rt::SpscFrameRing& ring,
+                                  StreamHealth& health,
+                                  SampleFormat sampleFmt = SampleFormat::Float32) {
   ComThreadScope com;
   rt::RtThreadScope rtScope;
-  (void)channels;
+  channels = std::max<std::uint32_t>(1, channels);
 
   if (!client || !cap || !ev || !stop) {
     health.lastHr.store(E_INVALIDARG, std::memory_order_relaxed);
@@ -163,6 +198,9 @@ inline void CaptureLoop(IAudioClient* client, IAudioCaptureClient* cap, HANDLE e
     return;
   }
   health.running.store(true, std::memory_order_release);
+
+  constexpr std::size_t kChunkFrames = 256;
+  float tmpFloat[kChunkFrames * 16]{};
 
   HANDLE waits[2] = {ev, stop};
   for (;;) {
@@ -190,8 +228,35 @@ inline void CaptureLoop(IAudioClient* client, IAudioCaptureClient* cap, HANDLE e
       }
       if ((flags & AUDCLNT_BUFFERFLAGS_SILENT) || data == nullptr) {
         ring.writeSilence(frames);
-      } else {
+      } else if (sampleFmt == SampleFormat::Float32 || channels > 16) {
         ring.write(reinterpret_cast<const float*>(data), frames);
+      } else {
+        std::size_t pos = 0;
+        while (pos < frames) {
+          const std::size_t todo = std::min<std::size_t>(kChunkFrames, frames - pos);
+          const std::size_t samples = todo * channels;
+          if (sampleFmt == SampleFormat::Pcm16) {
+            const auto* src = reinterpret_cast<const std::int16_t*>(data) + pos * channels;
+            for (std::size_t i = 0; i < samples; ++i) {
+              tmpFloat[i] = static_cast<float>(src[i]) / 32768.0f;
+            }
+          } else if (sampleFmt == SampleFormat::Pcm24) {
+            const BYTE* src = data + (pos * channels * 3);
+            for (std::size_t i = 0; i < samples; ++i) {
+              std::int32_t v = (static_cast<std::int32_t>(static_cast<std::int8_t>(src[i * 3 + 2])) << 16) |
+                               (static_cast<std::int32_t>(src[i * 3 + 1]) << 8) |
+                               static_cast<std::int32_t>(src[i * 3]);
+              tmpFloat[i] = static_cast<float>(v) / 8388608.0f;
+            }
+          } else {
+            const auto* src = reinterpret_cast<const std::int32_t*>(data) + pos * channels;
+            for (std::size_t i = 0; i < samples; ++i) {
+              tmpFloat[i] = static_cast<float>(static_cast<double>(src[i]) / 2147483648.0);
+            }
+          }
+          ring.write(tmpFloat, todo);
+          pos += todo;
+        }
       }
       cap->ReleaseBuffer(frames);
     }
@@ -202,13 +267,22 @@ done:
   client->Stop();
 }
 
+inline void CaptureLoop(IAudioClient* client, IAudioCaptureClient* cap, HANDLE ev, HANDLE stop,
+                        std::uint32_t channels, rt::SpscFrameRing& ring, StreamHealth& health) {
+  CaptureLoopWithFormat(client, cap, ev, stop, channels, ring, health, SampleFormat::Float32);
+}
+
 // ---- Render loop: pulls from a mixer callback that always fills `frames` (zero-fills on underrun) ----
 using PullFn = void (*)(void* ctx, float* out, std::uint32_t frames) noexcept;
 
-inline void RenderLoop(IAudioClient* client, IAudioRenderClient* render, HANDLE ev, HANDLE stop,
-                       UINT32 bufferFrames, PullFn pull, void* ctx, StreamHealth& health) {
+inline void RenderLoopWithFormat(IAudioClient* client, IAudioRenderClient* render, HANDLE ev,
+                                 HANDLE stop, UINT32 bufferFrames, PullFn pull, void* ctx,
+                                 StreamHealth& health,
+                                 SampleFormat sampleFmt = SampleFormat::Float32,
+                                 std::uint32_t channels = 2) {
   ComThreadScope com;
   rt::RtThreadScope rtScope;
+  channels = std::max<std::uint32_t>(1, channels);
 
   if (!client || !render || !ev || !stop || !pull || bufferFrames == 0) {
     health.lastHr.store(E_INVALIDARG, std::memory_order_relaxed);
@@ -228,6 +302,9 @@ inline void RenderLoop(IAudioClient* client, IAudioRenderClient* render, HANDLE 
     return;
   }
   health.running.store(true, std::memory_order_release);
+
+  constexpr std::size_t kChunkFrames = 256;
+  float tmpFloat[kChunkFrames * 16]{};
 
   HANDLE waits[2] = {ev, stop};
   for (;;) {
@@ -260,12 +337,51 @@ inline void RenderLoop(IAudioClient* client, IAudioRenderClient* render, HANDLE 
       break;
     }
 
-    pull(ctx, reinterpret_cast<float*>(data), frames);
+    if (sampleFmt == SampleFormat::Float32 || channels > 16) {
+      pull(ctx, reinterpret_cast<float*>(data), frames);
+    } else {
+      std::size_t pos = 0;
+      while (pos < frames) {
+        const std::uint32_t todo =
+            static_cast<std::uint32_t>(std::min<std::size_t>(kChunkFrames, frames - pos));
+        pull(ctx, tmpFloat, todo);
+        const std::size_t samples = static_cast<std::size_t>(todo) * channels;
+        if (sampleFmt == SampleFormat::Pcm16) {
+          auto* dst = reinterpret_cast<std::int16_t*>(data) + pos * channels;
+          for (std::size_t i = 0; i < samples; ++i) {
+            const float c = std::clamp(tmpFloat[i], -1.0f, 1.0f);
+            dst[i] = static_cast<std::int16_t>(std::lrint(c * 32767.0f));
+          }
+        } else if (sampleFmt == SampleFormat::Pcm24) {
+          BYTE* dst = data + pos * channels * 3;
+          for (std::size_t i = 0; i < samples; ++i) {
+            const float c = std::clamp(tmpFloat[i], -1.0f, 1.0f);
+            const std::int32_t v = static_cast<std::int32_t>(std::llround(c * 8388607.0));
+            dst[i * 3 + 0] = static_cast<BYTE>(v & 0xFF);
+            dst[i * 3 + 1] = static_cast<BYTE>((v >> 8) & 0xFF);
+            dst[i * 3 + 2] = static_cast<BYTE>((v >> 16) & 0xFF);
+          }
+        } else {
+          auto* dst = reinterpret_cast<std::int32_t*>(data) + pos * channels;
+          for (std::size_t i = 0; i < samples; ++i) {
+            const float c = std::clamp(tmpFloat[i], -1.0f, 1.0f);
+            dst[i] = static_cast<std::int32_t>(std::llround(c * 2147483647.0));
+          }
+        }
+        pos += todo;
+      }
+    }
     render->ReleaseBuffer(frames, 0);
   }
 
   health.running.store(false, std::memory_order_release);
   client->Stop();
+}
+
+inline void RenderLoop(IAudioClient* client, IAudioRenderClient* render, HANDLE ev, HANDLE stop,
+                       UINT32 bufferFrames, PullFn pull, void* ctx, StreamHealth& health) {
+  RenderLoopWithFormat(client, render, ev, stop, bufferFrames, pull, ctx, health,
+                       SampleFormat::Float32, 2);
 }
 
 }  // namespace banix::wasapi

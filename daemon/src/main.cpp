@@ -466,6 +466,9 @@ int main(int argc, char** argv) {
   rtCb.backToNormal = [&]() { return engine.enterBackToNormal(); };
   rtCb.turnBanixOn = [&]() { return engine.leaveBackToNormal(); };
   rtCb.recheckMic = [&]() { return engine.recheckMic(); };
+  rtCb.playTestTone = [&]() { return engine.playHeadphoneTestTone(); };
+  rtCb.runSetupMusicTest = [&]() { return engine.runSetupMusicTest(); };
+  rtCb.checkCableStatus = [&]() { return engine.checkCableStatusJson(); };
   rtCb.extraStateJson = [&]() { return engine.engineTelemetryJson(); };
   rtCb.requestShutdown = []() {
     gQuit.store(true, std::memory_order_release);
@@ -533,6 +536,9 @@ int main(int argc, char** argv) {
   SetEvent(gStopEvent);
   if (trayThread.joinable()) trayThread.join();
   pipeServer.stop();
+  if (!synthetic) {
+    engine.enterBackToNormal();
+  }
   engine.stop();
   shmWriter.close();
   banix::ipc::FileLogger::instance().info("daemon", "banixd shutdown complete");

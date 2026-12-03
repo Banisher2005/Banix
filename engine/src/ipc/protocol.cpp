@@ -135,6 +135,9 @@ nlohmann::json CommandRouter::exportStateJson() const {
       {"active_preset", state_.activePreset},
       {"standby", state_.standby},
       {"state_gen", state_.stateGen},
+      {"auto_duck_enabled", snap.autoDuckEnabled},
+      {"auto_duck_db", snap.autoDuckDb},
+      {"music_balance", snap.musicBalance},
       {"source_devices", state_.sourceDevices},
       {"sources", std::move(sources)},
       {"buses", std::move(buses)},
@@ -482,6 +485,52 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
       return makeResponse(ok, reqId, err);
     }
     return makeResponse(true, reqId);
+  }
+
+  if (cmd == "SetDucking") {
+    if (!p.contains("enabled") || !p["enabled"].is_boolean()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    const bool enabled = p["enabled"].get<bool>();
+    const float depthDb = (p.contains("depth_db") && p["depth_db"].is_number())
+                              ? p["depth_db"].get<float>()
+                              : state_.policy.snapshot().autoDuckDb;
+    state_.policy.setAutoDucking(enabled, depthDb);
+    publish();
+    return makeResponse(true, reqId);
+  }
+
+  if (cmd == "SetMusicBalance") {
+    if (!p.contains("balance") || !p["balance"].is_number()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    state_.policy.setMusicBalance(p["balance"].get<float>());
+    publish();
+    return makeResponse(true, reqId);
+  }
+
+  if (cmd == "PlayTestTone") {
+    if (callbacks_.playTestTone) {
+      const auto [ok, err] = callbacks_.playTestTone();
+      return makeResponse(ok, reqId, err);
+    }
+    return makeResponse(true, reqId);
+  }
+
+  if (cmd == "RunSetupMusicTest") {
+    if (callbacks_.runSetupMusicTest) {
+      nlohmann::json res = callbacks_.runSetupMusicTest();
+      const bool ok = res.value("passed", true);
+      return makeResponse(ok, reqId, ok ? std::string{} : res.value("error", "music_test_failed"),
+                          std::move(res));
+    }
+    return makeResponse(false, reqId, "feature_unavailable");
+  }
+
+  if (cmd == "CheckCableStatus") {
+    nlohmann::json res =
+        callbacks_.checkCableStatus ? callbacks_.checkCableStatus() : nlohmann::json::object();
+    return makeResponse(true, reqId, {}, std::move(res));
   }
 
   if (cmd == "Shutdown") {

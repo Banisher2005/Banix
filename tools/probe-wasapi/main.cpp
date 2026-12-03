@@ -7,8 +7,13 @@
 #  define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <initguid.h>
+#include <propsys.h>
 #include <audioclient.h>
+#include <functiondiscoverykeys_devpkey.h>
 #include <mmdeviceapi.h>
+#include <mmreg.h>
+#include <ksmedia.h>
 #include <wrl/client.h>
 
 #include <cstdio>
@@ -18,12 +23,43 @@ using Microsoft::WRL::ComPtr;
 
 namespace {
 
+// PKEY for "Allow applications to take exclusive control of this device" (FX/Exclusive property page)
+constexpr PROPERTYKEY kPkeyAllowExclusive = {
+    {0xB3F8FA53, 0x0004, 0x438E, {0x90, 0x03, 0x51, 0xA4, 0x6E, 0x13, 0x9B, 0xFC}},
+    3};
+
 void probeEndpointClient(IMMDeviceEnumerator* enumerator, const banix::wasapi::EndpointInfo& ep) {
   ComPtr<IMMDevice> dev;
   HRESULT hr = enumerator->GetDevice(ep.id.c_str(), &dev);
   if (FAILED(hr) || !dev) {
     std::printf("  GetDevice failed: 0x%08lX\n", static_cast<unsigned long>(hr));
     return;
+  }
+
+  ComPtr<IPropertyStore> props;
+  if (SUCCEEDED(dev->OpenPropertyStore(STGM_READ, &props)) && props) {
+    PROPVARIANT vFmt;
+    PropVariantInit(&vFmt);
+    if (SUCCEEDED(props->GetValue(PKEY_AudioEngine_DeviceFormat, &vFmt)) &&
+        vFmt.vt == VT_BLOB && vFmt.blob.cbSize >= sizeof(WAVEFORMATEX)) {
+      const auto* wf = reinterpret_cast<const WAVEFORMATEX*>(vFmt.blob.pBlobData);
+      WORD validBits = wf->wBitsPerSample;
+      if (wf->wFormatTag == WAVE_FORMAT_EXTENSIBLE && vFmt.blob.cbSize >= sizeof(WAVEFORMATEXTENSIBLE)) {
+        validBits = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(wf)->Samples.wValidBitsPerSample;
+      }
+      std::printf("  DeviceFormat: %u Hz, %u ch, %u-bit (container %u), tag=0x%04X\n",
+                  wf->nSamplesPerSec, wf->nChannels, validBits, wf->wBitsPerSample, wf->wFormatTag);
+    } else {
+      std::printf("  DeviceFormat: unavailable (vt=%u)\n", vFmt.vt);
+    }
+    PropVariantClear(&vFmt);
+
+    PROPVARIANT vExcl;
+    PropVariantInit(&vExcl);
+    const HRESULT hrExcl = props->GetValue(kPkeyAllowExclusive, &vExcl);
+    std::printf("  AllowExclusive({B3F8FA53...,3}): hr=0x%08lX vt=%u val=%u\n",
+                static_cast<unsigned long>(hrExcl), vExcl.vt, vExcl.vt == VT_UI4 ? vExcl.ulVal : 999u);
+    PropVariantClear(&vExcl);
   }
 
   // Probe IAudioClient3 low-latency period + initialization

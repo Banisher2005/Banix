@@ -72,13 +72,13 @@ TEST(SoxrResamplerTest, Resamples44100To48000WithDriftAndZeroGlitches) {
   EXPECT_EQ(ring.underruns(), 0u);
   EXPECT_EQ(resampler.underruns(), 0u);
 
-  // Skip initial prewarm/transient (200 frames) and verify smooth 1 kHz sine continuity
-  const double jumpRatio = maxSampleToSampleJumpFromSine(output, ch, 1000.0, outRate, 200);
+  // Skip initial SOXR_VHQ FIR prewarm/transient (480 frames = 10ms) and verify smooth 1 kHz sine continuity
+  const double jumpRatio = maxSampleToSampleJumpFromSine(output, ch, 1000.0, outRate, 480);
   EXPECT_LT(jumpRatio, 1.05);
 
   // Verify signal amplitude reached expected 0.5 peak
   double peak = 0.0;
-  for (std::size_t f = 200; f < callbacks * outBlock; ++f) {
+  for (std::size_t f = 480; f < callbacks * outBlock; ++f) {
     peak = std::max(peak, static_cast<double>(std::abs(output[f * ch])));
   }
   EXPECT_NEAR(peak, 0.5, 0.02);

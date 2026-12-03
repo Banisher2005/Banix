@@ -164,6 +164,24 @@ void appendFlowEndpoints(IMMDeviceEnumerator* enumerator, EDataFlow dataFlow, En
         }
       }
       PropVariantClear(&varEnum);
+
+      // Read user-configured Windows Default Format (e.g. 2 ch, 24-bit, 48000 Hz)
+      PROPVARIANT varDevFmt;
+      PropVariantInit(&varDevFmt);
+      if (SUCCEEDED(props->GetValue(PKEY_AudioEngine_DeviceFormat, &varDevFmt)) &&
+          varDevFmt.vt == VT_BLOB && varDevFmt.blob.cbSize >= sizeof(WAVEFORMATEX) &&
+          varDevFmt.blob.pBlobData) {
+        const auto* wf = reinterpret_cast<const WAVEFORMATEX*>(varDevFmt.blob.pBlobData);
+        ep.deviceSampleRate = wf->nSamplesPerSec;
+        ep.deviceChannels = wf->nChannels;
+        ep.deviceBitsPerSample = wf->wBitsPerSample;
+        if (wf->wFormatTag == WAVE_FORMAT_EXTENSIBLE &&
+            varDevFmt.blob.cbSize >= sizeof(WAVEFORMATEXTENSIBLE)) {
+          ep.deviceBitsPerSample =
+              reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(wf)->Samples.wValidBitsPerSample;
+        }
+      }
+      PropVariantClear(&varDevFmt);
     }
 
     if (!ep.isBluetooth) {

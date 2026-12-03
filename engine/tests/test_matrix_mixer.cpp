@@ -182,4 +182,215 @@ TEST(MatrixMixerTest, MuteSilencesOutputToZeroAndComputesPreGateRawMic32Bands) {
   EXPECT_FLOAT_EQ(mMuted.busPeak[2], 0.0f);
 }
 
+TEST(RoutingPolicyTest, DoesNotDoublePlayMediaOntoHeadphonesByDefault) {
+  RoutingPolicy policy;
+  // Media (4) is captured via ProcessInclude from Windows playback already audible on A1;
+  // routing Media -> A1 by default causes a ~40ms doubled echo!
+  EXPECT_FALSE(policy.snapshot().matrix[static_cast<std::size_t>(SourceRole::Media)][0].enabled);
+  EXPECT_TRUE(policy.snapshot().matrix[static_cast<std::size_t>(SourceRole::Media)][2].enabled);
+}
+
+TEST(MatrixMixerTest, B1EnforcesMinusOneDbfsCeilingAndVoiceClarityBypassOnMusic) {
+  constexpr double rate = 48000.0;
+  constexpr double kPi = 3.14159265358979323846;
+
+  banix::rt::SpscFrameRing micRing(1, 16384);
+  banix::rt::SpscFrameRing mediaRing(2, 16384);
+  banix::rt::SpscFrameRing b1OutRing(2, 16384);
+
+  std::vector<float> micZero(480 * 8, 0.0f);
+  std::vector<float> mediaClip(480 * 8 * 2, 0.0f);
+  for (std::size_t f = 0; f < 480 * 8; ++f) {
+    const double t = static_cast<double>(f) / rate;
+    mediaClip[f * 2] = 0.25f * static_cast<float>(std::sin(2.0 * kPi * 440.0 * t));
+    mediaClip[f * 2 + 1] = 0.18f * static_cast<float>(std::sin(2.0 * kPi * 1100.0 * t));
+  }
+
+  auto runPass = [&](bool clarityOn) {
+    micRing.discard(micRing.sizeFrames());
+    mediaRing.discard(mediaRing.sizeFrames());
+    b1OutRing.discard(b1OutRing.sizeFrames());
+    micRing.write(micZero.data(), 480 * 8);
+    mediaRing.write(mediaClip.data(), 480 * 8);
+
+    std::vector<MatrixSourceConfig> srcs{
+        {0, SourceRole::Mic, &micRing, rate, 1, 960.0, true},
+        {4, SourceRole::Media, &mediaRing, rate, 2, 960.0, true},
+    };
+    std::vector<MatrixBusConfig> buses{
+        {0, BusRole::A1, nullptr, true},
+        {2, BusRole::B1, &b1OutRing, true},
+    };
+    MatrixMixer mixer(rate, 2, 480, srcs, buses);
+    RoutingPolicy policy;
+    policy.setSourceActive(0, true);
+    policy.setSourceActive(4, true);
+    banix::dsp::MicChainParams mc;
+    mc.hpf.enabled = clarityOn;
+    mc.rnnoise.enabled = clarityOn;
+    mc.gate.enabled = clarityOn;
+    mc.compressor.enabled = clarityOn;
+    mixer.setMicChainParams(mc);
+    mixer.publishRouting(policy.snapshot());
+
+    std::vector<float> a1(480 * 2, 0.0f);
+    std::vector<float> b1(480 * 4 * 2, 0.0f);
+    for (int i = 0; i < 4; ++i) {
+      mixer.processBlock(480, a1.data(), 0);
+    }
+    EXPECT_EQ(b1OutRing.read(b1.data(), 480 * 4), 480u * 4u);
+    return b1;
+  };
+
+  const auto b1ClarityOn = runPass(true);
+  const auto b1ClarityOff = runPass(false);
+  ASSERT_EQ(b1ClarityOn.size(), b1ClarityOff.size());
+  for (std::size_t i = 0; i < b1ClarityOn.size(); ++i) {
+    EXPECT_NEAR(b1ClarityOn[i], b1ClarityOff[i], 1e-6f);
+  }
+
+  // Test -1.0 dBFS limiter ceiling on loud sum (Mic 0.75 + Media 0.75 > 1.0)
+  banix::rt::SpscFrameRing micLoud(1, 8192);
+  banix::rt::SpscFrameRing mediaLoud(2, 8192);
+  banix::rt::SpscFrameRing b1Loud(2, 8192);
+  std::vector<float> mLoud(480 * 6, 0.75f);
+  std::vector<float> sLoud(480 * 6 * 2, 0.75f);
+  micLoud.write(mLoud.data(), 480 * 6);
+  mediaLoud.write(sLoud.data(), 480 * 6);
+  std::vector<MatrixSourceConfig> lSrcs{
+      {0, SourceRole::Mic, &micLoud, rate, 1, 960.0, true},
+      {4, SourceRole::Media, &mediaLoud, rate, 2, 960.0, true},
+  };
+  std::vector<MatrixBusConfig> lBuses{
+      {0, BusRole::A1, nullptr, true},
+      {2, BusRole::B1, &b1Loud, true},
+  };
+  MatrixMixer limitMixer(rate, 2, 480, lSrcs, lBuses);
+  RoutingPolicy lPolicy;
+  lPolicy.setSourceActive(0, true);
+  lPolicy.setSourceActive(4, true);
+  banix::dsp::MicChainParams cleanMic;
+  cleanMic.hpf.enabled = false;
+  cleanMic.rnnoise.enabled = false;
+  cleanMic.gate.enabled = false;
+  cleanMic.compressor.enabled = false;
+  cleanMic.limiter.enabled = false;
+  limitMixer.setMicChainParams(cleanMic);
+  limitMixer.publishRouting(lPolicy.snapshot());
+  std::vector<float> tmpA1(480 * 2);
+  for (int i = 0; i < 4; ++i) {
+    limitMixer.processBlock(480, tmpA1.data(), 0);
+  }
+  std::vector<float> out(480 * 4 * 2);
+  ASSERT_EQ(b1Loud.read(out.data(), 480 * 4), 480u * 4u);
+  float peak = 0.0f;
+  for (float v : out) peak = std::max(peak, std::abs(v));
+  EXPECT_LE(peak, 0.892f);  // -1.0 dBFS ceiling (~0.89125)
+  const auto lm = limitMixer.readMeters();
+  EXPECT_NE(lm.busClipMask & (1u << 2), 0u);
+}
+
+TEST(MatrixMixerTest, AutoDuckingLowersMusicWhenTalkingAndPreservesBalance) {
+  constexpr double rate = 48000.0;
+  constexpr double kPi = 3.14159265358979323846;
+
+  banix::rt::SpscFrameRing micRing(1, 32768);
+  banix::rt::SpscFrameRing mediaRing(2, 32768);
+  banix::rt::SpscFrameRing b1Ring(2, 32768);
+
+  std::vector<MatrixSourceConfig> srcs{
+      {0, SourceRole::Mic, &micRing, rate, 1, 960.0, true},
+      {4, SourceRole::Media, &mediaRing, rate, 2, 960.0, true},
+  };
+  std::vector<MatrixBusConfig> buses{
+      {0, BusRole::A1, nullptr, true},
+      {2, BusRole::B1, &b1Ring, true},
+  };
+  MatrixMixer mixer(rate, 2, 480, srcs, buses);
+  RoutingPolicy policy;
+  policy.setSourceActive(0, true);
+  policy.setSourceActive(4, true);
+  policy.setRoute(0, 2, 0.0f, true);
+  policy.setRoute(4, 2, 0.0f, true);
+  ASSERT_TRUE(policy.snapshot().autoDuckEnabled);  // Default ON (-10 dB)
+  banix::dsp::MicChainParams cleanMic;
+  cleanMic.hpf.enabled = false;
+  cleanMic.rnnoise.enabled = false;
+  cleanMic.gate.enabled = false;
+  cleanMic.compressor.enabled = false;
+  cleanMic.limiter.enabled = false;
+  mixer.setMicChainParams(cleanMic);
+  mixer.publishRouting(policy.snapshot());
+
+  // Phase A (20 blocks = 200ms): Music 1 kHz @ -12 dBFS, Mic silent -> autoDuckGain stays ~1.0
+  std::vector<float> a1(480 * 2, 0.0f);
+  std::vector<float> b1(480 * 2, 0.0f);
+  std::vector<float> mZero(480, 0.0f);
+  std::vector<float> musBlk(480 * 2, 0.0f);
+  double musPhase = 0.0;
+  const double dMus = 2.0 * kPi * 1000.0 / rate;
+  const float musAmp = 0.25f;
+
+  auto feedMusic = [&]() {
+    for (int i = 0; i < 480; ++i) {
+      const float s = musAmp * static_cast<float>(std::sin(musPhase));
+      musBlk[i * 2] = s;
+      musBlk[i * 2 + 1] = s;
+      musPhase += dMus;
+    }
+    mediaRing.write(musBlk.data(), 480);
+  };
+
+  micRing.write(mZero.data(), 480);
+  micRing.write(mZero.data(), 480);
+  feedMusic();
+  feedMusic();
+
+  for (int b = 0; b < 20; ++b) {
+    micRing.write(mZero.data(), 480);
+    feedMusic();
+    mixer.processBlock(480, a1.data(), 0);
+    b1Ring.read(b1.data(), 480);
+  }
+  EXPECT_NEAR(mixer.readMeters().autoDuckGain, 1.0f, 0.01f);
+
+  // Phase B (15 blocks = 150ms): User talks (-12 dBFS 200 Hz voice) -> music must duck by ~ -10 dB (~0.316)
+  std::vector<float> mTalk(480, 0.0f);
+  double talkPhase = 0.0;
+  const double dTalk = 2.0 * kPi * 200.0 / rate;
+  for (int b = 0; b < 15; ++b) {
+    for (int i = 0; i < 480; ++i) {
+      mTalk[i] = 0.25f * static_cast<float>(std::sin(talkPhase));
+      talkPhase += dTalk;
+    }
+    micRing.write(mTalk.data(), 480);
+    feedMusic();
+    mixer.processBlock(480, a1.data(), 0);
+    b1Ring.read(b1.data(), 480);
+  }
+  const float duckedGain = mixer.readMeters().autoDuckGain;
+  EXPECT_GT(duckedGain, 0.28f);
+  EXPECT_LT(duckedGain, 0.36f);  // -10 dB = 0.3162
+
+  // Phase C (120 blocks = 1.2s): Mic goes silent -> music smoothly recovers back above 0.85
+  for (int b = 0; b < 120; ++b) {
+    micRing.write(mZero.data(), 480);
+    feedMusic();
+    mixer.processBlock(480, a1.data(), 0);
+    b1Ring.read(b1.data(), 480);
+  }
+  EXPECT_GT(mixer.readMeters().autoDuckGain, 0.85f);
+
+  // Phase D: Auto-duck OFF + Music Balance 0.5 stays 1.0 even while talking
+  policy.setAutoDucking(false, -10.0f);
+  mixer.publishRouting(policy.snapshot());
+  for (int b = 0; b < 80; ++b) {
+    micRing.write(mTalk.data(), 480);
+    feedMusic();
+    mixer.processBlock(480, a1.data(), 0);
+    b1Ring.read(b1.data(), 480);
+  }
+  EXPECT_NEAR(mixer.readMeters().autoDuckGain, 1.0f, 0.01f);
+}
+
 }  // namespace

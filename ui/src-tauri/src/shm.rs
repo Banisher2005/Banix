@@ -21,7 +21,7 @@ pub struct BanixShmMeters {
     pub vad_prob: f32,
     pub mic_gate_gain: f32,
     pub mic_gr_db: f32,
-    pub reserved0: u32,
+    pub bus_clip_mask: u32,
     pub source_peak: [f32; BANIX_SHM_MAX_SOURCES],
     pub source_rms: [f32; BANIX_SHM_MAX_SOURCES],
     pub source_drift_ppm: [f64; BANIX_SHM_MAX_SOURCES],
@@ -33,7 +33,8 @@ pub struct BanixShmMeters {
     pub mic_raw_level: f32,
     pub mic_bands_count: u32,
     pub mic_bands: [f32; BANIX_SHM_MIC_BANDS],
-    pub pad1: [u8; 8],
+    pub auto_duck_gain: f32,
+    pub pad1: [u8; 4],
 }
 
 const _: () = {
@@ -68,6 +69,8 @@ pub struct MetersEventPayload {
     pub source_rms: Vec<f32>,
     pub bus_peak: Vec<f32>,
     pub bus_rms: Vec<f32>,
+    pub bus_clip_mask: u32,
+    pub auto_duck_gain: f32,
 }
 
 impl MetersEventPayload {
@@ -85,6 +88,8 @@ impl MetersEventPayload {
             source_rms: vec![0.0; BANIX_SHM_MAX_SOURCES],
             bus_peak: vec![0.0; BANIX_SHM_MAX_BUSES],
             bus_rms: vec![0.0; BANIX_SHM_MAX_BUSES],
+            bus_clip_mask: 0,
+            auto_duck_gain: 1.0,
         }
     }
 }
@@ -133,6 +138,8 @@ pub fn read_shm_snapshot(shm_name: &str) -> MetersEventPayload {
             source_rms: raw.source_rms.to_vec(),
             bus_peak: raw.bus_peak.to_vec(),
             bus_rms: raw.bus_rms.to_vec(),
+            bus_clip_mask: raw.bus_clip_mask,
+            auto_duck_gain: if raw.auto_duck_gain > 0.0 { raw.auto_duck_gain } else { 1.0 },
         }
     }
 }

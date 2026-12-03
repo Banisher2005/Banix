@@ -76,6 +76,9 @@ struct RoutingSnapshot {
   std::array<std::array<CrosspointState, kMaxBuses>, kMaxSources> matrix{};
   // Optional physical/virtual feedback links (e.g. bus b feeds back into source s externally)
   std::array<std::array<bool, kMaxSources>, kMaxBuses> busFeedsSource{};
+  bool autoDuckEnabled{true};
+  float autoDuckDb{-10.0f};
+  float musicBalance{0.5f};  // 0.0 = more voice, 0.5 = balanced (0dB/0dB), 1.0 = more music
 };
 
 // Command-layer validator and manager for RoutingSnapshot (non-RT).
@@ -93,6 +96,9 @@ public:
   RouteError setBusMuted(std::size_t bus, bool muted);
   RouteError setBusActive(std::size_t bus, bool active);
   RouteError setBusDelayMs(std::size_t bus, float delayMs);
+
+  void setAutoDucking(bool enabled, float depthDb = -10.0f) noexcept;
+  void setMusicBalance(float balance) noexcept;
 
   // Declares an external loopback edge (bus b -> source s) for DAG cycle validation.
   RouteError setExternalFeedbackLink(std::size_t bus, std::size_t src, bool linked);
@@ -133,6 +139,8 @@ struct MatrixMetersSnapshot {
   std::array<double, kMaxSources> sourceDriftPpm{};
   float micRawLevel{0.0f};
   std::array<float, kMicSpectrumBands> micBands{};
+  std::uint32_t busClipMask{0};
+  float autoDuckGain{1.0f};
   std::uint64_t callbacks{0};
   std::uint64_t totalFrames{0};
 };
@@ -161,6 +169,11 @@ public:
   void processBlock(std::size_t frames, float* directOutBus0 = nullptr,
                     std::size_t directBusIdx = 0) noexcept;
 
+  // Lock-free trigger to play a brief L->R stereo headphone verification tone on A1 (bus 0)
+  // or a built-in stereo music clip into bus B1 (bus 2) for Setup Guide step verification.
+  void triggerHeadphoneTestTone() noexcept;
+  void triggerSetupMusicClip() noexcept;
+
   MatrixMetersSnapshot readMeters() const noexcept;
   float micVadProbability() const noexcept {
     return micChain_ ? micChain_->vadProbability() : 0.0f;
@@ -186,6 +199,8 @@ private:
     std::vector<float> scratch;
     std::atomic<float> peak{0.0f};
     std::atomic<float> rms{0.0f};
+    std::size_t clipHoldFrames{0};
+    std::atomic<bool> clipped{false};
 
     BusRuntime(double sampleRate, std::uint32_t channels, std::size_t maxBlockFrames);
   };
@@ -212,6 +227,25 @@ private:
   std::array<float, kMicSpectrumBands> goertzelCoeff_{};
   std::atomic<float> micRawLevel_{0.0f};
   std::array<std::atomic<float>, kMicSpectrumBands> micBands_{};
+
+  // Auto-ducking ("Lower music when I talk") & built-in setup test tone generators (RT-safe, 0 alloc).
+  float duckAttackCoef_{0.0f};
+  float duckReleaseCoef_{0.0f};
+  std::size_t duckHoldSamples_{0};
+  std::size_t duckHoldRemaining_{0};
+  float duckGain_{1.0f};
+  std::vector<float> duckGainBuf_;
+  std::atomic<float> autoDuckGain_{1.0f};
+
+  std::atomic<std::uint64_t> hpToneRemaining_{0};
+  std::uint64_t hpToneTotal_{0};
+  double hpTonePhaseL_{0.0};
+  double hpTonePhaseR_{0.0};
+
+  std::atomic<std::uint64_t> musicClipRemaining_{0};
+  std::uint64_t musicClipTotal_{0};
+  double musicClipPhase1_{0.0};
+  double musicClipPhase2_{0.0};
 };
 
 }  // namespace banix::graph

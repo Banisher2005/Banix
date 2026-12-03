@@ -32,6 +32,9 @@ struct EndpointInfo {
   bool isBluetooth{false};
   std::uint32_t formFactor{0};
   MixFormatInfo mixFormat;
+  std::uint32_t deviceSampleRate{0};
+  std::uint16_t deviceChannels{0};
+  std::uint16_t deviceBitsPerSample{0};
 
   // True when Windows audio enhancements / driver APOs are known to be enabled (Pitfall P6).
   [[nodiscard]] bool enhancementsActive() const noexcept {

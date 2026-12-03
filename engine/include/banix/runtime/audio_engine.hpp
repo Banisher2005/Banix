@@ -78,6 +78,9 @@ public:
   std::pair<bool, std::string> enterBackToNormal();
   std::pair<bool, std::string> leaveBackToNormal();
   std::pair<bool, std::string> recheckMic();
+  std::pair<bool, std::string> playHeadphoneTestTone();
+  nlohmann::json runSetupMusicTest();
+  nlohmann::json checkCableStatusJson() const;
 
   graph::MatrixMetersSnapshot readMeters() const noexcept;
   float micVadProbability() const noexcept;

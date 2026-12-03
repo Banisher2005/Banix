@@ -17,10 +17,13 @@ RoutingPolicy::RoutingPolicy() {
   for (std::size_t b = 0; b < kMaxBuses; ++b) {
     current_.buses[b].role = static_cast<BusRole>(b);
   }
-  // Safe defaults: Mic + System + Game + Media + Aux -> A1; Mic + Game + Media + Soundboard -> B1 (no Chat!)
+  // Safe defaults: Mic + System + Game + Aux -> A1; Mic + Game + Media + Soundboard -> B1 (no Chat!).
+  // Leave Media (4) -> A1 (0) disabled by default so ProcessLoopback music apps do not echo over
+  // Windows default headphone playback.
   current_.buses[0].active = true;
   current_.buses[2].active = true;
   for (std::size_t s = 0; s < kMaxSources; ++s) {
+    if (s == static_cast<std::size_t>(SourceRole::Media)) continue;
     current_.matrix[s][0] = CrosspointState{true, 0.0f, 1.0f};
   }
   current_.matrix[static_cast<std::size_t>(SourceRole::Mic)][2] = CrosspointState{true, 0.0f, 1.0f};
@@ -148,6 +151,15 @@ RouteError RoutingPolicy::setBusDelayMs(std::size_t bus, float delayMs) {
   return RouteError::Ok;
 }
 
+void RoutingPolicy::setAutoDucking(bool enabled, float depthDb) noexcept {
+  current_.autoDuckEnabled = enabled;
+  current_.autoDuckDb = std::clamp(depthDb, -24.0f, 0.0f);
+}
+
+void RoutingPolicy::setMusicBalance(float balance) noexcept {
+  current_.musicBalance = std::clamp(balance, 0.0f, 1.0f);
+}
+
 RouteError RoutingPolicy::setExternalFeedbackLink(std::size_t bus, std::size_t src, bool linked) {
   if (bus >= kMaxBuses) return RouteError::InvalidBus;
   if (src >= kMaxSources) return RouteError::InvalidSource;
@@ -169,7 +181,7 @@ MatrixMixer::BusRuntime::BusRuntime(double sampleRate, std::uint32_t channels,
       scratch(maxBlockFrames * channels, 0.0f) {
   dsp::LimiterParams lp{};
   lp.enabled = true;
-  lp.ceilingDb = -0.5f;  // ~0.944 safety ceiling
+  lp.ceilingDb = -1.0f;  // -1.0 dBFS headroom ceiling (~0.89125) per 6E.3
   lp.releaseMs = 40.0f;
   limiter.setParams(lp);
 }
@@ -181,7 +193,8 @@ MatrixMixer::MatrixMixer(double engineSampleRate, std::uint32_t engineChannels,
     : engineRate_(std::max(8000.0, engineSampleRate)),
       engineChannels_(std::max<std::uint32_t>(1, engineChannels)),
       maxBlockFrames_(std::max<std::size_t>(1, maxBlockFrames)),
-      micChain_(std::make_unique<dsp::MicChain>(engineRate_, engineChannels_, maxBlockFrames_)) {
+      micChain_(std::make_unique<dsp::MicChain>(engineRate_, engineChannels_, maxBlockFrames_)),
+      duckGainBuf_(maxBlockFrames_, 1.0f) {
   for (std::size_t s = 0; s < kMaxSources; ++s) {
     sources_[s].scratch.assign(maxBlockFrames_ * engineChannels_, 0.0f);
   }
@@ -200,6 +213,12 @@ MatrixMixer::MatrixMixer(double engineSampleRate, std::uint32_t engineChannels,
       bindBusOutRing(bc.index, bc.outRing);
     }
   }
+
+  duckAttackCoef_ = static_cast<float>(std::exp(-1.0 / (0.010 * engineRate_)));   // 10 ms fast attack
+  duckReleaseCoef_ = static_cast<float>(std::exp(-1.0 / (0.350 * engineRate_)));  // 350 ms slow release
+  duckHoldSamples_ = static_cast<std::size_t>(0.180 * engineRate_);               // 180 ms hang
+  hpToneTotal_ = static_cast<std::uint64_t>(1.0 * engineRate_);                   // 0.5s L + 0.5s R
+  musicClipTotal_ = static_cast<std::uint64_t>(0.7 * engineRate_);                // 0.7s stereo clip
 
   constexpr double kPi = 3.14159265358979323846;
   constexpr double kMinHz = 80.0;
@@ -248,6 +267,18 @@ void MatrixMixer::setMicChainParams(const dsp::MicChainParams& params) noexcept 
   }
 }
 
+void MatrixMixer::triggerHeadphoneTestTone() noexcept {
+  hpTonePhaseL_ = 0.0;
+  hpTonePhaseR_ = 0.0;
+  hpToneRemaining_.store(hpToneTotal_, std::memory_order_release);
+}
+
+void MatrixMixer::triggerSetupMusicClip() noexcept {
+  musicClipPhase1_ = 0.0;
+  musicClipPhase2_ = 0.0;
+  musicClipRemaining_.store(musicClipTotal_, std::memory_order_release);
+}
+
 float MatrixMixer::sampleForChannel(const float* buf, std::size_t frame, std::uint32_t srcCh,
                                     std::uint32_t dstCh) noexcept {
   if (srcCh == 1) return buf[frame];
@@ -260,6 +291,14 @@ void MatrixMixer::processBlock(std::size_t frames, float* directOutBus0,
   if (frames == 0) return;
 
   const auto& snap = snapshotSlots_[publishedSlot_.load(std::memory_order_acquire)];
+  const float balance = std::clamp(snap.musicBalance, 0.0f, 1.0f);
+  const float voiceBalanceTrim =
+      (balance > 0.5f) ? RoutingPolicy::dbToLinear(-18.0f * (balance - 0.5f) / 0.5f) : 1.0f;
+  const float musicBalanceTrim =
+      (balance < 0.5f) ? RoutingPolicy::dbToLinear(-18.0f * (0.5f - balance) / 0.5f) : 1.0f;
+  const float targetDuckLin = RoutingPolicy::dbToLinear(snap.autoDuckDb);
+  constexpr float kSpeechThreshLin = 0.01f;  // -40 dBFS post-MicChain speech detector
+  constexpr double kTwoPi = 6.28318530717958647692;
 
   std::size_t offset = 0;
   while (offset < frames) {
@@ -338,6 +377,42 @@ void MatrixMixer::processBlock(std::size_t frames, float* directOutBus0,
       srcReady[s] = true;
     }
 
+    // Compute per-sample auto-ducking curve on B1 when Voice is speaking (0 alloc, 0 zipper).
+    const bool duckSidechainActive =
+        snap.autoDuckEnabled && srcReady[0] && !snap.sources[0].muted && snap.matrix[0][2].enabled;
+    const float* micPost = sources_[0].scratch.data();
+    const std::uint32_t micCh = sources_[0].channels;
+    const float micGainLin = snap.sources[0].gainLinear * snap.matrix[0][2].gainLinear;
+    if (!duckSidechainActive) {
+      duckHoldRemaining_ = 0;
+      for (std::size_t f = 0; f < block; ++f) {
+        duckGain_ = (duckGain_ >= 0.9999f)
+                        ? 1.0f
+                        : (duckReleaseCoef_ * duckGain_ + (1.0f - duckReleaseCoef_));
+        duckGainBuf_[f] = duckGain_;
+      }
+    } else {
+      for (std::size_t f = 0; f < block; ++f) {
+        float mAbs = 0.0f;
+        for (std::uint32_t c = 0; c < micCh; ++c) {
+          mAbs = std::max(mAbs, std::abs(micPost[f * micCh + c] * micGainLin));
+        }
+        if (mAbs >= kSpeechThreshLin) {
+          duckHoldRemaining_ = duckHoldSamples_;
+        } else if (duckHoldRemaining_ > 0) {
+          --duckHoldRemaining_;
+        }
+        const float target = (duckHoldRemaining_ > 0) ? targetDuckLin : 1.0f;
+        const float coef = (target < duckGain_) ? duckAttackCoef_ : duckReleaseCoef_;
+        duckGain_ = coef * duckGain_ + (1.0f - coef) * target;
+        if (target == 1.0f && duckGain_ > 0.9999f) {
+          duckGain_ = 1.0f;
+        }
+        duckGainBuf_[f] = duckGain_;
+      }
+    }
+    autoDuckGain_.store(duckGain_, std::memory_order_relaxed);
+
     // 2. Mix N sources into each active bus M
     for (std::size_t b = 0; b < kMaxBuses; ++b) {
       auto& bus = *buses_[b];
@@ -346,6 +421,7 @@ void MatrixMixer::processBlock(std::size_t frames, float* directOutBus0,
       if (!bc.active && !writeDirect && !bus.outRing) {
         bus.peak.store(0.0f, std::memory_order_relaxed);
         bus.rms.store(0.0f, std::memory_order_relaxed);
+        bus.clipped.store(false, std::memory_order_relaxed);
         continue;
       }
 
@@ -360,19 +436,24 @@ void MatrixMixer::processBlock(std::size_t frames, float* directOutBus0,
           // Defense in depth for P1 mix-minus even at RT stage
           if (bc.role == BusRole::B1 && snap.sources[s].role == SourceRole::Chat) continue;
 
-          const float g = snap.sources[s].gainLinear * cp.gainLinear;
+          float g = snap.sources[s].gainLinear * cp.gainLinear;
+          if (bc.role == BusRole::B1) {
+            g *= (s == 0) ? voiceBalanceTrim : musicBalanceTrim;
+          }
           if (g == 0.0f) continue;
 
+          const bool applyDuck = (bc.role == BusRole::B1 && s != 0);
           const float* sBuf = sources_[s].scratch.data();
           const std::uint32_t sCh = sources_[s].channels;
           for (std::size_t f = 0; f < block; ++f) {
+            const float gf = applyDuck ? (g * duckGainBuf_[f]) : g;
             for (std::uint32_t c = 0; c < engineChannels_; ++c) {
-              bus.scratch[f * engineChannels_ + c] += g * sampleForChannel(sBuf, f, sCh, c);
+              bus.scratch[f * engineChannels_ + c] += gf * sampleForChannel(sBuf, f, sCh, c);
             }
           }
         }
 
-        // Apply bus master gain, delay line, and safety limiter
+        // Apply bus master gain and delay line
         const float bg = bc.gainLinear;
         if (bg != 1.0f) {
           const std::size_t nSamp = block * engineChannels_;
@@ -382,12 +463,64 @@ void MatrixMixer::processBlock(std::size_t frames, float* directOutBus0,
         }
         bus.delay.setDelayMs(bc.delayMs);
         bus.delay.process(bus.scratch.data(), block);
-        bus.limiter.process(bus.scratch.data(), block);
       }
+
+      // Setup Wizard built-in stereo test tones (injected pre-limiter)
+      if (b == 0) {
+        std::uint64_t rem = hpToneRemaining_.load(std::memory_order_acquire);
+        if (rem > 0) {
+          const std::size_t todo = static_cast<std::size_t>(std::min<std::uint64_t>(rem, block));
+          const double dpL = kTwoPi * 440.0 / engineRate_;
+          const double dpR = kTwoPi * 554.365 / engineRate_;
+          const std::uint64_t half = hpToneTotal_ / 2;
+          for (std::size_t f = 0; f < todo; ++f) {
+            const std::uint64_t pos = hpToneTotal_ - (rem - f);
+            const float sampleL = (pos < half) ? 0.063f * static_cast<float>(std::sin(hpTonePhaseL_)) : 0.0f;
+            const float sampleR = (pos >= half) ? 0.063f * static_cast<float>(std::sin(hpTonePhaseR_)) : 0.0f;
+            hpTonePhaseL_ += dpL;
+            hpTonePhaseR_ += dpR;
+            bus.scratch[f * engineChannels_] += sampleL;
+            if (engineChannels_ > 1) bus.scratch[f * engineChannels_ + 1] += sampleR;
+          }
+          hpToneRemaining_.fetch_sub(todo, std::memory_order_release);
+        }
+      } else if (b == 2) {
+        std::uint64_t rem = musicClipRemaining_.load(std::memory_order_acquire);
+        if (rem > 0) {
+          const std::size_t todo = static_cast<std::size_t>(std::min<std::uint64_t>(rem, block));
+          const double dp1 = kTwoPi * 440.0 / engineRate_;
+          const double dp2 = kTwoPi * 659.255 / engineRate_;
+          for (std::size_t f = 0; f < todo; ++f) {
+            const float sL = 0.125f * static_cast<float>(std::sin(musicClipPhase1_));
+            const float sR = 0.09f * static_cast<float>(std::sin(musicClipPhase2_));
+            musicClipPhase1_ += dp1;
+            musicClipPhase2_ += dp2;
+            bus.scratch[f * engineChannels_] += sL;
+            if (engineChannels_ > 1) bus.scratch[f * engineChannels_ + 1] += sR;
+          }
+          musicClipRemaining_.fetch_sub(todo, std::memory_order_release);
+        }
+      }
+
+      // Check pre-limiter sum peak for clip warning indicator, then enforce -1.0 dBFS limiter
+      float prePeak = 0.0f;
+      const std::size_t nOut = block * engineChannels_;
+      for (std::size_t i = 0; i < nOut; ++i) {
+        prePeak = std::max(prePeak, std::abs(bus.scratch[i]));
+      }
+      if (prePeak > 0.892f) {
+        bus.clipHoldFrames = static_cast<std::size_t>(engineRate_ * 1.5);
+      } else if (bus.clipHoldFrames > block) {
+        bus.clipHoldFrames -= block;
+      } else {
+        bus.clipHoldFrames = 0;
+      }
+      bus.clipped.store(bus.clipHoldFrames > 0, std::memory_order_relaxed);
+
+      bus.limiter.process(bus.scratch.data(), block);
 
       float bPeak = 0.0f;
       double bSumSq = 0.0;
-      const std::size_t nOut = block * engineChannels_;
       for (std::size_t i = 0; i < nOut; ++i) {
         const float v = bus.scratch[i];
         bPeak = std::max(bPeak, std::abs(v));
@@ -421,10 +554,16 @@ MatrixMetersSnapshot MatrixMixer::readMeters() const noexcept {
     m.sourceUnderruns[s] = sources_[s].underruns.load(std::memory_order_relaxed);
     m.sourceDriftPpm[s] = sources_[s].driftPpm.load(std::memory_order_relaxed);
   }
+  std::uint32_t clipMask = 0;
   for (std::size_t b = 0; b < kMaxBuses; ++b) {
     m.busPeak[b] = buses_[b]->peak.load(std::memory_order_relaxed);
     m.busRms[b] = buses_[b]->rms.load(std::memory_order_relaxed);
+    if (buses_[b]->clipped.load(std::memory_order_relaxed)) {
+      clipMask |= (1u << static_cast<unsigned>(b));
+    }
   }
+  m.busClipMask = clipMask;
+  m.autoDuckGain = autoDuckGain_.load(std::memory_order_relaxed);
   m.micRawLevel = micRawLevel_.load(std::memory_order_relaxed);
   for (std::size_t k = 0; k < kMicSpectrumBands; ++k) {
     m.micBands[k] = micBands_[k].load(std::memory_order_relaxed);

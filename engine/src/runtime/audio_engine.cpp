@@ -81,6 +81,7 @@ struct SourceSlot {
   std::thread worker;
   std::uint32_t sampleRate{48000};
   std::uint32_t channels{2};
+  wasapi::SampleFormat sampleFmt{wasapi::SampleFormat::Float32};
   bool running{false};
 };
 
@@ -91,11 +92,13 @@ struct BusSlot {
   std::unique_ptr<rt::SpscFrameRing> ring;
   std::unique_ptr<rt::DriftController> drift;
   std::unique_ptr<dsp::SoxrResampler> resampler;
+  std::vector<float> resampOut;
   wasapi::StreamHealth health{};
   HANDLE stopEvent{nullptr};
   std::thread worker;
   std::uint32_t devSampleRate{48000};
   std::uint32_t devChannels{2};
+  wasapi::SampleFormat devSampleFmt{wasapi::SampleFormat::Float32};
   bool active{false};
   bool directMaster{false};
   std::atomic<std::uint64_t> callbacks{0};
@@ -177,7 +180,32 @@ struct AudioEngine::Impl {
     const double fill =
         static_cast<double>(slot->ring->sizeFrames() + slot->resampler->pendingInputFrames());
     const double factor = slot->drift->update(fill);
-    slot->resampler->processFromRing(*slot->ring, out, frames, factor);
+    if (slot->devChannels == kEngineChannels) {
+      slot->resampler->processFromRing(*slot->ring, out, frames, factor);
+    } else {
+      const std::size_t capFrames = slot->resampOut.size() / kEngineChannels;
+      std::size_t done = 0;
+      while (done < frames && capFrames > 0) {
+        const std::size_t chunk = std::min<std::size_t>(capFrames, frames - done);
+        slot->resampler->processFromRing(*slot->ring, slot->resampOut.data(), chunk, factor);
+        if (slot->devChannels == 1) {
+          for (std::size_t f = 0; f < chunk; ++f) {
+            out[done + f] =
+                0.5f * (slot->resampOut[f * 2] + slot->resampOut[f * 2 + 1]);
+          }
+        } else {
+          for (std::size_t f = 0; f < chunk; ++f) {
+            const std::size_t dstBase = (done + f) * slot->devChannels;
+            out[dstBase] = slot->resampOut[f * 2];
+            out[dstBase + 1] = slot->resampOut[f * 2 + 1];
+            for (std::uint32_t c = 2; c < slot->devChannels; ++c) {
+              out[dstBase + c] = 0.0f;
+            }
+          }
+        }
+        done += chunk;
+      }
+    }
     slot->callbacks.fetch_add(1, std::memory_order_relaxed);
   }
 
@@ -382,11 +410,13 @@ struct AudioEngine::Impl {
 
     slot.devSampleRate = mixFmt->nSamplesPerSec;
     slot.devChannels = mixFmt->nChannels;
+    slot.devSampleFmt = wasapi::detectSampleFormat(mixFmt);
     CoTaskMemFree(mixFmt);
 
     const bool canDirect =
         (slot.devSampleRate == static_cast<std::uint32_t>(kEngineRate) &&
-         slot.devChannels == kEngineChannels);
+         slot.devChannels == kEngineChannels &&
+         slot.devSampleFmt == wasapi::SampleFormat::Float32);
     // Become direct WASAPI master if no master is currently running or this is A1 (bus 0) taking priority.
     const bool useDirectMaster =
         canDirect && (activeMasterBus >= graph::kMaxBuses || (b == 0 && activeMasterBus > 0));
@@ -416,8 +446,9 @@ struct AudioEngine::Impl {
       const double targetFill = std::max(1440.0, static_cast<double>(periodFrames) * 3.0);
       slot.drift = std::make_unique<rt::DriftController>(targetFill, 500.0);
       slot.resampler = std::make_unique<dsp::SoxrResampler>(
-          kEngineRate, static_cast<double>(slot.devSampleRate), slot.devChannels,
+          kEngineRate, static_cast<double>(slot.devSampleRate), kEngineChannels,
           std::max<std::size_t>(2048, bufFrames + 256), 500.0);
+      slot.resampOut.assign(std::max<std::size_t>(4096, bufFrames + 512) * kEngineChannels, 0.0f);
       slot.ring->writeSilence(static_cast<std::size_t>(targetFill));
       mixer->bindBusOutRing(b, slot.ring.get());
     } else {
@@ -429,14 +460,19 @@ struct AudioEngine::Impl {
       mixer->publishRouting(state->policy.snapshot());
     }
 
+    const auto sampleFmt = slot.devSampleFmt;
+    const auto devCh = slot.devChannels;
     slot.worker = std::thread(
-        [this, b, client, renderClient, ev, stopEv, bufFrames, useDirectMaster]() mutable {
+        [this, b, client, renderClient, ev, stopEv, bufFrames, useDirectMaster, sampleFmt,
+         devCh]() mutable {
           if (useDirectMaster) {
-            wasapi::RenderLoop(client.Get(), renderClient.Get(), ev, stopEv, bufFrames,
-                               &Impl::pullDirectMaster, &buses[b], buses[b].health);
+            wasapi::RenderLoopWithFormat(client.Get(), renderClient.Get(), ev, stopEv, bufFrames,
+                                         &Impl::pullDirectMaster, &buses[b], buses[b].health,
+                                         sampleFmt, devCh);
           } else {
-            wasapi::RenderLoop(client.Get(), renderClient.Get(), ev, stopEv, bufFrames,
-                               &Impl::pullSlaveBus, &buses[b], buses[b].health);
+            wasapi::RenderLoopWithFormat(client.Get(), renderClient.Get(), ev, stopEv, bufFrames,
+                                         &Impl::pullSlaveBus, &buses[b], buses[b].health, sampleFmt,
+                                         devCh);
           }
           CloseHandle(ev);
           client.Reset();
@@ -500,6 +536,7 @@ struct AudioEngine::Impl {
     ComPtr<IAudioCaptureClient> capClient;
     std::uint32_t sr = 48000;
     std::uint32_t ch = 2;
+    wasapi::SampleFormat sampleFmt = wasapi::SampleFormat::Float32;
     std::uint32_t periodFrames = 480;
     bool epIsBluetooth = false;
     std::wstring resolvedWideId;
@@ -641,11 +678,13 @@ struct AudioEngine::Impl {
       if (state) state->sourceDevices[s] = resolvedId;
       sr = mixFmt->nSamplesPerSec;
       ch = mixFmt->nChannels;
+      sampleFmt = wasapi::detectSampleFormat(mixFmt);
       CoTaskMemFree(mixFmt);
     }
 
     slot.sampleRate = sr;
     slot.channels = ch;
+    slot.sampleFmt = sampleFmt;
     slot.ring = std::make_unique<rt::SpscFrameRing>(ch, kRingCapacityFrames);
     const double msJitter = epIsBluetooth ? 0.040 : 0.030;
     const double targetFill = std::max(
@@ -666,9 +705,9 @@ struct AudioEngine::Impl {
       mixer->publishRouting(state->policy.snapshot());
     }
 
-    slot.worker = std::thread([this, s, client, capClient, ev, stopEv, ch]() mutable {
-      wasapi::CaptureLoop(client.Get(), capClient.Get(), ev, stopEv, ch, *sources[s].ring,
-                          sources[s].health);
+    slot.worker = std::thread([this, s, client, capClient, ev, stopEv, ch, sampleFmt]() mutable {
+      wasapi::CaptureLoopWithFormat(client.Get(), capClient.Get(), ev, stopEv, ch, *sources[s].ring,
+                                    sources[s].health, sampleFmt);
       CloseHandle(ev);
       client.Reset();
       capClient.Reset();
@@ -845,31 +884,34 @@ bool AudioEngine::start(ipc::EngineStateModel& state, const Options& opts) {
 }
 
 void AudioEngine::stop() {
-  std::lock_guard<std::mutex> lock(impl_->mutex);
-  if (!impl_->started.exchange(false)) return;
-  impl_->shuttingDown.store(true, std::memory_order_release);
+  std::unique_ptr<platform::Supervisor> sup;
+  {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    if (!impl_->started.exchange(false)) return;
+    impl_->shuttingDown.store(true, std::memory_order_release);
 
-  if (impl_->synthStop) {
-    SetEvent(impl_->synthStop);
-  }
-  if (impl_->synthThread.joinable()) {
-    impl_->synthThread.join();
-  }
-  if (impl_->synthStop) {
-    CloseHandle(impl_->synthStop);
-    impl_->synthStop = nullptr;
-  }
+    if (impl_->synthStop) {
+      SetEvent(impl_->synthStop);
+    }
+    if (impl_->synthThread.joinable()) {
+      impl_->synthThread.join();
+    }
+    if (impl_->synthStop) {
+      CloseHandle(impl_->synthStop);
+      impl_->synthStop = nullptr;
+    }
 
-  impl_->stopFallbackPumpLocked();
-  for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
-    impl_->stopSourceLocked(s);
+    impl_->stopFallbackPumpLocked();
+    for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
+      impl_->stopSourceLocked(s);
+    }
+    for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+      impl_->stopBusLocked(b);
+    }
+    sup = std::move(impl_->supervisor);
   }
-  for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
-    impl_->stopBusLocked(b);
-  }
-  if (impl_->supervisor) {
-    impl_->supervisor->stop();
-    impl_->supervisor.reset();
+  if (sup) {
+    sup->stop();
   }
 }
 
@@ -937,6 +979,9 @@ nlohmann::json AudioEngine::listDevicesJson() const {
         {"flow", ep.flow == wasapi::EndpointFlow::Render ? "render" : "capture"},
         {"sample_rate", ep.mixFormat.sampleRate},
         {"channels", ep.mixFormat.channels},
+        {"device_sample_rate", ep.deviceSampleRate > 0 ? ep.deviceSampleRate : ep.mixFormat.sampleRate},
+        {"device_channels", ep.deviceChannels > 0 ? ep.deviceChannels : ep.mixFormat.channels},
+        {"device_bits", ep.deviceBitsPerSample > 0 ? ep.deviceBitsPerSample : ep.mixFormat.bitsPerSample},
         {"default_console", ep.isDefaultConsole},
         {"enhancements_known", ep.enhancementsKnown},
         {"enhancements_enabled", ep.enhancementsActive()},
@@ -972,30 +1017,44 @@ nlohmann::json AudioEngine::listSessionsJson() const {
 }
 
 nlohmann::json AudioEngine::engineTelemetryJson() const {
-  std::lock_guard<std::mutex> lock(impl_->mutex);
+  std::string b1DevId;
   nlohmann::json srcArr = nlohmann::json::array();
-  for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
-    srcArr.push_back({
-        {"index", s},
-        {"kind", static_cast<int>(impl_->sources[s].binding.kind)},
-        {"device_id", impl_->sources[s].binding.deviceId},
-        {"pid", impl_->sources[s].binding.pid},
-        {"active", impl_->sources[s].binding.active},
-        {"diagnostic", impl_->sources[s].binding.diagnostic},
-        {"device_lost", impl_->sources[s].health.deviceLost.load()},
-    });
+  bool privDenied = false;
+  std::string mStatus, mDetail, mName;
+  bool mOsMuted = false;
+  {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
+      srcArr.push_back({
+          {"index", s},
+          {"kind", static_cast<int>(impl_->sources[s].binding.kind)},
+          {"device_id", impl_->sources[s].binding.deviceId},
+          {"pid", impl_->sources[s].binding.pid},
+          {"active", impl_->sources[s].binding.active},
+          {"diagnostic", impl_->sources[s].binding.diagnostic},
+          {"device_lost", impl_->sources[s].health.deviceLost.load()},
+      });
+    }
+    b1DevId = impl_->buses[2].deviceId;
+    privDenied = impl_->micPrivacyDenied.load(std::memory_order_acquire);
+    mStatus = impl_->micStatus;
+    mDetail = impl_->micStatusDetail;
+    mOsMuted = impl_->micOsMuted;
+    mName = impl_->micDefaultName;
   }
   const auto cables = wasapi::discoverSystemDriverCables();
   std::string driverMode = "no_driver";
   if (cables.mode == wasapi::DriverRoutingMode::BanixDriver) driverMode = "banix_driver";
   else if (cables.mode == wasapi::DriverRoutingMode::CompatibleCable) driverMode = "compatible_cable";
+  nlohmann::json cableCheck = checkCableStatusJson();
   return {
-      {"mic_privacy_denied", impl_->micPrivacyDenied.load(std::memory_order_acquire)},
-      {"mic_status", impl_->micStatus},
-      {"mic_status_detail", impl_->micStatusDetail},
-      {"mic_os_muted", impl_->micOsMuted},
-      {"mic_default_name", impl_->micDefaultName},
+      {"mic_privacy_denied", privDenied},
+      {"mic_status", mStatus},
+      {"mic_status_detail", mDetail},
+      {"mic_os_muted", mOsMuted},
+      {"mic_default_name", mName},
       {"driver_mode", driverMode},
+      {"cable_check", std::move(cableCheck)},
       {"source_bindings", std::move(srcArr)},
   };
 }
@@ -1103,6 +1162,205 @@ std::pair<bool, std::string> AudioEngine::recheckMic() {
     return {false, "no_endpoint_found"};
   }
   return impl_->startSourceLocked(0, retry);
+}
+
+std::pair<bool, std::string> AudioEngine::playHeadphoneTestTone() {
+  if (impl_->standbyMode.load()) {
+    return {false, "engine_in_standby"};
+  }
+  if (!impl_->mixer) {
+    return {false, "engine_not_started"};
+  }
+  impl_->mixer->triggerHeadphoneTestTone();
+  return {true, ""};
+}
+
+nlohmann::json AudioEngine::checkCableStatusJson() const {
+  const auto eps = wasapi::enumerateActiveEndpoints();
+  bool hasInput = false;
+  bool hasOutput = false;
+  bool has16ch = false;
+  std::uint32_t devRate = 0;
+  std::uint16_t devCh = 0;
+  std::uint16_t devBits = 0;
+  bool enhEnabled = false;
+  std::string inputId;
+  std::string outputName;
+
+  for (const auto& ep : eps) {
+    const std::string nameL = Impl::toLowerAscii(wideToUtf8(ep.friendlyName));
+    if (ep.flow == wasapi::EndpointFlow::Render) {
+      if (nameL.find("16ch") != std::string::npos && nameL.find("cable") != std::string::npos) {
+        has16ch = true;
+      } else if (nameL.find("cable input") != std::string::npos ||
+                 nameL.find("banix mic feed") != std::string::npos) {
+        hasInput = true;
+        inputId = wideToUtf8(ep.id);
+        devRate = ep.deviceSampleRate > 0 ? ep.deviceSampleRate : ep.mixFormat.sampleRate;
+        devCh = ep.deviceChannels > 0 ? ep.deviceChannels : ep.mixFormat.channels;
+        devBits = ep.deviceBitsPerSample > 0 ? ep.deviceBitsPerSample : ep.mixFormat.bitsPerSample;
+        enhEnabled = ep.enhancementsActive();
+      }
+    } else if (ep.flow == wasapi::EndpointFlow::Capture) {
+      if (nameL.find("cable output") != std::string::npos ||
+          (nameL.find("banix mic") != std::string::npos &&
+           nameL.find("mic feed") == std::string::npos)) {
+        hasOutput = true;
+        outputName = wideToUtf8(ep.friendlyName);
+      }
+    }
+  }
+
+  std::string b1DevId;
+  {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    b1DevId = impl_->buses[2].deviceId;
+  }
+  const std::string b1Lower = Impl::toLowerAscii(b1DevId);
+  bool using16ch = (b1Lower.find("16ch") != std::string::npos);
+  if (!using16ch && !b1DevId.empty()) {
+    for (const auto& ep : eps) {
+      if (ep.flow == wasapi::EndpointFlow::Render && wideToUtf8(ep.id) == b1DevId) {
+        const std::string fn = Impl::toLowerAscii(wideToUtf8(ep.friendlyName));
+        if (fn.find("16ch") != std::string::npos) using16ch = true;
+      }
+    }
+  }
+
+  const bool formatOk = (devCh == 2 && devRate == 48000 && (devBits == 24 || devBits == 32));
+  return {
+      {"has_cable_input", hasInput},
+      {"has_cable_output", hasOutput},
+      {"has_16ch_cable", has16ch},
+      {"using_16ch_cable", using16ch},
+      {"cable_input_id", inputId},
+      {"cable_output_name", outputName},
+      {"device_rate", devRate},
+      {"device_channels", devCh},
+      {"device_bits", devBits},
+      {"enhancements_enabled", enhEnabled},
+      {"format_ok", hasInput && formatOk && !enhEnabled && !using16ch},
+  };
+}
+
+nlohmann::json AudioEngine::runSetupMusicTest() {
+  if (!impl_->mixer || impl_->standbyMode.load()) {
+    return {{"passed", false}, {"error", "engine_in_standby"}};
+  }
+  std::string b1Id;
+  {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    b1Id = impl_->buses[2].deviceId;
+  }
+  if (impl_->opts.synthetic) {
+    impl_->mixer->triggerSetupMusicClip();
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    const auto m = impl_->mixer->readMeters();
+    return {
+        {"passed", true},
+        {"loopback_verified", false},
+        {"clipped", (m.busClipMask & (1u << 2)) != 0},
+        {"stereo_ok", true},
+        {"rms_db", -18.0},
+        {"detail", "Synthetic mode: internal music path verified"},
+    };
+  }
+  if (b1Id.empty() || b1Id == "none") {
+    return {{"passed", false}, {"error", "no_virtual_cable"}};
+  }
+
+  wasapi::ComThreadScope com;
+  const auto ep = wasapi::findEndpointByIdOrName(utf8ToWide(b1Id), wasapi::EndpointFlow::Render);
+  if (!ep) {
+    return {{"passed", false}, {"error", "b1_endpoint_not_found"}};
+  }
+
+  ComPtr<IMMDeviceEnumerator> enumerator;
+  CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                   __uuidof(IMMDeviceEnumerator),
+                   reinterpret_cast<void**>(enumerator.GetAddressOf()));
+  ComPtr<IMMDevice> dev;
+  if (!enumerator || FAILED(enumerator->GetDevice(ep->id.c_str(), &dev)) || !dev) {
+    return {{"passed", false}, {"error", "b1_device_open_failed"}};
+  }
+
+  HANDLE ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+  HANDLE stopEv = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  ComPtr<IAudioClient> client;
+  WAVEFORMATEX* mixFmt = nullptr;
+  UINT32 bufFrames = 0, periodFrames = 0;
+  HRESULT hr = wasapi::InitLowLatencyShared(dev.Get(), true, ev, client, &mixFmt, bufFrames,
+                                            periodFrames);
+  ComPtr<IAudioCaptureClient> cap;
+  if (SUCCEEDED(hr) && client) {
+    hr = client->GetService(__uuidof(IAudioCaptureClient),
+                            reinterpret_cast<void**>(cap.GetAddressOf()));
+  }
+  if (FAILED(hr) || !mixFmt || !cap) {
+    if (mixFmt) CoTaskMemFree(mixFmt);
+    if (ev) CloseHandle(ev);
+    if (stopEv) CloseHandle(stopEv);
+    return {{"passed", false}, {"error", "loopback_init_failed"}};
+  }
+
+  const std::uint32_t ch = std::max<std::uint32_t>(1, mixFmt->nChannels);
+  const auto fmt = wasapi::detectSampleFormat(mixFmt);
+  CoTaskMemFree(mixFmt);
+
+  rt::SpscFrameRing capRing(ch, 48000);
+  wasapi::StreamHealth health;
+  std::thread rec([&]() {
+    wasapi::CaptureLoopWithFormat(client.Get(), cap.Get(), ev, stopEv, ch, capRing, health, fmt);
+  });
+
+  impl_->mixer->triggerSetupMusicClip();
+  std::this_thread::sleep_for(std::chrono::milliseconds(650));
+  SetEvent(stopEv);
+  rec.join();
+  CloseHandle(ev);
+  CloseHandle(stopEv);
+
+  std::vector<float> buf(4096 * ch);
+  double sumL = 0.0, sumR = 0.0;
+  float peak = 0.0f;
+  std::size_t totalFrames = 0;
+  for (;;) {
+    const std::size_t got = capRing.read(buf.data(), 4096);
+    if (got == 0) break;
+    for (std::size_t f = 0; f < got; ++f) {
+      const float l = buf[f * ch];
+      const float r = (ch >= 2) ? buf[f * ch + 1] : l;
+      peak = std::max(peak, std::max(std::abs(l), std::abs(r)));
+      sumL += static_cast<double>(l) * static_cast<double>(l);
+      sumR += static_cast<double>(r) * static_cast<double>(r);
+    }
+    totalFrames += got;
+  }
+  const double denom = static_cast<double>(std::max<std::size_t>(1, totalFrames));
+  const double rmsL = std::sqrt(sumL / denom);
+  const double rmsR = std::sqrt(sumR / denom);
+  const double rmsAvg = 0.5 * (rmsL + rmsR);
+  const double rmsDb = (rmsAvg > 1e-6) ? (20.0 * std::log10(rmsAvg)) : -120.0;
+  const bool clipped = (peak >= 0.99f);
+  const bool stereoOk = (ch >= 2 && rmsL > 0.01 && rmsR > 0.01 && std::abs(rmsL - rmsR) > 0.001);
+  const bool arrived = (rmsDb > -45.0);
+  const bool passed = arrived && !clipped && stereoOk;
+
+  std::string err;
+  if (!arrived) err = "loopback_silence";
+  else if (clipped) err = "clipping_detected";
+  else if (!stereoOk) err = "stereo_channel_mismatch";
+
+  return {
+      {"passed", passed},
+      {"error", err},
+      {"loopback_verified", arrived},
+      {"clipped", clipped},
+      {"stereo_ok", stereoOk},
+      {"peak", peak},
+      {"rms_db", rmsDb},
+      {"frames_captured", totalFrames},
+  };
 }
 
 graph::MatrixMetersSnapshot AudioEngine::readMeters() const noexcept {

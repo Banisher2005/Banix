@@ -243,4 +243,58 @@ TEST(IpcProtocolTest, RejectsVirtualCableFeedbackLoopAndHandlesBackToNormal) {
   EXPECT_FALSE(state.standby);
 }
 
+TEST(IpcProtocolTest, HandlesDuckingMusicBalanceAndSetupTestCommands) {
+  banix::ipc::EngineStateModel state;
+  const auto tmpDir = std::filesystem::temp_directory_path() / "banix_ipc_duck_test";
+  std::filesystem::remove_all(tmpDir);
+
+  banix::ipc::RuntimeCallbacks cbs;
+  cbs.playTestTone = []() -> std::pair<bool, std::string> { return {true, ""}; };
+  cbs.checkCableStatus = []() -> nlohmann::json {
+    return {{"has_cable_input", true}, {"format_ok", true}};
+  };
+  cbs.runSetupMusicTest = []() -> nlohmann::json {
+    return {{"passed", true}, {"stereo_ok", true}, {"clipped", false}};
+  };
+
+  banix::ipc::CommandRouter router(state, tmpDir, cbs);
+
+  const auto fDuck = banix::ipc::encodeFrame(
+      {{"v", 1}, {"id", "d1"}, {"cmd", "SetDucking"}, {"enabled", false}, {"depth_db", -12.0}});
+  EXPECT_TRUE(router.handleRawPayload(fDuck.data() + 4, fDuck.size() - 4).value("ok", false));
+
+  const auto fBal = banix::ipc::encodeFrame(
+      {{"v", 1}, {"id", "b1"}, {"cmd", "SetMusicBalance"}, {"balance", 0.25}});
+  EXPECT_TRUE(router.handleRawPayload(fBal.data() + 4, fBal.size() - 4).value("ok", false));
+
+  const auto fTone = banix::ipc::encodeFrame({{"v", 1}, {"id", "t1"}, {"cmd", "PlayTestTone"}});
+  EXPECT_TRUE(router.handleRawPayload(fTone.data() + 4, fTone.size() - 4).value("ok", false));
+
+  const auto fCable = banix::ipc::encodeFrame({{"v", 1}, {"id", "c1"}, {"cmd", "CheckCableStatus"}});
+  const auto rCable = router.handleRawPayload(fCable.data() + 4, fCable.size() - 4);
+  EXPECT_TRUE(rCable.value("ok", false));
+  EXPECT_TRUE(rCable["data"].value("format_ok", false));
+
+  const auto fMus = banix::ipc::encodeFrame({{"v", 1}, {"id", "m1"}, {"cmd", "RunSetupMusicTest"}});
+  const auto rMus = router.handleRawPayload(fMus.data() + 4, fMus.size() - 4);
+  EXPECT_TRUE(rMus.value("ok", false));
+  EXPECT_TRUE(rMus["data"].value("stereo_ok", false));
+
+  // SavePreset & reload verifies ducking + balance persist cleanly
+  const auto fSave = banix::ipc::encodeFrame({{"v", 1}, {"id", "sv"}, {"cmd", "SavePreset"}, {"name", "ducked"}});
+  EXPECT_TRUE(router.handleRawPayload(fSave.data() + 4, fSave.size() - 4).value("ok", false));
+
+  const auto fDuckReset = banix::ipc::encodeFrame(
+      {{"v", 1}, {"id", "dr"}, {"cmd", "SetDucking"}, {"enabled", true}, {"depth_db", -10.0}});
+  EXPECT_TRUE(router.handleRawPayload(fDuckReset.data() + 4, fDuckReset.size() - 4).value("ok", false));
+
+  const auto fLoad = banix::ipc::encodeFrame({{"v", 1}, {"id", "ld"}, {"cmd", "LoadPreset"}, {"name", "ducked"}});
+  const auto rLoad = router.handleRawPayload(fLoad.data() + 4, fLoad.size() - 4);
+  EXPECT_TRUE(rLoad.value("ok", false));
+  EXPECT_FALSE(rLoad["data"].value("auto_duck_enabled", true));
+  EXPECT_NEAR(rLoad["data"].value("music_balance", 0.5), 0.25, 0.01);
+
+  std::filesystem::remove_all(tmpDir);
+}
+
 }  // namespace

@@ -35,7 +35,7 @@ typedef struct BanixShmMeters {
   float vadProb;
   float micGateGain;
   float micGrDb;
-  uint32_t reserved0;
+  uint32_t busClipMask;
 
   /* Cache lines 1..3: source meters & drift telemetry */
   float sourcePeak[BANIX_SHM_MAX_SOURCES];
@@ -51,7 +51,8 @@ typedef struct BanixShmMeters {
   float micRawLevel;
   uint32_t micBandsCount;
   float micBands[BANIX_SHM_MIC_BANDS];
-  uint8_t pad1[8];
+  float autoDuckGain;
+  uint8_t pad1[4];
 } BanixShmMeters;
 
 #ifdef _MSC_VER

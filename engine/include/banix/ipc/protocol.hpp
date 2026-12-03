@@ -66,6 +66,9 @@ struct RuntimeCallbacks {
   std::function<std::pair<bool, std::string>()> backToNormal;
   std::function<std::pair<bool, std::string>()> turnBanixOn;
   std::function<std::pair<bool, std::string>()> recheckMic;
+  std::function<std::pair<bool, std::string>()> playTestTone;
+  std::function<nlohmann::json()> runSetupMusicTest;
+  std::function<nlohmann::json()> checkCableStatus;
   std::function<nlohmann::json()> extraStateJson;
   std::function<void()> requestShutdown;
 };

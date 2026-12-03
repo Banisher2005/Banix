@@ -22,10 +22,10 @@ SoxrResampler::SoxrResampler(double inRate, double outRate, std::uint32_t channe
                    256),
       inBuf_(maxInFrames_ * channels_, 0.0f),
       prewarmOut_(64 * channels_, 0.0f) {
-  const double maxIoRatio = std::max(1.1, nominalRatio_ * maxDrift_ * 1.05);
+  const double maxIoRatio = std::max(1.01, nominalRatio_ * maxDrift_ * 1.005);
 
   soxr_io_spec_t io = soxr_io_spec(SOXR_FLOAT32_I, SOXR_FLOAT32_I);
-  soxr_quality_spec_t q = soxr_quality_spec(SOXR_HQ, SOXR_VR);
+  soxr_quality_spec_t q = soxr_quality_spec(SOXR_VHQ, SOXR_VR);
   soxr_runtime_spec_t rt = soxr_runtime_spec(1);
 
   soxr_error_t err = nullptr;
@@ -44,17 +44,27 @@ SoxrResampler::SoxrResampler(double inRate, double outRate, std::uint32_t channe
     return;
   }
 
-  // Pre-warm vr32 internal FIFOs and FIR preload before RT callbacks begin.
+  // Pre-warm vr32 internal FIFOs and FIR preload to steady-state latency so RT callback 0
+  // produces full blocks without draining the upstream SPSC ring into libsoxr's internal delay line.
   std::fill(inBuf_.begin(), inBuf_.end(), 0.0f);
-  for (int i = 0; i < 64; ++i) {
+  // Step in multiples of 160 output frames (44.1/48k = 147/160 exact integer ratio!)
+  const std::size_t outChunk = std::clamp<std::size_t>(maxOutBlockFrames_, 64, 320);
+  const std::size_t inChunk = std::clamp<std::size_t>(
+      static_cast<std::size_t>(std::llround(static_cast<double>(outChunk) * nominalRatio_)), 1,
+      maxInFrames_);
+  if (prewarmOut_.size() < outChunk * channels_) {
+    prewarmOut_.assign(outChunk * channels_, 0.0f);
+  }
+  int steadyHits = 0;
+  for (int i = 0; i < 64 && steadyHits < 3; ++i) {
     std::size_t idone = 0;
     std::size_t odone = 0;
-    const std::size_t chunk = std::min<std::size_t>(32, maxInFrames_);
-    if (soxr_process(soxr_, inBuf_.data(), chunk, &idone, prewarmOut_.data(), 1, &odone) != nullptr) {
+    if (soxr_process(soxr_, inBuf_.data(), inChunk, &idone, prewarmOut_.data(), outChunk, &odone) !=
+        nullptr) {
       break;
     }
-    if (odone > 0) {
-      break;
+    if (odone == outChunk) {
+      ++steadyHits;
     }
   }
 }

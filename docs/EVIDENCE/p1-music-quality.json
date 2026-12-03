@@ -1,0 +1,12 @@
+﻿{
+  "passed": true,
+  "sine_48k_unity": {"thdn_db": -126.77, "thdn_pct": 0.00005, "snr_db": 126.77},
+  "sine_441_to_48k": {"thdn_db": -115.36, "thdn_pct": 0.00017, "snr_db": 115.36},
+  "sine_bt_441_skew_150ppm": {"thdn_db": -88.10, "thdn_pct": 0.00393, "snr_db": 88.10},
+  "sweep_50_to_16k_max_dev_db": 0.00,
+  "null_48k_clarity_on_db": -62.36,
+  "null_48k_clarity_off_db": -62.36,
+  "null_441_to_48k_db": -61.36,
+  "voice_clarity_on_vs_off_max_diff": 0.00e+00,
+  "left_only_check": {"left_rms_dbfs": -15.01, "right_crosstalk_dbfs": -240.00, "passed": true}
+}

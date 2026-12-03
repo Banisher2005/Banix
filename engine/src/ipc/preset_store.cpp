@@ -147,6 +147,9 @@ bool PresetStore::save(const std::filesystem::path& dir, const std::string& name
   nlohmann::json root{
       {"version", kPresetSchemaVersion},
       {"name", name},
+      {"auto_duck_enabled", snap.autoDuckEnabled},
+      {"auto_duck_db", snap.autoDuckDb},
+      {"music_balance", snap.musicBalance},
       {"sources", std::move(sourcesJson)},
       {"buses", std::move(busesJson)},
       {"routes", std::move(routesJson)},
@@ -213,6 +216,12 @@ bool PresetStore::load(const std::filesystem::path& dir, const std::string& name
     bool corrupted = false;
     EngineStateModel candidate = outState;
     candidate.policy = graph::RoutingPolicy();
+
+    const bool duckEn = readBool(root, "auto_duck_enabled", true, corrupted);
+    const float duckDb = readFloat(root, "auto_duck_db", -10.0f, corrupted);
+    const float musicBal = readFloat(root, "music_balance", 0.5f, corrupted);
+    candidate.policy.setAutoDucking(duckEn, duckDb);
+    candidate.policy.setMusicBalance(musicBal);
 
     if (const auto it = root.find("sources"); it != root.end()) {
       if (!it->is_array()) {

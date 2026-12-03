@@ -107,6 +107,7 @@ void ShmMetersWriter::writeSnapshot(const graph::MatrixMetersSnapshot& meters, f
   view_->vadProb = vadProb;
   view_->micGateGain = gateGain;
   view_->micGrDb = compGrDb;
+  view_->busClipMask = meters.busClipMask;
   view_->updatedUnixMs = nowMs;
   view_->stateGen = stateGen;
   view_->micRawLevel = meters.micRawLevel;
@@ -114,6 +115,7 @@ void ShmMetersWriter::writeSnapshot(const graph::MatrixMetersSnapshot& meters, f
   for (std::size_t k = 0; k < BANIX_SHM_MIC_BANDS; ++k) {
     view_->micBands[k] = meters.micBands[k];
   }
+  view_->autoDuckGain = meters.autoDuckGain;
 
   MemoryBarrier();
   view_->seq = ++seq_;

@@ -72,9 +72,9 @@ TEST(AudioEngineTest, SyntheticEngineStartsProducesCallbacksAndAppliesState) {
 
   ASSERT_TRUE(engine.start(state, opts));
   banix::graph::MatrixMetersSnapshot meters{};
-  for (int i = 0; i < 40; ++i) {
+  for (int i = 0; i < 60; ++i) {
     meters = engine.readMeters();
-    if (meters.callbacks >= 2 && meters.busPeak[0] > 0.01f) break;
+    if (meters.callbacks >= 3 && meters.sourcePeak[0] > 0.01f && meters.busPeak[0] > 0.01f) break;
     std::this_thread::sleep_for(std::chrono::milliseconds(15));
   }
   EXPECT_GE(meters.callbacks, 1u);

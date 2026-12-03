@@ -1,0 +1,6 @@
+add_executable(music-quality-check main.cpp)
+target_link_libraries(music-quality-check PRIVATE banix_graph)
+if(WIN32)
+  target_link_libraries(music-quality-check PRIVATE avrt)
+endif()
+target_compile_features(music-quality-check PRIVATE cxx_std_20)

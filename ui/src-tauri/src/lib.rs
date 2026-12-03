@@ -242,6 +242,18 @@ fn open_mic_privacy() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_sound_settings() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", "ms-settings:sound"])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     let allowed = [
         "https://vb-audio.com/Cable/",
@@ -522,6 +534,7 @@ pub fn run() {
             get_meters_snapshot,
             register_hotkey,
             open_mic_privacy,
+            open_sound_settings,
             open_external_url,
             open_logs_folder,
             get_diagnostics,
