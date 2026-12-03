@@ -52,6 +52,8 @@ export interface MetersSnapshot {
   source_rms: number[];
   bus_peak: number[];
   bus_rms: number[];
+  bus_clip_mask?: number;
+  auto_duck_gain?: number;
 }
 
 export type MicStatusKind =
@@ -102,9 +104,27 @@ export interface AudioDevice {
   flow: 'render' | 'capture';
   sample_rate: number;
   channels: number;
+  device_sample_rate?: number;
+  device_channels?: number;
+  device_bits?: number;
   default_console: boolean;
+  enhancements_enabled?: boolean;
   is_bluetooth?: boolean;
   form_factor?: number;
+}
+
+export interface CableCheckStatus {
+  has_cable_input: boolean;
+  has_cable_output: boolean;
+  has_16ch_cable: boolean;
+  using_16ch_cable: boolean;
+  cable_input_id?: string;
+  cable_output_name?: string;
+  device_rate: number;
+  device_channels: number;
+  device_bits: number;
+  enhancements_enabled: boolean;
+  format_ok: boolean;
 }
 
 export const SOURCE_NAMES = [
@@ -123,6 +143,7 @@ export const BUS_NAMES = ['A1 Headphones', 'A2 Speakers', 'B1 Virtual Mic', 'B2 
 export interface BanixIpcTransport {
   sendCommand(cmd: string, args?: Record<string, unknown>): Promise<Record<string, unknown>>;
   openMicPrivacySettings(): Promise<void>;
+  openSoundSettings?(): Promise<void>;
   startEngine?(): Promise<Record<string, unknown>>;
   getDiagnostics?(): Promise<string>;
   exportProblemReport?(): Promise<string>;
@@ -158,6 +179,11 @@ export const tauriTransport: BanixIpcTransport = {
     if (!isTauri()) return;
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('open_mic_privacy');
+  },
+  async openSoundSettings() {
+    if (!isTauri()) return;
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('open_sound_settings');
   },
   async getDiagnostics() {
     if (!isTauri()) {
@@ -214,6 +240,8 @@ export function createDefaultMeters(): MetersSnapshot {
     source_rms: Array(8).fill(0),
     bus_peak: Array(4).fill(0),
     bus_rms: Array(4).fill(0),
+    bus_clip_mask: 0,
+    auto_duck_gain: 1,
   };
 }
 

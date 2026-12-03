@@ -20,6 +20,7 @@
     type AudioDevice,
     type BanixIpcTransport,
     type BusState,
+    type CableCheckStatus,
     type HotkeyBinding,
     type LiveSession,
     type MetersSnapshot,
@@ -44,6 +45,19 @@
   let micStatus: MicStatusKind = 'ok';
   let micStatusDetail = '';
   let virtualCableDetected = false;
+  let autoDuckEnabled = true;
+  let musicBalance = 0.5;
+  let cableCheck: CableCheckStatus = {
+    has_cable_input: false,
+    has_cable_output: false,
+    has_16ch_cable: false,
+    using_16ch_cable: false,
+    device_rate: 48000,
+    device_channels: 2,
+    device_bits: 24,
+    enhancements_enabled: false,
+    format_ok: false,
+  };
   let errorBanner = '';
   let toastMessage = '';
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -54,6 +68,7 @@
   let mockPollTimer: ReturnType<typeof setInterval> | null = null;
   let theme: 'dark' | 'light' = 'dark';
   let wizardOpen = false;
+  let wizardStep = 1;
   let diagOpen = false;
   let diagText = '';
   let diagCopied = false;
@@ -208,9 +223,22 @@
 
   function closeWizard(e: CustomEvent<{ completed: boolean }>) {
     wizardOpen = false;
+    if (e.detail.completed) wizardStep = 1;
     if (typeof localStorage !== 'undefined') {
       try {
-        localStorage.setItem('banix.wizardDone', e.detail.completed ? '1' : '1');
+        localStorage.setItem('banix.wizardDone', '1');
+        if (e.detail.completed) localStorage.removeItem('banix.wizardStep');
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  function onWizardStepChange(e: CustomEvent<{ step: number }>) {
+    wizardStep = e.detail.step;
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('banix.wizardStep', String(wizardStep));
       } catch {
         // Ignore
       }
@@ -274,6 +302,11 @@
         micStatus = micAccessDenied ? 'access_denied' : 'ok';
       }
       if (typeof d.mic_status_detail === 'string') micStatusDetail = d.mic_status_detail;
+      if (typeof d.auto_duck_enabled === 'boolean') autoDuckEnabled = d.auto_duck_enabled;
+      if (typeof d.music_balance === 'number') musicBalance = d.music_balance;
+      if (d.cable_check && typeof d.cable_check === 'object') {
+        cableCheck = { ...cableCheck, ...(d.cable_check as Partial<CableCheckStatus>) };
+      }
       if (typeof d.driver_mode === 'string') {
         virtualCableDetected =
           d.driver_mode === 'banix_driver' || d.driver_mode === 'compatible_cable';
@@ -459,9 +492,17 @@
       }
     }
 
-    if (connected && !skipWizardOnMount && viewMode === 'nerds' && typeof localStorage !== 'undefined') {
+    if (connected && !skipWizardOnMount && typeof localStorage !== 'undefined') {
       try {
-        if (localStorage.getItem('banix.wizardDone') !== '1') {
+        const sp =
+          import.meta.env.DEV && typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search)
+            : null;
+        const savedStep = Number(localStorage.getItem('banix.wizardStep') ?? '1');
+        if (savedStep >= 1 && savedStep <= 7) wizardStep = savedStep;
+        if (sp?.get('wizard') === '1') {
+          wizardOpen = true;
+        } else if (localStorage.getItem('banix.wizardDone') !== '1' && sp?.get('skipWizard') !== '1') {
           wizardOpen = true;
         }
       } catch {
@@ -713,6 +754,51 @@
   $: hearMyself = routes.some((r) => r.src === 0 && r.bus === 0 && r.enabled);
   $: musicAssignedSession = sessions.find((s) => s.channel === 4);
   $: activeSimpleMusicPid = musicAssignedSession?.pid ?? (apps.find((a) => a.channel === 4)?.pid ?? 0);
+  $: musicBalancePct = Math.round(Math.max(0, Math.min(1, musicBalance)) * 100);
+  $: b1Clipping = ((meters.bus_clip_mask ?? 0) & 4) !== 0;
+
+  async function onToggleDucking(e: CustomEvent<{ enabled: boolean }>) {
+    const prev = autoDuckEnabled;
+    autoDuckEnabled = e.detail.enabled;
+    markPending('ducking', true);
+    const resp = await transport.sendCommand('SetDucking', { enabled: e.detail.enabled, depth_db: -10 });
+    markPending('ducking', false);
+    if (resp.ok === false) {
+      autoDuckEnabled = prev;
+      flashErrorKey('ducking');
+      showToast(humanErrorReason(resp.error));
+    }
+  }
+
+  async function onMusicBalanceChange(e: CustomEvent<{ pct: number }>) {
+    const nextBal = Math.max(0, Math.min(1, e.detail.pct / 100));
+    musicBalance = nextBal;
+    await transport.sendCommand('SetMusicBalance', { balance: nextBal });
+  }
+
+  async function playSetupTone(): Promise<boolean> {
+    const resp = await transport.sendCommand('PlayTestTone');
+    return resp.ok !== false;
+  }
+
+  async function runSetupMusicCheck(): Promise<Record<string, unknown>> {
+    const resp = await transport.sendCommand('RunSetupMusicTest');
+    const data = (resp.data && typeof resp.data === 'object' ? resp.data : {}) as Record<string, unknown>;
+    return {
+      ...data,
+      passed: resp.ok !== false && data.passed !== false,
+      error: data.error ?? resp.error,
+    };
+  }
+
+  async function recheckSetupAll(): Promise<void> {
+    await transport.sendCommand('RecheckMic');
+    const cResp = await transport.sendCommand('CheckCableStatus');
+    if (cResp.ok && cResp.data && typeof cResp.data === 'object') {
+      cableCheck = { ...cableCheck, ...(cResp.data as Partial<CableCheckStatus>) };
+    }
+    await refreshState();
+  }
 
   function pctToDb(pct: number): number {
     if (pct <= 0) return -60;
@@ -842,6 +928,47 @@
         <button type="button" data-testid="quit-banix-btn" on:click={onQuitBanix}>Quit Banix</button>
       </div>
     </section>
+  {:else if wizardOpen}
+    <SetupWizard
+      open={wizardOpen}
+      step={wizardStep}
+      {captureDevices}
+      {renderDevices}
+      selectedMicId={selectedMicDeviceId}
+      selectedHeadphoneId={buses[0]?.device_id ?? ''}
+      selectedVbcableId={buses[2]?.device_id ?? ''}
+      {micStatus}
+      {micAccessDenied}
+      {virtualCableDetected}
+      {cableCheck}
+      micPeak={meters.mic_raw_level ?? (meters.source_peak[0] ?? 0)}
+      micBands={meters.mic_bands ?? []}
+      onPlayTestTone={playSetupTone}
+      onRunMusicTest={runSetupMusicCheck}
+      onRecheckAll={recheckSetupAll}
+      on:close={closeWizard}
+      on:stepChange={onWizardStepChange}
+      on:selectMic={onMicDeviceChange}
+      on:selectHeadphones={(e) =>
+        onBusDeviceChange(new CustomEvent('deviceChange', { detail: { bus: 0, deviceId: e.detail.deviceId } }))}
+      on:selectVirtualMic={(e) =>
+        onBusDeviceChange(new CustomEvent('deviceChange', { detail: { bus: 2, deviceId: e.detail.deviceId } }))}
+      on:openPrivacy={() => transport.openMicPrivacySettings()}
+      on:openSoundSettings={() => transport.openSoundSettings?.()}
+      on:openVbCableUrl={() => transport.openExternalUrl?.('https://vb-audio.com/Cable/')}
+      on:fixHearMyselfOff={() =>
+        onRouteToggle(new CustomEvent('routeToggle', { detail: { src: 0, bus: 0, enabled: false, gainDb: 0 } }))}
+      on:fixUnmuteMic={() =>
+        onMuteToggle(new CustomEvent('muteToggle', { detail: { index: 0, muted: false } }))}
+      on:fixMusicBalanced={() => {
+        void onGainChange(new CustomEvent('gainChange', { detail: { index: 4, db: pctToDb(75) } }));
+        void onMusicBalanceChange(new CustomEvent('bal', { detail: { pct: 50 } }));
+      }}
+      on:backToNormal={() => {
+        wizardOpen = false;
+        void onBackToNormal();
+      }}
+    />
   {:else if viewMode === 'simple'}
     <SimpleHome
       micLevel={meters.mic_raw_level ?? (meters.source_peak[0] ?? 0)}
@@ -854,7 +981,10 @@
       {sessions}
       musicPid={activeSimpleMusicPid}
       {musicVolumePct}
+      {musicBalancePct}
+      {autoDuckEnabled}
       {sendMusicToMic}
+      {b1Clipping}
       {hearMyself}
       {renderDevices}
       selectedHeadphoneId={buses[0]?.device_id ?? ''}
@@ -871,6 +1001,8 @@
         onAssignApp(new CustomEvent('assign', { detail: { pid: e.detail.pid, exe: e.detail.exe, channel: 4 } }))}
       on:musicVolumeChange={(e) =>
         onGainChange(new CustomEvent('gainChange', { detail: { index: 4, db: pctToDb(e.detail.pct) } }))}
+      on:musicBalanceChange={onMusicBalanceChange}
+      on:toggleDucking={onToggleDucking}
       on:toggleMusicToMic={(e) =>
         onRouteToggle(new CustomEvent('routeToggle', { detail: { src: 4, bus: 2, enabled: e.detail.enabled, gainDb: 0 } }))}
       on:toggleHearMyself={(e) =>
@@ -983,27 +1115,6 @@
     </div>
   {/if}
 
-  <SetupWizard
-    open={wizardOpen}
-    {captureDevices}
-    {renderDevices}
-    selectedMicId={selectedMicDeviceId}
-    selectedHeadphoneId={buses[0]?.device_id ?? ''}
-    selectedVbcableId={buses[2]?.device_id ?? ''}
-    {micAccessDenied}
-    {virtualCableDetected}
-    micPeak={meters.source_peak[0] ?? 0}
-    micRms={meters.source_rms[0] ?? 0}
-    on:close={closeWizard}
-    on:selectMic={onMicDeviceChange}
-    on:selectHeadphones={(e) =>
-      onBusDeviceChange(new CustomEvent('deviceChange', { detail: { bus: 0, deviceId: e.detail.deviceId } }))}
-    on:selectVirtualMic={(e) =>
-      onBusDeviceChange(new CustomEvent('deviceChange', { detail: { bus: 2, deviceId: e.detail.deviceId } }))}
-    on:openPrivacy={() => transport.openMicPrivacySettings()}
-    on:openVbCableUrl={() => transport.openExternalUrl?.('https://vb-audio.com/Cable/')}
-  />
-
   {#if diagOpen}
     <div class="diag-backdrop" role="dialog" aria-modal="true" aria-label="Banix Diagnostics">
       <div class="diag-modal">
@@ -1046,6 +1157,15 @@
     flex-direction: column;
     gap: 12px;
     min-height: 100vh;
+  }
+  @media (max-height: 660px) {
+    .console {
+      padding: 8px 12px 10px;
+      gap: 8px;
+    }
+    .topbar {
+      padding: 6px 10px;
+    }
   }
   .topbar {
     display: flex;

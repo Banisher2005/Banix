@@ -129,21 +129,119 @@ describe('Banix Console UI', () => {
     expect(transport.openMicPrivacySettings).toHaveBeenCalledTimes(1);
   });
 
-  it('opens Simple Mode clean without a blocking wizard and opens Setup Guide on click', async () => {
+  it('auto-opens 7-step Setup Guide once on first launch, skips cleanly, and verifies Setup & G8 broken states', async () => {
     localStorage.removeItem('banix.wizardDone');
-    const transport = makeMockTransport(false);
-    render(App, { props: { transport, skipWizardOnMount: false } });
+    localStorage.removeItem('banix.wizardStep');
+    localStorage.removeItem('banix.viewMode');
+    const base = makeMockTransport(false);
+    let cablePresent = true;
+    let formatOk = true;
+    const g8Transport: BanixIpcTransport = {
+      ...base,
+      async sendCommand(cmd: string, args?: Record<string, unknown>) {
+        if (cmd === 'GetState') {
+          const r = await base.sendCommand(cmd, args);
+          const d = r.data as Record<string, unknown>;
+          d.driver_mode = cablePresent ? 'compatible_cable' : 'no_driver';
+          d.cable_check = {
+            has_cable_input: cablePresent,
+            has_cable_output: cablePresent,
+            has_16ch_cable: false,
+            using_16ch_cable: false,
+            device_rate: formatOk ? 48000 : 44100,
+            device_channels: formatOk ? 2 : 1,
+            device_bits: formatOk ? 24 : 16,
+            enhancements_enabled: !formatOk,
+            format_ok: cablePresent && formatOk,
+          };
+          return r;
+        }
+        if (cmd === 'CheckCableStatus') {
+          return {
+            ok: true,
+            data: {
+              has_cable_input: cablePresent,
+              has_cable_output: cablePresent,
+              device_rate: formatOk ? 48000 : 44100,
+              device_channels: formatOk ? 2 : 1,
+              device_bits: formatOk ? 24 : 16,
+              enhancements_enabled: !formatOk,
+              format_ok: cablePresent && formatOk,
+            },
+          };
+        }
+        if (cmd === 'RunSetupMusicTest') {
+          if (!cablePresent || !formatOk) {
+            return { ok: false, error: !cablePresent ? 'no_virtual_cable' : 'stereo_channel_mismatch', data: { passed: false } };
+          }
+          return { ok: true, data: { passed: true, stereo_ok: true, clipped: false, rms_db: -18 } };
+        }
+        if (cmd === 'ListDevices') {
+          return {
+            ok: true,
+            data: {
+              devices: [
+                {
+                  id: 'hp-1',
+                  name: 'Wired Headphones',
+                  flow: 'render',
+                  sample_rate: 48000,
+                  channels: 2,
+                  device_sample_rate: 48000,
+                  device_channels: 2,
+                  device_bits: 24,
+                  default_console: true,
+                  is_bluetooth: false,
+                },
+              ],
+            },
+          };
+        }
+        return await base.sendCommand(cmd, args);
+      },
+    };
 
-    await screen.findByTestId('simple-mode');
-    expect(screen.queryByTestId('setup-wizard')).toBeNull();
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Setup guide' }));
+    render(App, { props: { transport: g8Transport, skipWizardOnMount: false } });
     await screen.findByTestId('setup-wizard');
-    await fireEvent.click(screen.getByRole('button', { name: 'Next Step' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Next Step' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Finish & Open Mixer' }));
+
+    // Walk through all 7 steps
+    for (let s = 1; s < 7; s++) {
+      await fireEvent.click(screen.getByTestId('wizard-next-btn'));
+    }
+    await screen.findByTestId('wizard-step-7');
+
+    // Passing setup
+    await fireEvent.click(screen.getByTestId('wizard-test-setup-btn'));
+    await screen.findByTestId('wizard-overall-pass');
+
+    // Break format -> Test my setup must report failure
+    formatOk = false;
+    await fireEvent.click(screen.getByTestId('wizard-test-setup-btn'));
+    await screen.findByTestId('wizard-overall-fail');
+
+    // Break VB-Cable -> Step 1 badge + Test my setup report failure
+    cablePresent = false;
+    await fireEvent.click(screen.getByTestId('wizard-test-setup-btn'));
+    await screen.findByTestId('wizard-overall-fail');
+
+    await fireEvent.click(screen.getByTestId('wizard-finish-btn'));
     expect(screen.queryByTestId('setup-wizard')).toBeNull();
     expect(localStorage.getItem('banix.wizardDone')).toBe('1');
+  });
+
+  it('controls Lower music when I talk (SetDucking) and Music vs my voice in Simple Mode', async () => {
+    localStorage.setItem('banix.wizardDone', '1');
+    const transport = makeMockTransport(false);
+    render(App, { props: { transport, skipWizardOnMount: true } });
+
+    await screen.findByTestId('simple-mode');
+    const duckBtn = screen.getByTestId('simple-duck-toggle');
+    await fireEvent.click(duckBtn);
+    expect(transport.calls.some((c) => c.cmd === 'SetDucking' && c.args?.enabled === false)).toBe(true);
+
+    const balSlider = screen.getByLabelText('Music vs my voice') as HTMLInputElement;
+    await fireEvent.input(balSlider, { target: { value: '25' } });
+    expect(transport.calls.some((c) => c.cmd === 'SetMusicBalance')).toBe(true);
   });
 
   it('shows honest offline engine panel with zero fake strips until banixd responds', async () => {

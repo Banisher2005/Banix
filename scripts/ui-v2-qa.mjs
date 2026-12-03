@@ -301,8 +301,68 @@ try {
   });
   page.on('pageerror', (err) => pageErrors.push(String(err)));
 
-  // 1. Simple mode across 3 viewports
+  // 0. First-launch auto-open 7-step Setup Guide & G8 tests
+  const wizStart = Date.now();
   await page.goto(`http://127.0.0.1:${vitePort}/?mock=1`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('[data-testid="setup-wizard"]');
+  await sleep(300);
+
+  const views = [];
+  views.push(await inspectView(page, `wizard-step1-1100`, { width: 1100, height: 720 }, `ui-v2-${roundTag}-wizard-1100x720.png`));
+  views.push(await inspectView(page, `wizard-step1-900`, { width: 900, height: 600 }, `ui-v2-${roundTag}-wizard-900x600.png`));
+
+  // Walk steps 1 -> 7 and inspect Step 2, Step 3, Step 5, Step 6 (Chat apps) + Troubleshooting + Step 7 (Done)
+  for (let s = 1; s < 7; s++) {
+    if (s === 2) {
+      await page.waitForSelector('[data-testid="wizard-step-2"]');
+      views.push(await inspectView(page, `wizard-step2-1100`, { width: 1100, height: 720 }, `ui-v2-${roundTag}-wizard-step2-1100x720.png`));
+    } else if (s === 3) {
+      await page.waitForSelector('[data-testid="wizard-step-3"]');
+      views.push(await inspectView(page, `wizard-step3-1100`, { width: 1100, height: 720 }, `ui-v2-${roundTag}-wizard-step3-1100x720.png`));
+    } else if (s === 4) {
+      await page.getByTestId('wizard-tone-btn').click();
+      await sleep(100);
+    } else if (s === 5) {
+      await page.getByTestId('wizard-music-test-btn').click();
+      await page.waitForSelector('[data-testid="wizard-music-pass"]');
+      views.push(await inspectView(page, `wizard-step5-1100`, { width: 1100, height: 720 }, `ui-v2-${roundTag}-wizard-step5-1100x720.png`));
+    }
+    await page.getByTestId('wizard-next-btn').click();
+    if (s === 5) {
+      await page.waitForSelector('[data-testid="wizard-step-6"]');
+      views.push(await inspectView(page, `wizard-step6-1100`, { width: 1100, height: 720 }, `ui-v2-${roundTag}-wizard-step6-1100x720.png`));
+      await page.getByTestId('wizard-troubleshooting-toggle').click();
+      await page.waitForSelector('[data-testid="wizard-troubleshooting-panel"]');
+      views.push(await inspectView(page, `wizard-trouble-1100`, { width: 1100, height: 720 }, `ui-v2-${roundTag}-wizard-trouble-1100x720.png`));
+      await page.getByTestId('wizard-troubleshooting-toggle').click();
+    }
+  }
+  await page.waitForSelector('[data-testid="wizard-step-7"]');
+  await page.getByTestId('wizard-test-setup-btn').click();
+  await page.waitForSelector('[data-testid="wizard-overall-pass"]');
+  const wizElapsedMs = Date.now() - wizStart;
+  await page.getByTestId('wizard-finish-btn').click();
+  await page.waitForSelector('[data-testid="simple-mode"]');
+
+  // G8 broken setup check (?mockCableFormat=bad, ?mockCable=0, ?mockMic=access_denied)
+  const checkBrokenWizard = async (querySuffix) => {
+    await page.evaluate(() => localStorage.removeItem('banix.wizardStep'));
+    await page.goto(`http://127.0.0.1:${vitePort}/?mock=1&wizard=1&${querySuffix}`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('[data-testid="setup-wizard"]');
+    for (let s = 1; s < 7; s++) await page.getByTestId('wizard-next-btn').click();
+    await page.getByTestId('wizard-test-setup-btn').click();
+    await page.waitForSelector('[data-testid="wizard-overall-fail"]');
+    const visible = await page.getByTestId('wizard-overall-fail').isVisible();
+    await page.getByTestId('wizard-skip-btn').click();
+    return visible;
+  };
+  const badFormatCaught = await checkBrokenWizard('mockCableFormat=bad');
+  const missingCableCaught = await checkBrokenWizard('mockCable=0');
+  const deniedMicCaught = await checkBrokenWizard('mockMic=access_denied');
+  console.log('G8_WIZARD:', JSON.stringify({ wizElapsedMs, badFormatCaught, missingCableCaught, deniedMicCaught }));
+
+  // 1. Simple mode across 3 viewports
+  await page.goto(`http://127.0.0.1:${vitePort}/?mock=1&skipWizard=1`, { waitUntil: 'networkidle' });
   await page.waitForSelector('[data-testid="simple-mode"]');
   await sleep(500);
 
@@ -318,7 +378,6 @@ try {
   });
   console.log('WEBGL_CHECK:', JSON.stringify(webglCheck));
 
-  const views = [];
   views.push(await inspectView(page, `simple-1100`, { width: 1100, height: 720 }, `ui-v2-${roundTag}-simple-1100x720.png`));
   views.push(await inspectView(page, `simple-900`, { width: 900, height: 600 }, `ui-v2-${roundTag}-simple-900x600.png`));
   views.push(await inspectView(page, `simple-1440`, { width: 1440, height: 900 }, `ui-v2-${roundTag}-simple-1440x900.png`));
@@ -389,13 +448,13 @@ try {
 
   // Switch back to Simple for clean state, then test ?mockMic=access_denied
   await page.getByTestId('mode-toggle-btn').click();
-  await page.goto(`http://127.0.0.1:${vitePort}/?mock=1&mockMic=access_denied`, { waitUntil: 'networkidle' });
+  await page.goto(`http://127.0.0.1:${vitePort}/?mock=1&skipWizard=1&mockMic=access_denied`, { waitUntil: 'networkidle' });
   await page.waitForSelector('[data-testid="mic-fix-btn"]');
   await sleep(300);
   views.push(await inspectView(page, `mic-error-1100`, { width: 1100, height: 720 }, `ui-v2-${roundTag}-mic-error-1100x720.png`));
 
-  // 5. Reject error recovery (?mock=1&mockReject=1)
-  await page.goto(`http://127.0.0.1:${vitePort}/?mock=1&mockReject=1`, { waitUntil: 'networkidle' });
+  // 5. Reject error recovery (?mock=1&skipWizard=1&mockReject=1)
+  await page.goto(`http://127.0.0.1:${vitePort}/?mock=1&skipWizard=1&mockReject=1`, { waitUntil: 'networkidle' });
   await page.waitForSelector('[data-testid="simple-mode"]');
   const initialSend = await page.getByTestId('simple-music-toggle').getAttribute('aria-pressed');
   await page.getByTestId('simple-music-toggle').click();
@@ -411,7 +470,7 @@ try {
     reducedMotion: 'reduce',
   });
   const rmPage = await rmCtx.newPage();
-  await rmPage.goto(`http://127.0.0.1:${vitePort}/?mock=1`, { waitUntil: 'networkidle' });
+  await rmPage.goto(`http://127.0.0.1:${vitePort}/?mock=1&skipWizard=1`, { waitUntil: 'networkidle' });
   await rmPage.waitForSelector('[data-testid="simple-mode"]');
   await sleep(250);
   const rmRafCount = await rmPage.evaluate(async () => {
@@ -441,7 +500,7 @@ try {
   const perfPage = await perfCtx.newPage();
   const cdp = await perfCtx.newCDPSession(perfPage);
   await cdp.send('Performance.enable');
-  await perfPage.goto(`http://127.0.0.1:${vitePort}/?mock=1`, { waitUntil: 'networkidle' });
+  await perfPage.goto(`http://127.0.0.1:${vitePort}/?mock=1&skipWizard=1`, { waitUntil: 'networkidle' });
   await perfPage.waitForSelector('[data-testid="simple-mode"]');
   await sleep(1000);
   const m1 = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
@@ -471,6 +530,10 @@ try {
     copiedText !== '✓ Copied' ||
     !assignedBrave ||
     !rejectReverted ||
+    !badFormatCaught ||
+    !missingCableCaught ||
+    !deniedMicCaught ||
+    wizElapsedMs > 120000 ||
     rmRafCount > 0 ||
     mainThreadCpuPct > 3.0
   ) {

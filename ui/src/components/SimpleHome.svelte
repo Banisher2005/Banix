@@ -13,7 +13,10 @@
   export let sessions: LiveSession[] = [];
   export let musicPid = 0;
   export let musicVolumePct = 100;
+  export let musicBalancePct = 50;
+  export let autoDuckEnabled = true;
   export let sendMusicToMic = false;
+  export let b1Clipping = false;
   export let hearMyself = false;
   export let renderDevices: AudioDevice[] = [];
   export let selectedHeadphoneId = '';
@@ -47,6 +50,8 @@
     openMicSettings: void;
     pickMusicApp: { pid: number; exe: string };
     musicVolumeChange: { pct: number };
+    musicBalanceChange: { pct: number };
+    toggleDucking: { enabled: boolean };
     toggleMusicToMic: { enabled: boolean };
     toggleHearMyself: { enabled: boolean };
     getVbCable: void;
@@ -280,6 +285,56 @@
           />
           <span class="fine-note">Adjusts what listeners hear in your mic; your own headphone volume stays in Windows.</span>
         </div>
+
+        <div class="slider-row">
+          <div class="slider-labels">
+            <label for="simple-music-balance">Music vs my voice</label>
+            <span>
+              {musicBalancePct < 45
+                ? 'More voice'
+                : musicBalancePct > 55
+                  ? 'More music'
+                  : 'Balanced'}
+            </span>
+          </div>
+          <input
+            id="simple-music-balance"
+            class="studio-slider-h"
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            value={musicBalancePct}
+            aria-label="Music vs my voice"
+            on:input={(e) =>
+              dispatch('musicBalanceChange', { pct: Number(e.currentTarget.value) })}
+          />
+        </div>
+
+        <button
+          type="button"
+          class="ctrl-btn duck-toggle"
+          class:is-on={autoDuckEnabled}
+          class:is-pressed={pressedKey === 'ducking'}
+          class:is-pending={Boolean(pendingKeys['ducking'])}
+          class:is-error={Boolean(errorKeys['ducking'])}
+          aria-pressed={autoDuckEnabled}
+          data-testid="simple-duck-toggle"
+          on:pointerdown={() => press('ducking')}
+          on:click={() => {
+            press('ducking');
+            dispatch('toggleDucking', { enabled: !autoDuckEnabled });
+          }}
+        >
+          <span>Lower music when I talk</span>
+          <span class="state-chip">{autoDuckEnabled ? '✓ On (-10 dB)' : 'Off'}</span>
+        </button>
+
+        {#if b1Clipping}
+          <p class="clip-warning" data-testid="simple-clip-warning">
+            Sound peaked high — safety limiter protected your mic. Lower Music loudness slightly.
+          </p>
+        {/if}
       </section>
 
       <section class="glass-card" aria-label="Hear myself">
@@ -567,6 +622,22 @@
     color: #fde6b4;
     font-size: 12.5px;
   }
+  .duck-toggle {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+  .clip-warning {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(239, 91, 107, 0.16);
+    border: 1px solid rgba(239, 91, 107, 0.55);
+    color: #ffd7dc;
+    font-size: 12px;
+  }
   .fine-note {
     margin: 0;
     font-size: 11.5px;
@@ -601,20 +672,31 @@
   }
   @media (max-height: 660px) {
     .simple-root {
-      gap: 10px;
-    }
-    .simple-grid {
-      gap: 10px;
-    }
-    .right-stack {
-      gap: 10px;
-    }
-    .glass-card {
-      padding: 12px 14px;
       gap: 8px;
     }
+    .simple-grid {
+      gap: 8px;
+    }
+    .right-stack {
+      gap: 8px;
+    }
+    .glass-card {
+      padding: 9px 12px;
+      gap: 6px;
+    }
+    .subtitle,
+    .fine-note {
+      display: none;
+    }
+    .ctrl-btn {
+      padding: 6px 10px;
+      font-size: 12.5px;
+    }
+    .slider-row {
+      gap: 3px;
+    }
     .last-step {
-      padding: 9px 14px;
+      padding: 8px 12px;
     }
   }
   @media (max-width: 880px) {

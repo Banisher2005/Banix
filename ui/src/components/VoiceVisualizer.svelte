@@ -259,6 +259,16 @@
     background: rgba(10, 12, 16, 0.55);
     border: 1px solid var(--border-subtle);
   }
+  @media (max-height: 660px) {
+    .viz-wrap {
+      gap: 6px;
+      padding: 2px 0 0;
+    }
+    .viz-stage,
+    .viz-canvas {
+      height: 118px;
+    }
+  }
   .seg-btn {
     padding: 4px 10px;
     border-radius: 7px;

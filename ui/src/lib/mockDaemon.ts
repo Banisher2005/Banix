@@ -16,6 +16,8 @@ export function createMockDaemonTransport(): MockDaemonController {
   const micMode = params.get('mockMic') ?? 'ok';
   const rejectMode = params.get('mockReject') === '1';
   const btMode = params.get('mockBt') !== '0';
+  const badFormatMode = params.get('mockCableFormat') === 'bad';
+  const cable16chMode = params.get('mockCable16ch') === '1';
 
   let standby = false;
   let stateGen = 1;
@@ -26,10 +28,14 @@ export function createMockDaemonTransport(): MockDaemonController {
   let micToHeadphones = false;
   let musicToB1 = true;
   let voiceClarity = true;
+  let autoDuckEnabled = true;
+  let autoDuckDb = -10;
+  let musicBalance = 0.5;
   const appChannels: Record<number, number> = { 4242: 4 };
   let activePreset = 'default';
   let selectedMicId = '{mock-mic-1}';
   let a1DeviceId = btMode ? '{mock-bt-buds}' : '{mock-wired-sp}';
+  let b1DeviceId = cable16chMode ? '{mock-cable-16ch}' : '{mock-cable-in}';
 
   const micBands = Array(32).fill(0);
   const startMs = Date.now();
@@ -59,9 +65,30 @@ export function createMockDaemonTransport(): MockDaemonController {
       flow: 'render',
       sample_rate: 48000,
       channels: 2,
+      device_sample_rate: badFormatMode ? 44100 : 48000,
+      device_channels: badFormatMode ? 1 : 2,
+      device_bits: badFormatMode ? 16 : 24,
       default_console: false,
+      enhancements_enabled: badFormatMode,
       is_bluetooth: false,
     },
+    ...(cable16chMode
+      ? [
+          {
+            id: '{mock-cable-16ch}',
+            name: 'CABLE In 16ch (VB-Audio Virtual Cable)',
+            flow: 'render' as const,
+            sample_rate: 48000,
+            channels: 16,
+            device_sample_rate: 48000,
+            device_channels: 16,
+            device_bits: 24,
+            default_console: false,
+            enhancements_enabled: false,
+            is_bluetooth: false,
+          },
+        ]
+      : []),
     {
       id: '{mock-mic-1}',
       name: 'Microphone Array (AMD Audio Device)',
@@ -126,10 +153,29 @@ export function createMockDaemonTransport(): MockDaemonController {
             active_preset: activePreset,
             standby,
             state_gen: stateGen,
+            auto_duck_enabled: autoDuckEnabled,
+            auto_duck_db: autoDuckDb,
+            music_balance: musicBalance,
             mic_privacy_denied: micMode === 'access_denied',
             mic_status: micMode,
             mic_status_detail: micStatusDetail,
             driver_mode: params.get('mockCable') === '0' ? 'no_driver' : 'compatible_cable',
+            cable_check: {
+              has_cable_input: params.get('mockCable') !== '0',
+              has_cable_output: params.get('mockCable') !== '0',
+              has_16ch_cable: cable16chMode,
+              using_16ch_cable: b1DeviceId === '{mock-cable-16ch}',
+              cable_input_id: '{mock-cable-in}',
+              cable_output_name: 'CABLE Output (VB-Audio Virtual Cable)',
+              device_rate: badFormatMode ? 44100 : 48000,
+              device_channels: badFormatMode ? 1 : 2,
+              device_bits: badFormatMode ? 16 : 24,
+              enhancements_enabled: badFormatMode,
+              format_ok:
+                params.get('mockCable') !== '0' &&
+                !badFormatMode &&
+                b1DeviceId !== '{mock-cable-16ch}',
+            },
             sources: [
               { index: 0, role: 0, gain_db: 0, muted: micMuted, active: !standby },
               { index: 1, role: 1, gain_db: 0, muted: false, active: false },
@@ -141,7 +187,7 @@ export function createMockDaemonTransport(): MockDaemonController {
             buses: [
               { index: 0, gain_db: 0, muted: false, active: !standby, delay_ms: 0, device_id: a1DeviceId },
               { index: 1, gain_db: 0, muted: false, active: false, delay_ms: 0, device_id: '' },
-              { index: 2, gain_db: 0, muted: false, active: !standby, delay_ms: 0, device_id: '{mock-cable-in}' },
+              { index: 2, gain_db: 0, muted: false, active: !standby, delay_ms: 0, device_id: b1DeviceId },
               { index: 3, gain_db: 0, muted: false, active: false, delay_ms: 0, device_id: '' },
             ],
             routes: [
@@ -239,8 +285,58 @@ export function createMockDaemonTransport(): MockDaemonController {
 
       if (cmd === 'SetBusDevice') {
         if (args.bus === 0 && typeof args.device_id === 'string') a1DeviceId = args.device_id;
+        if (args.bus === 2 && typeof args.device_id === 'string') b1DeviceId = args.device_id;
         stateGen++;
         return { ok: true, data: {} };
+      }
+
+      if (cmd === 'SetDucking') {
+        if (typeof args.enabled === 'boolean') autoDuckEnabled = args.enabled;
+        if (typeof args.depth_db === 'number') autoDuckDb = args.depth_db;
+        stateGen++;
+        return { ok: true, data: {} };
+      }
+
+      if (cmd === 'SetMusicBalance') {
+        if (typeof args.balance === 'number') musicBalance = args.balance;
+        stateGen++;
+        return { ok: true, data: {} };
+      }
+
+      if (cmd === 'PlayTestTone') {
+        return { ok: true, data: {} };
+      }
+
+      if (cmd === 'RunSetupMusicTest') {
+        if (params.get('mockCable') === '0') {
+          return { ok: false, error: 'no_virtual_cable', data: { passed: false, error: 'no_virtual_cable' } };
+        }
+        if (badFormatMode) {
+          return { ok: false, error: 'stereo_channel_mismatch', data: { passed: false, stereo_ok: false, clipped: false, error: 'stereo_channel_mismatch' } };
+        }
+        return {
+          ok: true,
+          data: { passed: true, loopback_verified: true, clipped: false, stereo_ok: true, rms_db: -18.2 },
+        };
+      }
+
+      if (cmd === 'CheckCableStatus') {
+        return {
+          ok: true,
+          data: {
+            has_cable_input: params.get('mockCable') !== '0',
+            has_cable_output: params.get('mockCable') !== '0',
+            has_16ch_cable: cable16chMode,
+            using_16ch_cable: b1DeviceId === '{mock-cable-16ch}',
+            cable_input_id: '{mock-cable-in}',
+            cable_output_name: 'CABLE Output (VB-Audio Virtual Cable)',
+            device_rate: badFormatMode ? 44100 : 48000,
+            device_channels: badFormatMode ? 1 : 2,
+            device_bits: badFormatMode ? 16 : 24,
+            enhancements_enabled: badFormatMode,
+            format_ok: params.get('mockCable') !== '0' && !badFormatMode && b1DeviceId !== '{mock-cable-16ch}',
+          },
+        };
       }
 
       if (cmd === 'AssignApp') {
@@ -308,6 +404,8 @@ export function createMockDaemonTransport(): MockDaemonController {
       source_rms: [micMuted ? 0 : rawLevel * 0.65, 0, 0, 0, 0.11, 0, 0, 0],
       bus_peak: [standby ? 0 : 0.15, 0, standby ? 0 : 0.22, 0],
       bus_rms: [standby ? 0 : 0.1, 0, standby ? 0 : 0.15, 0],
+      bus_clip_mask: params.get('mockClip') === '1' ? 4 : 0,
+      auto_duck_gain: 1,
     };
   };
 
