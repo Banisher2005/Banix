@@ -25,6 +25,10 @@
 #include <wrl/client.h>
 
 #include <atomic>
+#include <memory>
+#include <thread>
+
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -563,6 +567,14 @@ int cmdDoctor(bool jsonOut) {
   std::string micPermDetail = "No active capture microphone found";
   int client3Supported = 0;
 
+  bool hasDefaultConsoleCapture = false;
+  for (const auto& ep : endpoints) {
+    if (ep.flow == banix::wasapi::EndpointFlow::Capture && ep.isDefaultConsole) {
+      hasDefaultConsoleCapture = true;
+      break;
+    }
+  }
+
   for (const auto& ep : endpoints) {
     if (ep.flow == banix::wasapi::EndpointFlow::Render && ep.isDefaultConsole) {
       defaultRenderName = wideToUtf8(ep.friendlyName);
@@ -595,29 +607,77 @@ int cmdDoctor(bool jsonOut) {
             CoTaskMemFree(fmt);
           }
         }
-        if (ep.flow == banix::wasapi::EndpointFlow::Capture &&
-            (ep.isDefaultConsole || micPermStatus == "WARN")) {
-          HANDLE tmpEv = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-          ComPtr<IAudioClient> testClient;
-          WAVEFORMATEX* testFmt = nullptr;
-          UINT32 bF = 0, pF = 0;
-          const HRESULT initHr = banix::wasapi::InitLowLatencyShared(
-              dev.Get(), false, tmpEv, testClient, &testFmt, bF, pF);
-          if (testFmt) CoTaskMemFree(testFmt);
-          if (tmpEv) CloseHandle(tmpEv);
-          if (initHr == E_ACCESSDENIED || micHr == E_ACCESSDENIED) {
-            micPermStatus = "FAIL";
-            micPermDetail = "E_ACCESSDENIED on '" + wideToUtf8(ep.friendlyName) +
-                            "' (enable Desktop app mic access in ms-settings:privacy-microphone)";
-          } else if (SUCCEEDED(initHr)) {
-            micPermStatus = "PASS";
-            micPermDetail = "Capture allowed on '" + wideToUtf8(ep.friendlyName) + "'";
+        const bool shouldProbeMic =
+            ep.flow == banix::wasapi::EndpointFlow::Capture &&
+            (ep.isDefaultConsole ||
+             (!hasDefaultConsoleCapture && !ep.isBluetooth && micPermStatus == "WARN"));
+        if (shouldProbeMic) {
+          struct ProbeState {
+            HANDLE done{nullptr};
+            std::atomic<HRESULT> hr{E_PENDING};
+            explicit ProbeState() : done(CreateEventW(nullptr, TRUE, FALSE, nullptr)) {}
+            ~ProbeState() {
+              if (done) CloseHandle(done);
+            }
+          };
+          auto st = std::make_shared<ProbeState>();
+          const std::wstring epId = ep.id;
+          std::thread probeThread([st, epId]() {
+            banix::wasapi::ComThreadScope threadCom;
+            ComPtr<IMMDeviceEnumerator> tEnum;
+            HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                          __uuidof(IMMDeviceEnumerator),
+                                          reinterpret_cast<void**>(tEnum.GetAddressOf()));
+            if (SUCCEEDED(hr) && tEnum) {
+              ComPtr<IMMDevice> tDev;
+              hr = tEnum->GetDevice(epId.c_str(), &tDev);
+              if (SUCCEEDED(hr) && tDev) {
+                HANDLE tmpEv = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+                ComPtr<IAudioClient> testClient;
+                WAVEFORMATEX* testFmt = nullptr;
+                UINT32 bF = 0, pF = 0;
+                hr = banix::wasapi::InitLowLatencyShared(
+                    tDev.Get(), false, tmpEv, testClient, &testFmt, bF, pF);
+                if (testFmt) CoTaskMemFree(testFmt);
+                if (tmpEv) CloseHandle(tmpEv);
+              }
+            }
+            st->hr.store(hr, std::memory_order_release);
+            if (st->done) SetEvent(st->done);
+          });
+
+          const bool finished =
+              st->done && (WaitForSingleObject(st->done, 300) == WAIT_OBJECT_0);
+          if (finished) {
+            probeThread.join();
+            const HRESULT initHr = st->hr.load(std::memory_order_acquire);
+            if (initHr == E_ACCESSDENIED || micHr == E_ACCESSDENIED) {
+              micPermStatus = "FAIL";
+              micPermDetail = "E_ACCESSDENIED on '" + wideToUtf8(ep.friendlyName) +
+                              "' (enable Desktop app mic access in ms-settings:privacy-microphone)";
+            } else if (SUCCEEDED(initHr)) {
+              micPermStatus = "PASS";
+              micPermDetail = "Capture allowed on '" + wideToUtf8(ep.friendlyName) + "'";
+            } else {
+              micPermStatus = "WARN";
+              char buf[64];
+              std::snprintf(buf, sizeof(buf), "hr=0x%08X on '%s'",
+                            static_cast<unsigned>(initHr), wideToUtf8(ep.friendlyName).c_str());
+              micPermDetail = buf;
+            }
           } else {
-            micPermStatus = "WARN";
-            char buf[64];
-            std::snprintf(buf, sizeof(buf), "hr=0x%08X on '%s'",
-                          static_cast<unsigned>(initHr), wideToUtf8(ep.friendlyName).c_str());
-            micPermDetail = buf;
+            // Do not block diagnostics forever if Windows Audio/privacy consent stalls.
+            probeThread.detach();
+            if (micHr == E_ACCESSDENIED) {
+              micPermStatus = "FAIL";
+              micPermDetail = "E_ACCESSDENIED on '" + wideToUtf8(ep.friendlyName) +
+                              "' (enable Desktop app mic access in ms-settings:privacy-microphone)";
+            } else {
+              micPermStatus = "WARN";
+              micPermDetail = "Capture probe timed out after 300ms on '" +
+                              wideToUtf8(ep.friendlyName) +
+                              "' (Windows mic privacy or driver init stalled)";
+            }
           }
         }
       }

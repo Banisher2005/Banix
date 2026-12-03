@@ -347,10 +347,10 @@ fn get_diagnostics_inner() -> String {
 }
 
 #[tauri::command]
-async fn get_diagnostics() -> String {
-    tauri::async_runtime::spawn_blocking(get_diagnostics_inner)
-        .await
-        .unwrap_or_else(|e| serde_json::json!({ "error": e.to_string() }).to_string())
+fn get_diagnostics() -> String {
+    let out = get_diagnostics_inner();
+    logger::log_line("INFO", "diag", &format!("get_diagnostics resolving len={}", out.len()));
+    out
 }
 
 fn crc32_ieee(data: &[u8]) -> u32 {
@@ -482,19 +482,16 @@ pub fn export_problem_report_to(reports_dir: &std::path::Path) -> Result<String,
 }
 
 #[tauri::command]
-async fn export_problem_report() -> Result<String, String> {
-    let path = tauri::async_runtime::spawn_blocking(|| {
-        let reports_dir = banix_local_data_dir().join("reports");
-        export_problem_report_to(&reports_dir)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+fn export_problem_report() -> Result<String, String> {
+    let reports_dir = banix_local_data_dir().join("reports");
+    let path = export_problem_report_to(&reports_dir)?;
     #[cfg(windows)]
     if std::env::var("BANIX_NO_EXPLORER").ok().as_deref() != Some("1") {
         let _ = std::process::Command::new("explorer.exe")
             .args(["/select,", &path])
             .spawn();
     }
+    logger::log_line("INFO", "diag", &format!("export_problem_report resolving path={path}"));
     Ok(path)
 }
 

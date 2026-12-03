@@ -1,6 +1,6 @@
 param(
     [string]$Preset = "release",
-    [string]$Version = "0.2.0-preview"
+    [string]$Version = "0.4.0-preview"
 )
 
 $ErrorActionPreference = "Stop"
@@ -99,7 +99,14 @@ try {
     }
     if (-not $child2) { throw "Watchdog did not respawn child banixd after kill -9!" }
     if (Test-Path $backupFile) { throw "Watchdog did not clear crash backup after kill -9!" }
-    $report.Add("WatchdogCrashRecovery=PASS child1=$($child1.ProcessId) child2=$($child2.ProcessId)")
+
+    $btNorm = ('{"v":1,"id":"p4norm","cmd":"BackToNormal"}' | & $helper ipc - --pipe "\\.\pipe\banix-p4-wd")
+    if ($LASTEXITCODE -ne 0) { throw "BackToNormal IPC command failed: $btNorm" }
+    $afterNormJson = Get-DefaultsJson
+    if ($afterNormJson -ne $origDefaultsJson) { throw "BackToNormal changed default devices unexpectedly: $afterNormJson" }
+    $turnOn = ('{"v":1,"id":"p4on","cmd":"TurnBanixOn"}' | & $helper ipc - --pipe "\\.\pipe\banix-p4-wd")
+    if ($LASTEXITCODE -ne 0) { throw "TurnBanixOn IPC command failed: $turnOn" }
+    $report.Add("WatchdogCrashRecoveryAndBackToNormal=PASS child1=$($child1.ProcessId) child2=$($child2.ProcessId)")
 
     '{"v":1,"id":"p4quit","cmd":"Shutdown"}' | & $helper ipc - --pipe "\\.\pipe\banix-p4-wd" | Out-Null
     $watchdogProc.WaitForExit(5000) | Out-Null
@@ -140,12 +147,20 @@ if (!b) throw new Error('Installed UI CDP did not start');
 try {
   const page = b.contexts()[0].pages()[0];
   page.on('console', (m) => console.log('UI_CONSOLE:', m.text()));
-  await page.waitForFunction(() => document.querySelector('[data-testid="engine-status"]')?.textContent?.includes('banixd online'), null, { timeout: 15000 });
+  await page.waitForFunction(() => {
+    const txt = document.querySelector('[data-testid="engine-status"]')?.textContent || '';
+    return txt.includes('Ready') || txt.includes('banixd online');
+  }, null, { timeout: 15000 });
   const skip = page.getByRole('button', { name: 'Skip setup' });
   await skip.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
   if (await skip.isVisible().catch(() => false)) {
     await skip.click();
     await page.locator('[data-testid="setup-wizard"]').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+  }
+  const modeBtn = page.locator('[data-testid="mode-toggle-btn"]');
+  if ((await modeBtn.textContent().catch(() => ''))?.includes('For Nerds')) {
+    await modeBtn.click();
+    await page.getByRole('button', { name: 'Diagnostics' }).waitFor({ state: 'visible', timeout: 3000 });
   }
   await page.getByRole('button', { name: 'Diagnostics' }).click();
   await page.locator('.diag-modal').waitFor({ state: 'visible', timeout: 5000 });
