@@ -431,7 +431,9 @@
           data-testid="copy-cable-btn"
           on:click={onCopyCableName}
         >
-          <Icon name={copiedName ? 'check' : 'preset'} size={14} />
+          {#if copiedName}
+            <Icon name="check" size={14} />
+          {/if}
           <span>{copiedName ? 'Copied' : 'Copy name'}</span>
         </button>
       </div>

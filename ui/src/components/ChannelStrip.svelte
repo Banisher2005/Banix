@@ -136,7 +136,7 @@
   <div class="strip-head">
     <div class="title-row">
       <span class="src-title">
-        <Icon name={sourceIcon(index)} size={14} class="src-icon" />
+        <Icon name={sourceIcon(index)} size={13} class="src-icon" />
         <span class="name" title={name}>{name}</span>
       </span>
       <button
@@ -148,7 +148,7 @@
         aria-label={`Solo ${name}`}
         on:click={() => dispatch('soloToggle', { index })}
       >
-        <Icon name="solo" size={13} />
+        <Icon name="solo" size={12} />
       </button>
     </div>
     <span class="db">{gainDb > 0 ? `+${gainDb.toFixed(1)}` : gainDb.toFixed(1)} dB</span>
@@ -246,12 +246,12 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 10px 8px;
+    padding: 9px 6px;
     background: var(--bg-card);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-card);
-    min-width: 100px;
-    flex: 1 1 104px;
+    min-width: 90px;
+    flex: 1 1 92px;
     transition: border-color 120ms ease, background-color 120ms ease;
   }
   .strip.drop-hover {
@@ -272,14 +272,14 @@
   .src-title {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     min-width: 0;
   }
   .src-title :global(.src-icon) {
     color: var(--text-secondary);
   }
   .name {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--text-primary);
     overflow: hidden;
@@ -287,8 +287,8 @@
     white-space: nowrap;
   }
   .solo-btn {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     padding: 0;
     display: grid;
     place-items: center;
@@ -324,7 +324,8 @@
   .scale-col {
     position: relative;
     width: 28px;
-    height: 128px;
+    height: 118px;
+    margin: 5px 0;
     font-size: 9px;
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);

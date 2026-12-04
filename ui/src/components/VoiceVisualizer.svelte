@@ -239,7 +239,7 @@
     position: relative;
     width: 100%;
     max-width: 440px;
-    height: 158px;
+    height: 184px;
     border-radius: var(--radius-card);
     background: var(--bg-input);
     border: 1px solid var(--border-subtle);
@@ -249,7 +249,7 @@
   }
   .viz-canvas {
     width: 100%;
-    height: 158px;
+    height: 184px;
     display: block;
   }
   .mic-off-badge {
@@ -304,7 +304,7 @@
     }
     .viz-stage,
     .viz-canvas {
-      height: 124px;
+      height: 136px;
     }
   }
 </style>

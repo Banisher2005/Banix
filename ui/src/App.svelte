@@ -1359,7 +1359,12 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-panel);
   }
-  @media (max-width: 990px) {
+  @media (max-width: 1140px) {
+    .workspace-grid {
+      grid-template-columns: minmax(0, 1fr) minmax(268px, 310px);
+    }
+  }
+  @media (max-width: 920px) {
     .workspace-grid {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -1494,13 +1499,13 @@
     box-shadow: var(--shadow-modal);
   }
   .back-normal-btn {
-    border-color: var(--danger-border);
+    border-color: var(--border-subtle);
     color: var(--danger-text);
-    background: var(--danger-soft);
+    background: var(--bg-elevated);
   }
   .back-normal-btn:hover {
     background: var(--danger-soft);
-    border-color: var(--danger);
+    border-color: var(--danger-border);
   }
   .keep-running-chk {
     display: inline-flex;

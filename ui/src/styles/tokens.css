@@ -88,24 +88,24 @@
   /* Amber accent tuned for WCAG AA contrast on light and dark controls */
   --accent-primary: #e3b23c;
   --accent-primary-hover: #d19f27;
-  --accent-soft: rgba(227, 178, 60, 0.22);
-  --accent-border: #9a6e08;
+  --accent-soft: rgba(227, 178, 60, 0.24);
+  --accent-border: #8e6404;
   --accent-ink: #111317;
-  --accent-text: #745104;
+  --accent-text: #5a3c00;
 
   --ok: #1b8c4e;
   --ok-soft: rgba(27, 140, 78, 0.14);
-  --ok-border: #1b8c4e;
-  --ok-text: #115d33;
+  --ok-border: #177842;
+  --ok-text: #0f522d;
 
   --warn: #e3b23c;
-  --warn-soft: rgba(227, 178, 60, 0.22);
-  --warn-border: #9a6e08;
-  --warn-text: #745104;
+  --warn-soft: rgba(227, 178, 60, 0.24);
+  --warn-border: #8e6404;
+  --warn-text: #5a3c00;
 
   --danger: #c72e3c;
   --danger-soft: rgba(199, 46, 60, 0.12);
-  --danger-border: #c72e3c;
+  --danger-border: #b82533;
   --danger-text: #8c1925;
 
   --meter-track: #dfe4ec;
@@ -164,6 +164,41 @@ button,
 input,
 select {
   font-family: inherit;
+}
+
+input[type='checkbox'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+input[type='checkbox']::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  transform: scale(0);
+  background: var(--accent-ink);
+  clip-path: polygon(16% 52%, 38% 74%, 86% 22%, 96% 32%, 38% 92%, 6% 62%);
+  transition: transform 90ms ease;
+}
+
+input[type='checkbox']:checked {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
+input[type='checkbox']:checked::before {
+  transform: scale(1);
 }
 
 /* Custom hardware vertical fader */
