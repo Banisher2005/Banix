@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher, onDestroy } from 'svelte';
   import type { AudioDevice, LiveSession, MicStatusKind } from '../lib/ipc';
+  import { Icon } from '../lib/icons';
   import VoiceVisualizer from './VoiceVisualizer.svelte';
 
   export let micLevel = 0;
@@ -111,7 +112,7 @@
       try {
         await navigator.clipboard.writeText(CABLE_MIC_NAME);
       } catch {
-        // Ignore clipboard errors in non-HTTPS contexts
+        // Ignore clipboard errors in restricted contexts
       }
     }
   }
@@ -119,11 +120,16 @@
 
 <div class="simple-root" data-testid="simple-mode">
   <div class="simple-grid">
-    <section class="glass-card hero-voice" aria-label="Your voice">
+    <section class="console-panel hero-voice" aria-label="Your voice">
       <div class="card-header">
-        <div>
-          <h2>Your voice</h2>
-          <p class="subtitle">Clean microphone level going into your virtual mic</p>
+        <div class="heading-wrap">
+          <span class="heading-ico" aria-hidden="true">
+            <Icon name="mic" size={18} />
+          </span>
+          <div>
+            <h2>Your voice</h2>
+            <p class="subtitle">Clean microphone signal routed to your virtual mic</p>
+          </div>
         </div>
         <select
           class="ctrl-select"
@@ -147,11 +153,17 @@
 
       <div class="mic-status-row" data-testid="simple-mic-status">
         <span
-          class="status-dot"
+          class="status-badge-ico"
           class:good={micStatus === 'ok' && heardRecently}
           class:bad={micStatus !== 'ok'}
           class:idle={micStatus === 'ok' && !heardRecently}
-        ></span>
+          aria-hidden="true"
+        >
+          <Icon
+            name={micStatus !== 'ok' ? 'warning' : heardRecently ? 'check' : 'mic'}
+            size={14}
+          />
+        </span>
         <span class="status-text">{micStatusMessage}</span>
         {#if micStatus === 'access_denied'}
           <button
@@ -160,7 +172,8 @@
             data-testid="mic-fix-btn"
             on:click={() => dispatch('openMicSettings')}
           >
-            Open Windows mic settings
+            <Icon name="settings" size={14} />
+            <span>Open Windows mic settings</span>
           </button>
         {/if}
       </div>
@@ -182,10 +195,15 @@
           }}
         >
           <div class="toggle-top">
-            <span class="toggle-title">Voice Clarity</span>
-            <span class="state-chip">{voiceClarity ? '✓ On' : 'Off'}</span>
+            <span class="toggle-title">Voice clarity</span>
+            <span class="state-chip" class:active={voiceClarity}>
+              {#if voiceClarity}
+                <Icon name="check" size={11} />
+              {/if}
+              <span>{voiceClarity ? 'On' : 'Off'}</span>
+            </span>
           </div>
-          <span class="toggle-desc">Removes keyboard taps, fan hum and harsh peaks</span>
+          <span class="toggle-desc">Removes keyboard taps, fan hum, and harsh peaks</span>
         </button>
 
         <button
@@ -203,17 +221,23 @@
             dispatch('toggleMicMute', { muted: !micMuted });
           }}
         >
-          {micMuted ? '✓ Voice muted' : 'Mute my voice'}
+          <Icon name={micMuted ? 'mute' : 'speaker'} size={15} />
+          <span>{micMuted ? 'Voice muted' : 'Mute my voice'}</span>
         </button>
       </div>
     </section>
 
     <div class="right-stack">
-      <section class="glass-card" aria-label="Play music in my mic">
+      <section class="console-card music-card" aria-label="Play music in my mic">
         <div class="card-header">
-          <div>
-            <h2>Play music in my mic</h2>
-            <p class="subtitle">Mix music or soundboard audio with your voice</p>
+          <div class="heading-wrap">
+            <span class="heading-ico" aria-hidden="true">
+              <Icon name="speaker" size={16} />
+            </span>
+            <div>
+              <h2>Play music in my mic</h2>
+              <p class="subtitle">Mix music or soundboard audio with your voice</p>
+            </div>
           </div>
           <button
             type="button"
@@ -230,13 +254,15 @@
               dispatch('toggleMusicToMic', { enabled: !sendMusicToMic });
             }}
           >
-            {sendMusicToMic ? '✓ Send to my mic: On' : 'Send to my mic: Off'}
+            <Icon name={sendMusicToMic ? 'check' : 'plug'} size={13} />
+            <span>{sendMusicToMic ? 'Send to my mic: On' : 'Send to my mic: Off'}</span>
           </button>
         </div>
 
         {#if cleanSessions.length === 0}
           <div class="empty-box" data-testid="simple-music-empty">
-            Start music in any app, then pick it here.
+            <Icon name="app" size={15} />
+            <span>Start music in any app, then pick it here.</span>
           </div>
         {:else}
           <label class="field">
@@ -259,7 +285,7 @@
               <option value="">Pick an app...</option>
               {#each cleanSessions as s}
                 <option value={s.pid}>
-                  {s.active ? '● playing now — ' : ''}{s.display_name || s.name}
+                  {s.active ? 'Playing: ' : ''}{s.display_name || s.name}
                 </option>
               {/each}
             </select>
@@ -269,7 +295,7 @@
         <div class="slider-row">
           <div class="slider-labels">
             <label for="simple-music-vol">Music loudness in mic</label>
-            <span>{musicVolumePct}%</span>
+            <span class="num">{musicVolumePct}%</span>
           </div>
           <input
             id="simple-music-vol"
@@ -289,7 +315,7 @@
         <div class="slider-row">
           <div class="slider-labels">
             <label for="simple-music-balance">Music vs my voice</label>
-            <span>
+            <span class="num">
               {musicBalancePct < 45
                 ? 'More voice'
                 : musicBalancePct > 55
@@ -327,21 +353,32 @@
           }}
         >
           <span>Lower music when I talk</span>
-          <span class="state-chip">{autoDuckEnabled ? '✓ On (-10 dB)' : 'Off'}</span>
+          <span class="state-chip" class:active={autoDuckEnabled}>
+            {#if autoDuckEnabled}
+              <Icon name="check" size={11} />
+            {/if}
+            <span>{autoDuckEnabled ? 'On (-10 dB)' : 'Off'}</span>
+          </span>
         </button>
 
         {#if b1Clipping}
           <p class="clip-warning" data-testid="simple-clip-warning">
-            Sound peaked high — safety limiter protected your mic. Lower Music loudness slightly.
+            <Icon name="warning" size={14} />
+            <span>Sound peaked high — safety limiter protected your mic. Lower music loudness slightly.</span>
           </p>
         {/if}
       </section>
 
-      <section class="glass-card" aria-label="Hear myself">
+      <section class="console-card hear-card" aria-label="Hear myself">
         <div class="card-header">
-          <div>
-            <h2>Hear myself</h2>
-            <p class="subtitle">Play your cleaned voice back into your headphones</p>
+          <div class="heading-wrap">
+            <span class="heading-ico" aria-hidden="true">
+              <Icon name="headphones" size={16} />
+            </span>
+            <div>
+              <h2>Hear myself</h2>
+              <p class="subtitle">Monitor your cleaned voice in headphones</p>
+            </div>
           </div>
           <button
             type="button"
@@ -358,28 +395,33 @@
               dispatch('toggleHearMyself', { enabled: !hearMyself });
             }}
           >
-            {hearMyself ? '✓ On' : 'Off'}
+            {#if hearMyself}
+              <Icon name="check" size={13} />
+            {/if}
+            <span>{hearMyself ? 'On' : 'Off'}</span>
           </button>
         </div>
 
         {#if isBluetoothHeadphones}
           <p class="bt-warning" data-testid="simple-bt-warning">
-            Bluetooth adds about 0.2 s of delay, so you'd hear an echo. Best with wired headphones.
+            <Icon name="warning" size={14} />
+            <span>Bluetooth adds about 0.2 s of delay, so you'd hear an echo. Best with wired headphones.</span>
           </p>
         {:else}
           <p class="fine-note">
-            Off by default. Turn on briefly to hear how Voice Clarity sounds.
+            Off by default. Turn on briefly to check how Voice clarity sounds.
           </p>
         {/if}
       </section>
     </div>
   </div>
 
-  <footer class="glass-card last-step" data-testid="simple-last-step">
+  <footer class="console-panel last-step" data-testid="simple-last-step">
     {#if virtualCableDetected}
       <div class="last-step-row">
-        <p>
-          In Discord or OBS, choose this as your microphone:
+        <p class="last-copy">
+          <Icon name="plug" size={15} class="foot-ico" />
+          <span>In Discord or OBS, choose this as your microphone:</span>
           <code>{CABLE_MIC_NAME}</code>
         </p>
         <button
@@ -389,20 +431,23 @@
           data-testid="copy-cable-btn"
           on:click={onCopyCableName}
         >
-          {copiedName ? '✓ Copied' : 'Copy name'}
+          <Icon name={copiedName ? 'check' : 'preset'} size={14} />
+          <span>{copiedName ? 'Copied' : 'Copy name'}</span>
         </button>
       </div>
     {:else}
       <div class="last-step-row">
-        <p>
-          Install free VB-Cable so Discord and OBS can use Banix as a microphone, then click Re-check.
+        <p class="last-copy">
+          <Icon name="warning" size={15} class="foot-ico warn" />
+          <span>Install free VB-Cable so Discord and OBS can use Banix as a microphone, then click Re-check.</span>
         </p>
         <div class="last-btns">
           <button type="button" class="ctrl-btn accent" on:click={() => dispatch('getVbCable')}>
-            Download VB-Cable
+            <Icon name="plug" size={14} />
+            <span>Download VB-Cable</span>
           </button>
           <button type="button" class="ctrl-btn" on:click={() => dispatch('recheckVbCable')}>
-            Re-check
+            <span>Re-check</span>
           </button>
         </div>
       </div>
@@ -414,36 +459,40 @@
   .simple-root {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     flex: 1;
   }
   .simple-grid {
     display: grid;
-    grid-template-columns: 1.25fr 1fr;
-    gap: 14px;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 12px;
     flex: 1;
   }
   .right-stack {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
-  .glass-card {
-    background: var(--glass-bg, rgba(16, 18, 22, 0.56));
-    backdrop-filter: blur(20px) saturate(140%);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    border-radius: 16px;
+  .console-panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
     padding: 16px;
     display: flex;
     flex-direction: column;
     gap: 12px;
   }
-  @supports not (backdrop-filter: blur(1px)) {
-    .glass-card {
-      background: rgba(20, 22, 26, 0.94);
-    }
+  .console-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .music-card {
+    flex: 1 1 auto;
   }
   .hero-voice {
     justify-content: space-between;
@@ -455,23 +504,40 @@
     gap: 10px;
     flex-wrap: wrap;
   }
+  .heading-wrap {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+  }
+  .heading-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-control);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    color: var(--accent-primary);
+    flex-shrink: 0;
+  }
   h2 {
     margin: 0;
-    font-size: 16px;
+    font-size: 15.5px;
     font-weight: 600;
     color: var(--text-primary);
   }
   .subtitle {
     margin: 2px 0 0;
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--text-secondary);
   }
   .ctrl-select {
-    background: rgba(10, 12, 16, 0.72);
+    background: var(--bg-input);
     color: var(--text-primary);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 10px;
-    padding: 7px 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+    padding: 6px 10px;
     font-size: 12.5px;
     max-width: 100%;
   }
@@ -481,85 +547,85 @@
     gap: 8px;
     flex-wrap: wrap;
     min-height: 28px;
+    padding: 6px 10px;
+    border-radius: var(--radius-control);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
   }
-  .status-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 999px;
-    flex-shrink: 0;
+  .status-badge-ico {
+    display: inline-flex;
+    color: var(--text-muted);
   }
-  .status-dot.good {
-    background: #4ade80;
-    box-shadow: 0 0 8px rgba(74, 222, 128, 0.65);
+  .status-badge-ico.good {
+    color: var(--ok);
   }
-  .status-dot.bad {
-    background: #ef5b6b;
-  }
-  .status-dot.idle {
-    background: #94a3b8;
+  .status-badge-ico.bad {
+    color: var(--danger);
   }
   .status-text {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 500;
     color: var(--text-primary);
     flex: 1;
   }
   .voice-controls {
     display: grid;
-    grid-template-columns: 1.3fr 1fr;
+    grid-template-columns: 1.45fr 1fr;
     gap: 10px;
   }
   .ctrl-btn {
-    border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background: rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
     color: var(--text-primary);
-    padding: 9px 12px;
-    font-size: 13px;
+    padding: 8px 12px;
+    font-size: 12.5px;
     font-weight: 500;
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     transition: transform 90ms ease, background-color 120ms ease, border-color 120ms ease;
   }
   .ctrl-btn:hover {
-    background: rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.24);
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
   }
   .ctrl-btn.is-pressed {
-    transform: scale(0.97);
-    filter: brightness(1.15);
+    transform: scale(0.98);
   }
   .ctrl-btn.is-pending {
     opacity: 0.72;
   }
   .ctrl-btn.is-error {
-    border-color: #ef5b6b;
-    animation: shakeBtn 300ms ease;
-  }
-  @keyframes shakeBtn {
-    0%, 100% { transform: translateX(0); }
-    25% { transform: translateX(-3px); }
-    75% { transform: translateX(3px); }
+    border-color: var(--danger);
   }
   .ctrl-btn.is-on {
-    background: rgba(14, 42, 60, 0.84);
-    border-color: rgba(56, 189, 248, 0.72);
-    color: #eef9ff;
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent-text);
   }
   .ctrl-btn.is-danger {
-    background: rgba(74, 22, 30, 0.86);
-    border-color: #ef5b6b;
-    color: #ffe2e6;
+    background: var(--danger-soft);
+    border-color: var(--danger-border);
+    color: var(--danger-text);
   }
   .ctrl-btn.accent {
-    background: rgba(12, 46, 68, 0.88);
-    border-color: #38bdf8;
-    color: #f0f9ff;
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+    color: var(--accent-ink);
     font-weight: 600;
+  }
+  .ctrl-btn.accent:hover {
+    background: var(--accent-primary-hover);
   }
   .toggle-card {
     text-align: left;
     display: flex;
     flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
     gap: 4px;
   }
   .toggle-top {
@@ -570,42 +636,55 @@
   }
   .toggle-title {
     font-weight: 600;
-    font-size: 13.5px;
+    font-size: 13px;
   }
   .state-chip {
-    font-size: 11.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
     font-weight: 600;
     padding: 2px 7px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-control);
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+  }
+  .state-chip.active {
+    background: var(--ok-soft);
+    border-color: var(--ok-border);
+    color: var(--ok-text);
   }
   .toggle-desc {
     font-size: 11.5px;
     color: var(--text-secondary);
   }
   .hero-mute {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
   }
   .field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    font-size: 12.5px;
+    gap: 5px;
+    font-size: 12px;
     color: var(--text-secondary);
   }
   .empty-box {
-    padding: 11px 12px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px dashed rgba(255, 255, 255, 0.16);
-    font-size: 12.5px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--radius-control);
+    background: var(--bg-input);
+    border: 1px dashed var(--border-strong);
+    font-size: 12px;
     color: var(--text-secondary);
   }
   .slider-row {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
   }
   .slider-labels {
     display: flex;
@@ -613,14 +692,21 @@
     font-size: 12.5px;
     color: var(--text-primary);
   }
+  .slider-labels .num {
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+  }
   .bt-warning {
     margin: 0;
-    padding: 9px 11px;
-    border-radius: 10px;
-    background: rgba(245, 184, 74, 0.14);
-    border: 1px solid rgba(245, 184, 74, 0.45);
-    color: #fde6b4;
-    font-size: 12.5px;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-control);
+    background: var(--warn-soft);
+    border: 1px solid var(--warn-border);
+    color: var(--warn-text);
+    font-size: 12px;
   }
   .duck-toggle {
     display: flex;
@@ -631,11 +717,14 @@
   }
   .clip-warning {
     margin: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
     padding: 8px 10px;
-    border-radius: 10px;
-    background: rgba(239, 91, 107, 0.16);
-    border: 1px solid rgba(239, 91, 107, 0.55);
-    color: #ffd7dc;
+    border-radius: var(--radius-control);
+    background: var(--danger-soft);
+    border: 1px solid var(--danger-border);
+    color: var(--danger-text);
     font-size: 12px;
   }
   .fine-note {
@@ -644,7 +733,7 @@
     color: var(--text-secondary);
   }
   .last-step {
-    padding: 12px 16px;
+    padding: 11px 16px;
   }
   .last-step-row {
     display: flex;
@@ -653,36 +742,43 @@
     gap: 12px;
     flex-wrap: wrap;
   }
-  .last-step-row p {
+  .last-copy {
     margin: 0;
-    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
     color: var(--text-primary);
+  }
+  .last-copy :global(.foot-ico) {
+    color: var(--accent-primary);
+  }
+  .last-copy :global(.foot-ico.warn) {
+    color: var(--warn);
   }
   .last-step-row code {
     padding: 3px 8px;
-    border-radius: 8px;
-    background: rgba(56, 189, 248, 0.12);
-    border: 1px solid rgba(56, 189, 248, 0.35);
-    color: #bae6fd;
-    font-size: 12.5px;
+    border-radius: var(--radius-control);
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    color: var(--accent-text);
+    font-size: 12px;
   }
   .last-btns {
     display: flex;
     gap: 8px;
   }
-  @media (max-height: 660px) {
-    .simple-root {
-      gap: 8px;
-    }
-    .simple-grid {
-      gap: 8px;
-    }
+  @media (max-height: 690px) {
+    .simple-root,
+    .simple-grid,
     .right-stack {
       gap: 8px;
     }
-    .glass-card {
-      padding: 9px 12px;
-      gap: 6px;
+    .console-panel,
+    .console-card {
+      padding: 10px 12px;
+      gap: 7px;
     }
     .subtitle,
     .fine-note {
@@ -690,7 +786,7 @@
     }
     .ctrl-btn {
       padding: 6px 10px;
-      font-size: 12.5px;
+      font-size: 12px;
     }
     .slider-row {
       gap: 3px;

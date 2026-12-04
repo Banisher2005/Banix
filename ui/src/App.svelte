@@ -9,7 +9,7 @@
   import PresetsBar from './components/PresetsBar.svelte';
   import SetupWizard from './components/SetupWizard.svelte';
   import SimpleHome from './components/SimpleHome.svelte';
-  import TopographicBg from './components/TopographicBg.svelte';
+  import { Icon } from './lib/icons';
   import { createMockDaemonTransport } from './lib/mockDaemon';
   import {
     BUS_NAMES,
@@ -806,15 +806,12 @@
   }
 </script>
 
-<TopographicBg
-  micLevel={meters.mic_raw_level ?? (meters.source_peak[0] ?? 0)}
-  muted={Boolean(sources[0]?.muted)}
-/>
-
 <main class="console">
   <header class="topbar">
     <div class="brand-group">
-      <div class="logo-mark" aria-hidden="true">BX</div>
+      <div class="logo-mark" aria-hidden="true">
+        <Icon name="speaker" size={15} />
+      </div>
       <h1>Banix</h1>
 
       <span class="pill" class:online={connected && !standby} data-testid="engine-status">
@@ -835,7 +832,7 @@
           {#if viewMode === 'simple'}
             {virtualCableDetected ? 'Virtual mic ready' : 'Virtual mic needed'}
           {:else}
-            {virtualCableDetected ? 'Virtual Mic Ready' : 'Virtual Cable Needed'}
+            {virtualCableDetected ? 'Virtual mic ready' : 'Virtual cable needed'}
           {/if}
         </span>
         {#if viewMode === 'nerds'}
@@ -853,13 +850,15 @@
             checked={keepRunning}
             on:change={(e) => onToggleKeepRunning(e.currentTarget.checked)}
           />
+          <Icon name="tray" size={13} />
           <span>Keep Banix running</span>
         </label>
         <button type="button" class="tool-btn" on:click={toggleTheme}>
-          {theme === 'dark' ? 'Light' : 'Dark'}
+          {theme === 'dark' ? 'Light theme' : 'Dark theme'}
         </button>
         <button type="button" class="tool-btn" on:click={openDiagnostics}>
-          Diagnostics
+          <Icon name="settings" size={13} />
+          <span>Diagnostics</span>
         </button>
       {/if}
 
@@ -874,7 +873,7 @@
           Back to normal
         </button>
         <button type="button" class="tool-btn" on:click={() => (wizardOpen = true)}>
-          {viewMode === 'simple' ? 'Setup guide' : 'Setup Guide'}
+          Setup guide
         </button>
       {/if}
 
@@ -884,18 +883,21 @@
         data-testid="mode-toggle-btn"
         on:click={toggleViewMode}
       >
-        {viewMode === 'simple' ? 'For Nerds' : 'Simple'}
+        {viewMode === 'simple' ? 'For nerds' : 'Simple'}
       </button>
     </div>
   </header>
 
   {#if !connected}
     <section class="offline-card" data-testid="offline-panel">
-      <h2>
-        {engineState === 'connecting'
-          ? 'Connecting to Banix Audio Engine...'
-          : 'Banix Audio Engine is not running'}
-      </h2>
+      <div class="state-head">
+        <Icon name="warning" size={18} class="state-ico" />
+        <h2>
+          {engineState === 'connecting'
+            ? 'Connecting to Banix audio engine...'
+            : 'Banix audio engine is not running'}
+        </h2>
+      </div>
       <p>
         {engineState === 'connecting'
           ? 'Starting audio engine and opening your audio endpoints.'
@@ -903,17 +905,20 @@
       </p>
       <div class="offline-actions">
         <button type="button" class="primary" disabled={startingEngine} on:click={startEngineAndRefresh}>
-          {startingEngine ? 'Starting Audio Engine...' : 'Start Audio Engine'}
+          {startingEngine ? 'Starting audio engine...' : 'Start audio engine'}
         </button>
         <button type="button" on:click={() => refreshState()}>Retry</button>
         <button type="button" on:click={copyDiagnostics}>
-          {diagCopied ? 'Copied Diagnostics' : 'Copy diagnostics'}
+          {diagCopied ? 'Copied diagnostics' : 'Copy diagnostics'}
         </button>
       </div>
     </section>
   {:else if standby}
     <section class="offline-card standby-card" data-testid="standby-card">
-      <h2>Banix is off. Windows audio is back to normal.</h2>
+      <div class="state-head">
+        <Icon name="check" size={18} class="state-ico ok" />
+        <h2>Banix is off. Windows audio is back to normal.</h2>
+      </div>
       <p>All Banix capture and virtual mic streams are stopped and your Windows default playback and recording devices are restored.</p>
       <div class="offline-actions">
         <button
@@ -925,7 +930,10 @@
         >
           Turn Banix on
         </button>
-        <button type="button" data-testid="quit-banix-btn" on:click={onQuitBanix}>Quit Banix</button>
+        <button type="button" data-testid="quit-banix-btn" on:click={onQuitBanix}>
+          <Icon name="close" size={13} />
+          <span>Quit Banix</span>
+        </button>
       </div>
     </section>
   {:else if wizardOpen}
@@ -1015,25 +1023,34 @@
       <section class="alerts-stack" aria-label="Status alerts">
         {#if micAccessDenied}
           <div class="banner warn" role="alert">
-            <span>Microphone access is blocked in Windows Privacy settings. Enable desktop app access to clean and route your mic.</span>
+            <span class="banner-msg">
+              <Icon name="warning" size={14} />
+              <span>Microphone access is blocked in Windows Privacy settings. Enable desktop app access to clean and route your mic.</span>
+            </span>
             <button type="button" on:click={() => transport.openMicPrivacySettings()}>
-              Open Microphone Privacy
+              Open microphone privacy
             </button>
           </div>
         {/if}
 
         {#if hasUnplugged}
           <div class="banner warn" role="alert" data-testid="unplugged-banner">
-            <span>An assigned audio device was disconnected. Pick a replacement in Outputs or Mic Clarity.</span>
-            <button type="button" on:click={() => refreshState()}>Refresh Devices</button>
+            <span class="banner-msg">
+              <Icon name="plug" size={14} />
+              <span>An assigned audio device was disconnected. Pick a replacement in Outputs or Mic clarity.</span>
+            </span>
+            <button type="button" on:click={() => refreshState()}>Refresh devices</button>
           </div>
         {/if}
 
         {#if !virtualCableDetected}
           <div class="banner info" data-testid="vbcable-guidance">
-            <span>
-              No Banix or VB-Cable virtual endpoint detected (no-driver edition). Install VB-Cable to
-              send B1 Virtual Mic into Discord or OBS.
+            <span class="banner-msg">
+              <Icon name="plug" size={14} />
+              <span>
+                No Banix or VB-Cable virtual endpoint detected (no-driver edition). Install VB-Cable to
+                send B1 virtual mic into Discord or OBS.
+              </span>
             </span>
             <button
               type="button"
@@ -1046,12 +1063,18 @@
 
         {#if errorBanner}
           <div class="banner error" role="alert">
-            <span>{errorBanner}</span>
+            <span class="banner-msg">
+              <Icon name="warning" size={14} />
+              <span>{errorBanner}</span>
+            </span>
             <div class="banner-btns">
               <button type="button" on:click={copyDiagnostics}>
                 {diagCopied ? 'Copied' : 'Copy diagnostics'}
               </button>
-              <button type="button" on:click={() => (errorBanner = '')}>Dismiss</button>
+              <button type="button" on:click={() => (errorBanner = '')} aria-label="Dismiss alert">
+                <Icon name="close" size={12} />
+                <span>Dismiss</span>
+              </button>
             </div>
           </div>
         {/if}
@@ -1119,8 +1142,11 @@
     <div class="diag-backdrop" role="dialog" aria-modal="true" aria-label="Banix Diagnostics">
       <div class="diag-modal">
         <header class="diag-head">
-          <h2>Diagnostics & Engine Health</h2>
-          <button type="button" on:click={() => (diagOpen = false)}>Close</button>
+          <h2>Diagnostics &amp; engine health</h2>
+          <button type="button" on:click={() => (diagOpen = false)} aria-label="Close diagnostics">
+            <Icon name="close" size={13} />
+            <span>Close</span>
+          </button>
         </header>
         <pre class="diag-pre">{diagText}</pre>
         {#if reportStatus || updateStatus}
@@ -1129,11 +1155,11 @@
         <footer class="diag-foot">
           <button type="button" on:click={onCheckUpdates}>Check for updates</button>
           <button type="button" on:click={() => transport.openLogsFolder?.()}>
-            Open Logs Folder
+            Open logs folder
           </button>
           <button type="button" on:click={onExportProblemReport}>Report a problem (.zip)</button>
           <button type="button" class="primary" on:click={copyDiagnostics}>
-            {diagCopied ? 'Copied to Clipboard' : 'Copy diagnostics'}
+            {diagCopied ? 'Copied to clipboard' : 'Copy diagnostics'}
           </button>
         </footer>
       </div>
@@ -1158,7 +1184,7 @@
     gap: 12px;
     min-height: 100vh;
   }
-  @media (max-height: 660px) {
+  @media (max-height: 690px) {
     .console {
       padding: 8px 12px 10px;
       gap: 8px;
@@ -1174,12 +1200,9 @@
     gap: 12px;
     flex-wrap: wrap;
     padding: 8px 12px;
-    background: var(--glass-bg, var(--bg-surface));
-    backdrop-filter: blur(20px) saturate(140%);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
-    border: 1px solid var(--glass-border, var(--border-subtle));
-    box-shadow: var(--glass-shadow);
-    border-radius: var(--radius-lg);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
   }
   .brand-group {
     display: flex;
@@ -1188,17 +1211,14 @@
     flex-wrap: wrap;
   }
   .logo-mark {
-    width: 26px;
-    height: 26px;
-    border-radius: var(--radius-md);
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-control);
     background: var(--accent-soft);
-    border: 1px solid var(--accent-primary);
+    border: 1px solid var(--accent-border);
     color: var(--accent-primary);
     display: grid;
     place-items: center;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.04em;
   }
   h1 {
     margin: 0;
@@ -1213,20 +1233,20 @@
     font-size: 11px;
     font-weight: 600;
     padding: 3px 9px;
-    border-radius: 999px;
-    background: var(--bg-elevated);
+    border-radius: var(--radius-control);
+    background: var(--bg-card);
     border: 1px solid var(--border-subtle);
     color: var(--text-secondary);
   }
   .pill .dot {
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
     background: var(--text-muted);
   }
   .pill.online {
     background: var(--ok-soft);
-    border-color: var(--ok);
+    border-color: var(--ok-border);
     color: var(--ok-text);
   }
   .pill.online .dot {
@@ -1234,7 +1254,7 @@
   }
   .pill.warn {
     background: var(--warn-soft);
-    border-color: var(--warn);
+    border-color: var(--warn-border);
     color: var(--warn-text);
   }
   .metric-pill {
@@ -1249,16 +1269,20 @@
     flex-wrap: wrap;
   }
   .tool-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     background: var(--bg-elevated);
     color: var(--text-primary);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     padding: 5px 10px;
     font-size: 11.5px;
     cursor: pointer;
   }
   .tool-btn:hover {
     background: var(--bg-hover);
+    border-color: var(--border-strong);
   }
   .alerts-stack {
     display: flex;
@@ -1271,15 +1295,23 @@
     align-items: center;
     gap: 12px;
     padding: 8px 12px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-card);
     font-size: 12px;
     border: 1px solid var(--border-subtle);
   }
+  .banner-msg {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
   .banner button {
-    background: var(--bg-surface);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--bg-panel);
     color: var(--text-primary);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     padding: 4px 10px;
     font-size: 11.5px;
     font-weight: 600;
@@ -1293,21 +1325,21 @@
   .banner.info {
     background: var(--accent-soft);
     border-color: var(--accent-border);
-    color: var(--text-primary);
+    color: var(--accent-text);
   }
   .banner.warn {
     background: var(--warn-soft);
-    border-color: var(--warn);
+    border-color: var(--warn-border);
     color: var(--warn-text);
   }
   .banner.error {
     background: var(--danger-soft);
-    border-color: var(--danger);
+    border-color: var(--danger-border);
     color: var(--danger-text);
   }
   .workspace-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.9fr) minmax(290px, 1fr);
+    grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr);
     gap: 12px;
     align-items: start;
   }
@@ -1322,33 +1354,37 @@
     display: flex;
     gap: 6px;
     overflow-x: auto;
-    padding-bottom: 2px;
+    padding: 8px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-panel);
   }
   @media (max-width: 990px) {
     .workspace-grid {
       grid-template-columns: minmax(0, 1fr);
     }
   }
-  .workspace-grid :global(section.card) {
-    background: var(--glass-bg, var(--bg-surface));
-    backdrop-filter: blur(20px) saturate(140%);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
-    border: 1px solid var(--glass-border, var(--border-subtle));
-    box-shadow: var(--glass-shadow);
-  }
   .offline-card {
-    background: var(--glass-bg, var(--bg-surface));
-    backdrop-filter: blur(20px) saturate(140%);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    background: var(--bg-panel);
     border: 1px solid var(--border-strong);
-    box-shadow: var(--glass-shadow);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-panel);
     padding: 24px;
     display: flex;
     flex-direction: column;
     gap: 10px;
     max-width: 540px;
     margin: 48px auto;
+  }
+  .state-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .state-head :global(.state-ico) {
+    color: var(--accent-primary);
+  }
+  .state-head :global(.state-ico.ok) {
+    color: var(--ok);
   }
   .offline-card h2 {
     margin: 0;
@@ -1368,10 +1404,13 @@
   .offline-actions button,
   .diag-foot button,
   .diag-head button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     background: var(--bg-elevated);
     border: 1px solid var(--border-subtle);
     color: var(--text-primary);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     padding: 7px 12px;
     font-size: 12px;
     cursor: pointer;
@@ -1379,13 +1418,16 @@
   button.primary {
     background: var(--accent-primary);
     border-color: var(--accent-primary);
-    color: #09131d;
+    color: var(--accent-ink);
     font-weight: 600;
+  }
+  button.primary:hover {
+    background: var(--accent-primary-hover);
   }
   .diag-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(6, 9, 14, 0.72);
+    background: var(--bg-backdrop);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1395,9 +1437,9 @@
   .diag-modal {
     width: 100%;
     max-width: 680px;
-    background: var(--bg-surface);
+    background: var(--bg-panel);
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-panel);
     box-shadow: var(--shadow-modal);
     padding: 16px;
     display: flex;
@@ -1419,7 +1461,7 @@
     max-height: 360px;
     overflow: auto;
     padding: 12px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-card);
     background: var(--bg-input);
     border: 1px solid var(--border-subtle);
     font-size: 11px;
@@ -1444,28 +1486,32 @@
     right: 18px;
     z-index: 90;
     padding: 10px 14px;
-    border-radius: 10px;
-    background: rgba(24, 16, 20, 0.94);
-    border: 1px solid rgba(239, 91, 107, 0.7);
-    color: #ffe4e8;
+    border-radius: var(--radius-card);
+    background: var(--bg-panel);
+    border: 1px solid var(--danger-border);
+    color: var(--danger-text);
     font-size: 12.5px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--shadow-modal);
   }
   .back-normal-btn {
-    border-color: rgba(239, 91, 107, 0.85) !important;
-    color: #ffb8c0 !important;
-    background: rgba(239, 91, 107, 0.1) !important;
+    border-color: var(--danger-border);
+    color: var(--danger-text);
+    background: var(--danger-soft);
   }
   .back-normal-btn:hover {
-    background: rgba(239, 91, 107, 0.22) !important;
+    background: var(--danger-soft);
+    border-color: var(--danger);
   }
   .keep-running-chk {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     font-size: 12px;
     color: var(--text-secondary);
     cursor: pointer;
     padding: 0 4px;
+  }
+  .keep-running-chk input {
+    accent-color: var(--accent-primary);
   }
 </style>

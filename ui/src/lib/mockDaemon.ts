@@ -18,6 +18,8 @@ export function createMockDaemonTransport(): MockDaemonController {
   const btMode = params.get('mockBt') !== '0';
   const badFormatMode = params.get('mockCableFormat') === 'bad';
   const cable16chMode = params.get('mockCable16ch') === '1';
+  let offlineMode = params.get('mockOffline') === '1';
+  const unpluggedMode = params.get('mockUnplugged') === '1';
 
   let standby = false;
   let stateGen = 1;
@@ -34,7 +36,11 @@ export function createMockDaemonTransport(): MockDaemonController {
   const appChannels: Record<number, number> = { 4242: 4 };
   let activePreset = 'default';
   let selectedMicId = '{mock-mic-1}';
-  let a1DeviceId = btMode ? '{mock-bt-buds}' : '{mock-wired-sp}';
+  let a1DeviceId = unpluggedMode
+    ? '{unplugged-usb-dac}'
+    : btMode
+      ? '{mock-bt-buds}'
+      : '{mock-wired-sp}';
   let b1DeviceId = cable16chMode ? '{mock-cable-16ch}' : '{mock-cable-in}';
 
   const micBands = Array(32).fill(0);
@@ -131,6 +137,10 @@ export function createMockDaemonTransport(): MockDaemonController {
   const transport: BanixIpcTransport = {
     async sendCommand(cmd: string, args: Record<string, unknown> = {}) {
       await new Promise((r) => setTimeout(r, 35));
+
+      if (offlineMode) {
+        return { ok: false, error: 'banixd_not_running' };
+      }
 
       if (rejectMode && (cmd === 'SetRoute' || cmd === 'SetMute' || cmd === 'SetMicChain')) {
         return { ok: false, error: 'loop_detected' };
@@ -370,6 +380,7 @@ export function createMockDaemonTransport(): MockDaemonController {
       return { ok: true, data: {} };
     },
     async startEngine() {
+      offlineMode = false;
       return { ok: true };
     },
     async openMicPrivacySettings() {},
@@ -392,7 +403,7 @@ export function createMockDaemonTransport(): MockDaemonController {
       micBands[i] = isSilentMock ? 0 : Math.max(0, rawLevel * (1 - fDist * 0.65));
     }
     return {
-      connected: true,
+      connected: !offlineMode,
       seq,
       state_gen: stateGen,
       callbacks: seq * 3,

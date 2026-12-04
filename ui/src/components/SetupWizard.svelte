@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import type { AudioDevice, CableCheckStatus, MicStatusKind } from '../lib/ipc';
+  import { Icon, type IconName } from '../lib/icons';
   import VoiceVisualizer from './VoiceVisualizer.svelte';
 
   export let open = false;
@@ -177,10 +178,16 @@
     }
   }
 
+  function statusIcon(st: StepHealth): IconName {
+    if (st === 'pass') return 'check';
+    if (st === 'warn') return 'warning';
+    return 'close';
+  }
+
   function statusLabel(st: StepHealth): string {
-    if (st === 'pass') return '✓ Ready';
-    if (st === 'warn') return '⚠ Check needed';
-    return '✕ Fix needed';
+    if (st === 'pass') return 'Ready';
+    if (st === 'warn') return 'Check needed';
+    return 'Fix needed';
   }
 </script>
 
@@ -195,8 +202,8 @@
     <div class="wiz-shell">
       <header class="wiz-head">
         <div>
-          <h2 id="wizard-title">Banix Setup Guide</h2>
-          <p class="step-label">Step {step} of 7 — {STEP_TITLES[step - 1]} (under 2 minutes)</p>
+          <h2 id="wizard-title">Banix setup guide</h2>
+          <p class="step-label">Step {step} of 7: {STEP_TITLES[step - 1]}</p>
         </div>
         <div class="head-actions">
           <button
@@ -206,7 +213,8 @@
             data-testid="wizard-troubleshooting-toggle"
             on:click={() => (troubleshootingOpen = !troubleshootingOpen)}
           >
-            {troubleshootingOpen ? 'Hide Troubleshooting' : 'Troubleshooting'}
+            <Icon name="settings" size={13} />
+            <span>{troubleshootingOpen ? 'Hide troubleshooting' : 'Troubleshooting'}</span>
           </button>
           <button
             type="button"
@@ -270,7 +278,7 @@
               <div class="trouble-row">
                 <div>
                   <strong>Others cannot hear me</strong>
-                  <span>Discord/OBS is not set to CABLE Output, or voice is muted in Banix.</span>
+                  <span>Discord or OBS is not set to CABLE Output, or voice is muted in Banix.</span>
                 </div>
                 <button
                   type="button"
@@ -280,7 +288,7 @@
                     void copyCableName();
                   }}
                 >
-                  Unmute & Copy name
+                  Unmute and copy name
                 </button>
               </div>
               <div class="trouble-row">
@@ -304,7 +312,7 @@
               <div class="trouble-row">
                 <div>
                   <strong>Music too quiet or too loud</strong>
-                  <span>Music loudness or Voice/Music balance needs resetting.</span>
+                  <span>Music loudness or voice/music balance needs resetting.</span>
                 </div>
                 <button type="button" class="wiz-btn" on:click={() => dispatch('fixMusicBalanced')}>
                   Reset balanced (75%)
@@ -326,7 +334,8 @@
             <div class="step-head-row">
               <h3>1. Virtual cable</h3>
               <span class="status-badge {step1Status}" data-testid="wizard-status-1">
-                {statusLabel(step1Status)}
+                <Icon name={statusIcon(step1Status)} size={13} />
+                <span>{statusLabel(step1Status)}</span>
               </span>
             </div>
             <p class="desc">
@@ -342,7 +351,8 @@
                 </div>
                 <div class="btn-row">
                   <button type="button" class="wiz-btn accent" on:click={() => dispatch('openVbCableUrl')}>
-                    Download VB-Cable
+                    <Icon name="plug" size={13} />
+                    <span>Download VB-Cable</span>
                   </button>
                   <button type="button" class="wiz-btn" on:click={() => onRecheckAll()}>
                     Check again
@@ -364,7 +374,7 @@
                     }
                   }}
                 >
-                  Fix it: Use 2-ch CABLE Input
+                  Use 2-ch CABLE Input
                 </button>
               </div>
             {:else}
@@ -400,7 +410,8 @@
             <div class="step-head-row">
               <h3>2. Cable format</h3>
               <span class="status-badge {step2Status}" data-testid="wizard-status-2">
-                {statusLabel(step2Status)}
+                <Icon name={statusIcon(step2Status)} size={13} />
+                <span>{statusLabel(step2Status)}</span>
               </span>
             </div>
             <p class="desc">
@@ -416,7 +427,7 @@
               </div>
               <div class="metric-box">
                 <span class="m-lbl">Audio enhancements</span>
-                <strong>{cableCheck.enhancements_enabled ? 'On (Turn off!)' : 'Off ✓'}</strong>
+                <strong>{cableCheck.enhancements_enabled ? 'On (turn off)' : 'Off'}</strong>
               </div>
             </div>
 
@@ -432,11 +443,12 @@
               <div class="alert warn">
                 <div>
                   <strong>Format or enhancement adjustment needed.</strong>
-                  <span>Open Windows <strong>Sound settings → More sound settings → CABLE Input → Properties → Advanced</strong>: choose <strong>2 channel, 24 bit, 48000 Hz</strong>, uncheck <em>Allow applications to take exclusive control</em>, and turn off <em>Audio enhancements</em>.</span>
+                  <span>Open Windows <strong>Sound settings &gt; More sound settings &gt; CABLE Input &gt; Properties &gt; Advanced</strong>: choose <strong>2 channel, 24 bit, 48000 Hz</strong>, uncheck <em>Allow applications to take exclusive control</em>, and turn off <em>Audio enhancements</em>.</span>
                 </div>
                 <div class="btn-row">
                   <button type="button" class="wiz-btn accent" on:click={() => dispatch('openSoundSettings')}>
-                    Fix it: Sound settings
+                    <Icon name="settings" size={13} />
+                    <span>Open Sound settings</span>
                   </button>
                   <button type="button" class="wiz-btn" on:click={() => onRecheckAll()}>
                     Re-check
@@ -450,7 +462,8 @@
             <div class="step-head-row">
               <h3>3. Microphone</h3>
               <span class="status-badge {step3Status}" data-testid="wizard-status-3">
-                {step3Status === 'pass' ? '✓ Mic heard' : step3Status === 'fail' ? '✕ Fix needed' : 'Speak to test'}
+                <Icon name={statusIcon(step3Status)} size={13} />
+                <span>{step3Status === 'pass' ? 'Mic heard' : step3Status === 'fail' ? 'Fix needed' : 'Speak to test'}</span>
               </span>
             </div>
             <p class="desc">Pick your microphone and say a few words. This step turns green once Banix hears your voice.</p>
@@ -485,7 +498,8 @@
                   <span>Turn on desktop app microphone access in Windows Privacy settings.</span>
                 </div>
                 <button type="button" class="wiz-btn accent" on:click={() => dispatch('openPrivacy')}>
-                  Fix it: Open mic settings
+                  <Icon name="settings" size={13} />
+                  <span>Open mic settings</span>
                 </button>
               </div>
             {:else if micStatus !== 'ok'}
@@ -517,13 +531,14 @@
             <div class="step-head-row">
               <h3>4. Headphones</h3>
               <span class="status-badge {step4Status}" data-testid="wizard-status-4">
-                {statusLabel(step4Status)}
+                <Icon name={statusIcon(step4Status)} size={13} />
+                <span>{statusLabel(step4Status)}</span>
               </span>
             </div>
-            <p class="desc">Choose where you listen, then play a quick quiet stereo chime (Left ear, then Right ear).</p>
+            <p class="desc">Choose where you listen, then play a quick quiet stereo chime (left ear, then right ear).</p>
 
             <label class="field">
-              <span>Headphones / Speakers</span>
+              <span>Headphones / speakers</span>
               <select
                 aria-label="Wizard Headphones"
                 value={selectedHeadphoneId}
@@ -544,7 +559,14 @@
                 data-testid="wizard-tone-btn"
                 on:click={triggerTone}
               >
-                {headphoneToneBusy ? 'Playing L → R chime...' : headphoneTonePlayed ? '✓ Play test tone again' : 'Play stereo test tone'}
+                <Icon name={headphoneTonePlayed ? 'check' : 'headphones'} size={14} />
+                <span>
+                  {headphoneToneBusy
+                    ? 'Playing left-right chime...'
+                    : headphoneTonePlayed
+                      ? 'Play test tone again'
+                      : 'Play stereo test tone'}
+                </span>
               </button>
             </div>
 
@@ -562,7 +584,8 @@
             <div class="step-head-row">
               <h3>5. Music test</h3>
               <span class="status-badge {step5Status}" data-testid="wizard-status-5">
-                {musicTestResult === null ? 'Ready to run' : musicTestPassed ? '✓ Stereo OK' : '✕ Fix needed'}
+                <Icon name={musicTestResult === null ? 'warning' : musicTestPassed ? 'check' : 'close'} size={13} />
+                <span>{musicTestResult === null ? 'Ready to run' : musicTestPassed ? 'Stereo OK' : 'Fix needed'}</span>
               </span>
             </div>
             <p class="desc">
@@ -577,7 +600,8 @@
                 data-testid="wizard-music-test-btn"
                 on:click={triggerMusicTest}
               >
-                {musicTestBusy ? 'Testing stereo music path...' : 'Run music test'}
+                <Icon name="speaker" size={14} />
+                <span>{musicTestBusy ? 'Testing stereo music path...' : 'Run music test'}</span>
               </button>
             </div>
 
@@ -587,7 +611,7 @@
                   <div>
                     <strong>Music arrived cleanly in stereo with no clipping.</strong>
                     <span>
-                      Level: {Number(musicTestResult.rms_db ?? -18).toFixed(1)} dBFS, Stereo balance: OK, Clipping: None.
+                      Level: {Number(musicTestResult.rms_db ?? -18).toFixed(1)} dBFS, stereo balance OK, clipping none.
                     </span>
                   </div>
                 </div>
@@ -607,7 +631,8 @@
             <div class="step-head-row">
               <h3>6. Pick it in your chat app</h3>
               <button type="button" class="wiz-btn accent" on:click={copyCableName}>
-                {copiedName ? '✓ Copied CABLE Output' : 'Copy mic name'}
+                <Icon name={copiedName ? 'check' : 'preset'} size={14} />
+                <span>{copiedName ? 'Copied CABLE Output' : 'Copy mic name'}</span>
               </button>
             </div>
             <p class="desc">
@@ -617,19 +642,19 @@
             <div class="apps-cards">
               <div class="app-tip-card">
                 <strong>Discord</strong>
-                <span><em>User Settings → Voice &amp; Video → Input Device</em>: pick <code>CABLE Output</code>. Set <strong>Noise Suppression</strong> to <strong>None</strong> and switch off <strong>Echo Cancellation</strong> &amp; <strong>Automatic Gain Control</strong> (wording may be called slightly differently in your version).</span>
+                <span><em>User Settings &gt; Voice &amp; Video &gt; Input Device</em>: pick <code>CABLE Output</code>. Set <strong>Noise Suppression</strong> to <strong>None</strong> and switch off <strong>Echo Cancellation</strong> &amp; <strong>Automatic Gain Control</strong> (labels can vary slightly by version).</span>
               </div>
               <div class="app-tip-card">
                 <strong>OBS Studio</strong>
-                <span><em>Sources → + → Audio Input Capture</em>: pick <code>CABLE Output</code>. Skip adding a <strong>Noise Suppression</strong> filter when sharing music (wording may be called slightly differently in your version).</span>
+                <span><em>Sources &gt; + &gt; Audio Input Capture</em>: pick <code>CABLE Output</code>. Skip adding a <strong>Noise Suppression</strong> filter when sharing music (labels can vary slightly by version).</span>
               </div>
               <div class="app-tip-card">
                 <strong>Zoom / Microsoft Teams</strong>
-                <span>Zoom: <em>Settings → Audio → Microphone Modes</em> → <strong>Original sound for musicians</strong>. Teams: <em>Settings → Devices</em> → <strong>High fidelity music mode</strong> (wording may be called slightly differently in your version).</span>
+                <span>Zoom: <em>Settings &gt; Audio &gt; Microphone Modes</em> &gt; <strong>Original sound for musicians</strong>. Teams: <em>Settings &gt; Devices</em> &gt; <strong>High fidelity music mode</strong> (labels can vary slightly by version).</span>
               </div>
               <div class="app-tip-card">
-                <strong>Google Meet (Browser)</strong>
-                <span><em>Settings → Audio → Microphone</em>: pick <code>CABLE Output</code>. Turn off <strong>Noise cancellation</strong> / <strong>Studio sound</strong> when playing music (wording may be called slightly differently in your version).</span>
+                <strong>Google Meet (browser)</strong>
+                <span><em>Settings &gt; Audio &gt; Microphone</em>: pick <code>CABLE Output</code>. Turn off <strong>Noise cancellation</strong> / <strong>Studio sound</strong> when playing music (labels can vary slightly by version).</span>
               </div>
             </div>
           </section>
@@ -644,30 +669,52 @@
                 data-testid="wizard-test-setup-btn"
                 on:click={runTestMySetup}
               >
-                {setupSummaryBusy ? 'Running checks...' : 'Test my setup'}
+                <Icon name="check" size={14} />
+                <span>{setupSummaryBusy ? 'Running checks...' : 'Test my setup'}</span>
               </button>
             </div>
 
             <div class="summary-rows" data-testid="wizard-summary-rows">
               <div class="sum-row {step1Status}">
                 <span>1. Virtual cable</span>
-                <strong>{step1Status === 'pass' ? '✓ Ready' : '✕ Missing or 16ch'}</strong>
+                <strong class="sum-val">
+                  <Icon name={statusIcon(step1Status)} size={13} />
+                  <span>{step1Status === 'pass' ? 'Ready' : 'Missing or 16ch'}</span>
+                </strong>
               </div>
               <div class="sum-row {step2Status}">
                 <span>2. Cable format (2 ch, 24-bit, 48000 Hz)</span>
-                <strong>{step2Status === 'pass' ? '✓ Clean' : '⚠ Check Sound settings'}</strong>
+                <strong class="sum-val">
+                  <Icon name={statusIcon(step2Status)} size={13} />
+                  <span>{step2Status === 'pass' ? 'Clean' : 'Check Sound settings'}</span>
+                </strong>
               </div>
               <div class="sum-row {step3Status}">
                 <span>3. Microphone</span>
-                <strong>{step3Status === 'pass' ? '✓ Hearing you' : step3Status === 'fail' ? '✕ Blocked / Missing' : '✓ Permission OK (speak in Step 3)'}</strong>
+                <strong class="sum-val">
+                  <Icon name={step3Status === 'fail' ? 'close' : 'check'} size={13} />
+                  <span>
+                    {step3Status === 'pass'
+                      ? 'Hearing you'
+                      : step3Status === 'fail'
+                        ? 'Blocked / missing'
+                        : 'Permission OK (speak in Step 3)'}
+                  </span>
+                </strong>
               </div>
               <div class="sum-row {step4Status}">
                 <span>4. Headphones</span>
-                <strong>{activeHeadphone ? `${activeHeadphone.name}` : '✕ None detected'}</strong>
+                <strong class="sum-val">
+                  <Icon name={activeHeadphone ? 'check' : 'close'} size={13} />
+                  <span>{activeHeadphone ? `${activeHeadphone.name}` : 'None detected'}</span>
+                </strong>
               </div>
               <div class="sum-row {step5Status}">
                 <span>5. Music test</span>
-                <strong>{musicTestResult === null ? 'Not tested yet' : musicTestPassed ? '✓ Stereo verified' : '✕ Failed'}</strong>
+                <strong class="sum-val">
+                  <Icon name={musicTestResult === null ? 'warning' : musicTestPassed ? 'check' : 'close'} size={13} />
+                  <span>{musicTestResult === null ? 'Not tested yet' : musicTestPassed ? 'Stereo verified' : 'Failed'}</span>
+                </strong>
               </div>
             </div>
 
@@ -713,7 +760,7 @@
                 goToStep(step + 1);
               }}
             >
-              Next Step
+              Next step
             </button>
           {:else}
             <button
@@ -722,7 +769,8 @@
               data-testid="wizard-finish-btn"
               on:click={() => dispatch('close', { completed: true })}
             >
-              Finish
+              <Icon name="check" size={14} />
+              <span>Finish</span>
             </button>
           {/if}
         </div>
@@ -741,23 +789,15 @@
   }
   .wiz-shell {
     width: 100%;
-    max-width: 920px;
-    max-height: calc(100vh - 96px);
-    background: var(--glass-bg, rgba(16, 18, 22, 0.56));
-    backdrop-filter: blur(20px) saturate(140%);
-    -webkit-backdrop-filter: blur(20px) saturate(140%);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 16px;
-    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    max-width: 940px;
+    max-height: calc(100vh - 92px);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-panel);
     padding: 18px 20px;
     display: flex;
     flex-direction: column;
     gap: 12px;
-  }
-  @supports not (backdrop-filter: blur(1px)) {
-    .wiz-shell {
-      background: rgba(18, 20, 26, 0.96);
-    }
   }
   .wiz-head {
     display: flex;
@@ -795,11 +835,11 @@
     gap: 6px;
   }
   .step-chip {
-    border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.04);
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-card);
     color: var(--text-secondary);
-    padding: 6px 4px;
+    padding: 6px 5px;
     font-size: 11px;
     cursor: pointer;
     white-space: nowrap;
@@ -807,18 +847,18 @@
     text-overflow: ellipsis;
   }
   .step-chip.current {
-    border-color: #38bdf8;
-    background: rgba(14, 46, 68, 0.85);
-    color: #f0f9ff;
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent-text);
     font-weight: 600;
   }
   .step-chip.st-pass:not(.current) {
-    border-color: rgba(74, 222, 128, 0.45);
-    color: #bbf7d0;
+    border-color: var(--ok-border);
+    color: var(--ok-text);
   }
   .step-chip.st-fail:not(.current) {
-    border-color: rgba(239, 91, 107, 0.55);
-    color: #fecdd3;
+    border-color: var(--danger-border);
+    color: var(--danger-text);
   }
   .wiz-body {
     flex: 1;
@@ -839,25 +879,28 @@
     gap: 10px;
   }
   .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     font-size: 12px;
     font-weight: 600;
     padding: 3px 10px;
-    border-radius: 999px;
+    border-radius: var(--radius-control);
   }
   .status-badge.pass {
-    background: rgba(20, 62, 42, 0.88);
-    border: 1px solid rgba(74, 222, 128, 0.6);
-    color: #bbf7d0;
+    background: var(--ok-soft);
+    border: 1px solid var(--ok-border);
+    color: var(--ok-text);
   }
   .status-badge.warn {
-    background: rgba(70, 50, 14, 0.88);
-    border: 1px solid rgba(245, 184, 74, 0.65);
-    color: #fde68a;
+    background: var(--warn-soft);
+    border: 1px solid var(--warn-border);
+    color: var(--warn-text);
   }
   .status-badge.fail {
-    background: rgba(74, 20, 28, 0.88);
-    border: 1px solid rgba(239, 91, 107, 0.65);
-    color: #fecdd3;
+    background: var(--danger-soft);
+    border: 1px solid var(--danger-border);
+    color: var(--danger-text);
   }
   .alert {
     display: flex;
@@ -866,7 +909,7 @@
     gap: 12px;
     flex-wrap: wrap;
     padding: 10px 12px;
-    border-radius: 10px;
+    border-radius: var(--radius-card);
     font-size: 12.5px;
   }
   .alert div:first-child {
@@ -876,19 +919,19 @@
     flex: 1;
   }
   .alert.pass {
-    background: rgba(20, 56, 38, 0.72);
-    border: 1px solid rgba(74, 222, 128, 0.45);
-    color: #dcfce7;
+    background: var(--ok-soft);
+    border: 1px solid var(--ok-border);
+    color: var(--ok-text);
   }
   .alert.warn {
-    background: rgba(66, 48, 16, 0.78);
-    border: 1px solid rgba(245, 184, 74, 0.52);
-    color: #fef3c7;
+    background: var(--warn-soft);
+    border: 1px solid var(--warn-border);
+    color: var(--warn-text);
   }
   .alert.fail {
-    background: rgba(72, 22, 30, 0.78);
-    border: 1px solid rgba(239, 91, 107, 0.58);
-    color: #ffe4e6;
+    background: var(--danger-soft);
+    border: 1px solid var(--danger-border);
+    color: var(--danger-text);
   }
   .field {
     display: flex;
@@ -898,10 +941,10 @@
     color: var(--text-secondary);
   }
   .field select {
-    background: rgba(10, 12, 16, 0.85);
+    background: var(--bg-input);
     color: var(--text-primary);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
     padding: 7px 10px;
   }
   .metric-grid,
@@ -913,9 +956,9 @@
   .metric-box,
   .app-tip-card {
     padding: 10px 12px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-card);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -928,7 +971,7 @@
     font-size: 12.5px;
   }
   .viz-holder {
-    max-width: 340px;
+    max-width: 360px;
   }
   .summary-rows,
   .trouble-list {
@@ -943,16 +986,22 @@
     align-items: center;
     gap: 10px;
     padding: 8px 12px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-card);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
     font-size: 12.5px;
   }
   .sum-row.pass {
-    border-color: rgba(74, 222, 128, 0.4);
+    border-color: var(--ok-border);
   }
   .sum-row.fail {
-    border-color: rgba(239, 91, 107, 0.5);
+    border-color: var(--danger-border);
+  }
+  .sum-val {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
   }
   .trouble-row div {
     display: flex;
@@ -964,29 +1013,39 @@
     color: var(--text-secondary);
   }
   .wiz-btn {
-    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: var(--radius-control);
     padding: 7px 12px;
     font-size: 12.5px;
     font-weight: 500;
     cursor: pointer;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
     color: var(--text-primary);
   }
+  .wiz-btn:hover:not(:disabled) {
+    background: var(--bg-hover);
+  }
   .wiz-btn.accent {
-    background: rgba(12, 46, 68, 0.92);
-    border-color: #38bdf8;
-    color: #f0f9ff;
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+    color: var(--accent-ink);
     font-weight: 600;
   }
+  .wiz-btn.accent:hover:not(:disabled) {
+    background: var(--accent-primary-hover);
+  }
   .wiz-btn.danger {
-    background: rgba(74, 22, 30, 0.88);
-    border-color: #ef5b6b;
-    color: #ffe4e6;
+    background: var(--danger-soft);
+    border-color: var(--danger-border);
+    color: var(--danger-text);
   }
   .wiz-btn.is-on {
-    border-color: #38bdf8;
-    background: rgba(14, 42, 60, 0.84);
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent-text);
   }
   .wiz-btn:disabled {
     opacity: 0.45;
@@ -997,17 +1056,18 @@
     justify-content: space-between;
     align-items: center;
     padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 1px solid var(--border-subtle);
   }
   code {
     padding: 1px 6px;
-    border-radius: 6px;
-    background: rgba(56, 189, 248, 0.14);
-    color: #bae6fd;
+    border-radius: var(--radius-control);
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    color: var(--accent-text);
   }
-  @media (max-height: 660px) {
+  @media (max-height: 690px) {
     .wiz-shell {
-      max-height: calc(100vh - 68px);
+      max-height: calc(100vh - 64px);
       padding: 12px 16px;
       gap: 8px;
     }

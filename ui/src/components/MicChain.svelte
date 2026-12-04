@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import type { AudioDevice, MicChainState } from '../lib/ipc';
+  import { Icon } from '../lib/icons';
   import VuMeter from './VuMeter.svelte';
 
   export let micChain: MicChainState;
@@ -22,13 +23,17 @@
   }
 </script>
 
-<section class="card" aria-label="Microphone processing">
+<section class="panel" aria-label="Microphone processing">
   <div class="top-row">
     <div class="headline">
       <div class="title-line">
-        <h2>Mic Clarity</h2>
+        <Icon name="mic" size={16} class="head-icon" />
+        <h2>Mic clarity</h2>
         <span class="vad-pill" class:speaking={vadProb >= 0.45}>
-          {vadProb >= 0.45 ? 'Speech detected' : 'Quiet / ready'}
+          {#if vadProb >= 0.45}
+            <Icon name="check" size={11} />
+          {/if}
+          <span>{vadProb >= 0.45 ? 'Speech detected' : 'Quiet / ready'}</span>
         </span>
       </div>
       <p class="sub">
@@ -43,7 +48,7 @@
           checked={micChain.rnnoise_enabled}
           on:change={(e) => emitUpdate({ rnnoise_enabled: e.currentTarget.checked })}
         />
-        <span>Voice Clarity</span>
+        <span>Voice clarity</span>
       </label>
 
       <button
@@ -52,7 +57,8 @@
         aria-expanded={advancedOpen}
         on:click={() => (advancedOpen = !advancedOpen)}
       >
-        {advancedOpen ? 'Hide Advanced' : 'Advanced'}
+        <Icon name="settings" size={13} />
+        <span>{advancedOpen ? 'Hide advanced' : 'Advanced'}</span>
       </button>
     </div>
   </div>
@@ -65,7 +71,7 @@
         value={selectedMicDeviceId}
         on:change={(e) => dispatch('micDeviceChange', { deviceId: e.currentTarget.value })}
       >
-        <option value="">Default Windows Mic</option>
+        <option value="">Default Windows mic</option>
         {#each captureDevices as dev}
           <option value={dev.id}>{dev.name}</option>
         {/each}
@@ -73,7 +79,7 @@
     {/if}
 
     <div class="test-meter" data-testid="mic-test-meter">
-      <span class="test-label">Mic Test Level</span>
+      <span class="test-label">Mic test level</span>
       <VuMeter peak={micPeak} rms={micRms} orientation="horizontal" />
     </div>
   </div>
@@ -87,7 +93,7 @@
             checked={micChain.hpf_enabled}
             on:change={(e) => emitUpdate({ hpf_enabled: e.currentTarget.checked })}
           />
-          <span>Rumble Cut ({micChain.hpf_hz} Hz)</span>
+          <span>Rumble cut ({micChain.hpf_hz} Hz)</span>
         </label>
         <input
           class="studio-slider-h"
@@ -109,7 +115,7 @@
             checked={micChain.gate_enabled}
             on:change={(e) => emitUpdate({ gate_enabled: e.currentTarget.checked })}
           />
-          <span>Silence Gate ({micChain.gate_open_db.toFixed(0)} dBFS)</span>
+          <span>Silence gate ({micChain.gate_open_db.toFixed(0)} dBFS)</span>
         </label>
         <input
           class="studio-slider-h"
@@ -134,7 +140,7 @@
             checked={micChain.comp_enabled}
             on:change={(e) => emitUpdate({ comp_enabled: e.currentTarget.checked })}
           />
-          <span>Voice Leveler ({micChain.comp_ratio.toFixed(1)}:1)</span>
+          <span>Voice leveler ({micChain.comp_ratio.toFixed(1)}:1)</span>
         </label>
         <input
           class="studio-slider-h"
@@ -156,7 +162,7 @@
             checked={micChain.limiter_enabled}
             on:change={(e) => emitUpdate({ limiter_enabled: e.currentTarget.checked })}
           />
-          <span>Clip Protection ({micChain.limiter_ceiling_db.toFixed(1)} dB)</span>
+          <span>Clip protection ({micChain.limiter_ceiling_db.toFixed(1)} dB)</span>
         </label>
         <input
           class="studio-slider-h"
@@ -175,11 +181,11 @@
 </section>
 
 <style>
-  .card {
-    background: var(--bg-surface);
+  .panel {
+    background: var(--bg-panel);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    padding: 12px;
+    border-radius: var(--radius-panel);
+    padding: 14px;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -197,35 +203,35 @@
     flex: 1 1 auto;
     min-width: 0;
   }
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-  }
   .title-line {
     display: flex;
     align-items: center;
     gap: 8px;
   }
+  .title-line :global(.head-icon) {
+    color: var(--accent-primary);
+  }
   h2 {
     margin: 0;
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 600;
     color: var(--text-primary);
   }
   .vad-pill {
-    font-size: 10.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
     font-weight: 600;
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: var(--bg-elevated);
+    padding: 2px 8px;
+    border-radius: var(--radius-control);
+    background: var(--bg-card);
     border: 1px solid var(--border-subtle);
     color: var(--text-secondary);
   }
   .vad-pill.speaking {
     background: var(--ok-soft);
-    border-color: var(--ok);
+    border-color: var(--ok-border);
     color: var(--ok-text);
   }
   .sub {
@@ -237,6 +243,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    flex-shrink: 0;
   }
   .clarity-toggle {
     display: inline-flex;
@@ -244,21 +251,24 @@
     gap: 6px;
     font-size: 12px;
     font-weight: 600;
-    color: var(--text-primary);
+    color: var(--accent-text);
     background: var(--accent-soft);
     border: 1px solid var(--accent-border);
     padding: 5px 10px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     cursor: pointer;
   }
   .clarity-toggle input {
     accent-color: var(--accent-primary);
   }
   .adv-btn {
-    background: var(--bg-elevated);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--bg-card);
     color: var(--text-primary);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     padding: 6px 10px;
     font-size: 11.5px;
     cursor: pointer;
@@ -278,12 +288,12 @@
     background: var(--bg-input);
     color: var(--text-primary);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    padding: 4px 8px;
+    border-radius: var(--radius-control);
+    padding: 5px 8px;
     font-size: 11.5px;
-    max-width: 240px;
+    max-width: 250px;
     min-width: 0;
-    flex: 0 1 230px;
+    flex: 0 1 240px;
   }
   .test-meter {
     flex: 1 1 200px;
@@ -294,14 +304,14 @@
     overflow: hidden;
   }
   .test-label {
-    font-size: 11px;
+    font-size: 11.5px;
     color: var(--text-secondary);
     white-space: nowrap;
   }
   .adv-drawer {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-    gap: 10px;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 8px;
     padding-top: 10px;
     border-top: 1px solid var(--border-subtle);
   }
@@ -309,10 +319,10 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    background: var(--bg-elevated);
+    background: var(--bg-card);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: 8px;
+    border-radius: var(--radius-card);
+    padding: 9px 10px;
   }
   .param label {
     display: flex;
@@ -322,8 +332,16 @@
     font-weight: 600;
     color: var(--text-primary);
   }
+  .param input[type='checkbox'] {
+    accent-color: var(--accent-primary);
+  }
   .help {
     font-size: 10.5px;
     color: var(--text-secondary);
+  }
+  @media (max-width: 680px) {
+    .adv-drawer {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

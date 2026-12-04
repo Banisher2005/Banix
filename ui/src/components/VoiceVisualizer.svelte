@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { Icon } from '../lib/icons';
   import Orb from './Orb.svelte';
 
   type VizStyle = 'orb' | 'bars' | 'radial' | 'grid' | 'line' | 'dots';
@@ -69,8 +70,8 @@
     if (!reducedMotion) {
       rafId = requestAnimationFrame(draw);
     }
-    if (lastFrameTs > 0 && now - lastFrameTs < 33) return;
-    const dt = lastFrameTs > 0 ? Math.min(100, now - lastFrameTs) : 33;
+    if (lastFrameTs > 0 && now - lastFrameTs < 16) return;
+    const dt = lastFrameTs > 0 ? Math.min(100, now - lastFrameTs) : 16;
     lastFrameTs = now;
     stepSmoothing(dt);
     if (!canvas) return;
@@ -80,6 +81,14 @@
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
+
+    const css = getComputedStyle(document.documentElement);
+    const accent = css.getPropertyValue('--accent-primary').trim() || '#e3b23c';
+    const okCol = css.getPropertyValue('--ok').trim() || '#38b871';
+    const dangerCol = css.getPropertyValue('--danger').trim() || '#e0525e';
+    const mutedCol = css.getPropertyValue('--viz-muted').trim() || '#788296';
+    const gridOff = css.getPropertyValue('--viz-grid-off').trim() || '#272d38';
+    const activeCol = micError ? mutedCol : muted ? dangerCol : accent;
 
     const cx = w / 2;
     const cy = h / 2;
@@ -95,29 +104,31 @@
         const bh = Math.max(4, Math.min(h - 24, (4 + band * (h - 28)) * dimEdge));
         const x = startX + i * (barW + gap);
         const y = cy - bh / 2;
-        ctx.fillStyle = micError
-          ? 'rgba(130, 138, 154, 0.25)'
-          : `rgba(${band > 0.45 ? '76,194,233' : '156,67,254'}, ${(0.28 + band * 0.7) * dimEdge})`;
+        ctx.fillStyle = micError ? mutedCol : band > 0.72 ? dangerCol : band > 0.35 ? accent : okCol;
+        ctx.globalAlpha = (micError ? 0.25 : 0.38 + band * 0.62) * dimEdge;
         ctx.beginPath();
-        ctx.roundRect(x, y, barW, bh, 999);
+        ctx.roundRect(x, y, barW, bh, 3);
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
     } else if (style === 'radial') {
       const spokes = 32;
       const baseR = Math.min(w, h) * 0.22;
       const maxLen = Math.min(w, h) * 0.24;
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
       for (let i = 0; i < spokes; i++) {
         const a = (i / spokes) * Math.PI * 2 - Math.PI / 2;
         const val = smoothBands[i] ?? 0;
         const len = 3 + val * maxLen;
-        ctx.strokeStyle = micError ? 'rgba(140,148,165,0.28)' : `rgba(76,194,233,${0.25 + val * 0.75})`;
-        ctx.lineWidth = 3;
-        ctx.lineCap = 'round';
+        ctx.strokeStyle = activeCol;
+        ctx.globalAlpha = micError ? 0.3 : 0.3 + val * 0.7;
         ctx.beginPath();
         ctx.moveTo(cx + Math.cos(a) * baseR, cy + Math.sin(a) * baseR);
         ctx.lineTo(cx + Math.cos(a) * (baseR + len), cy + Math.sin(a) * (baseR + len));
         ctx.stroke();
       }
+      ctx.globalAlpha = 1;
     } else if (style === 'grid') {
       const cols = 8;
       const rows = 4;
@@ -128,7 +139,7 @@
         const activeRows = Math.round(band * rows);
         for (let r = 0; r < rows; r++) {
           const lit = !micError && rows - 1 - r < activeRows;
-          ctx.fillStyle = lit ? 'rgba(76,194,233,0.92)' : 'rgba(255,255,255,0.12)';
+          ctx.fillStyle = lit ? (r === 0 ? dangerCol : accent) : gridOff;
           ctx.beginPath();
           ctx.arc(30 + (c + 0.5) * cellW, 16 + (r + 0.5) * cellH, lit ? 5 : 3.5, 0, Math.PI * 2);
           ctx.fill();
@@ -136,8 +147,9 @@
       }
     } else if (style === 'line') {
       const n = 32;
-      ctx.strokeStyle = micError ? 'rgba(140,148,165,0.3)' : '#4cc2e9';
+      ctx.strokeStyle = activeCol;
       ctx.lineWidth = 2.2;
+      ctx.globalAlpha = micError ? 0.35 : 0.92;
       for (const sign of [-1, 1]) {
         ctx.beginPath();
         for (let i = 0; i < n; i++) {
@@ -149,19 +161,20 @@
         }
         ctx.stroke();
       }
+      ctx.globalAlpha = 1;
     } else if (style === 'dots') {
       const n = 16;
       const step = (w - 48) / (n - 1);
       for (let i = 0; i < n; i++) {
         const band = smoothBands[i * 2] ?? 0;
         const r = 3 + band * 11;
-        ctx.fillStyle = micError
-          ? 'rgba(140,148,165,0.28)'
-          : `rgba(156,67,254,${0.32 + band * 0.68})`;
+        ctx.fillStyle = activeCol;
+        ctx.globalAlpha = micError ? 0.28 : 0.35 + band * 0.65;
         ctx.beginPath();
         ctx.arc(24 + i * step, cy, r, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -188,7 +201,10 @@
       <canvas bind:this={canvas} width="420" height="158" class="viz-canvas" aria-hidden="true"></canvas>
     {/if}
     {#if micError}
-      <div class="mic-off-badge" aria-hidden="true">Mic off</div>
+      <div class="mic-off-badge" aria-hidden="true">
+        <Icon name="mute" size={13} />
+        <span>Mic off</span>
+      </div>
     {/if}
   </div>
 
@@ -217,16 +233,16 @@
     justify-content: center;
     flex: 1;
     gap: 10px;
-    padding: 8px 0 4px;
+    padding: 6px 0 2px;
   }
   .viz-stage {
     position: relative;
     width: 100%;
-    max-width: 420px;
+    max-width: 440px;
     height: 158px;
-    border-radius: 12px;
-    background: rgba(8, 10, 14, 0.42);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: var(--radius-card);
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -242,10 +258,13 @@
     left: 50%;
     transform: translate(-50%, -50%);
     pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(16, 18, 22, 0.88);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: var(--radius-control);
+    background: var(--bg-card);
+    border: 1px solid var(--border-strong);
     color: var(--text-secondary);
     font-size: 12px;
     font-weight: 600;
@@ -255,23 +274,13 @@
     flex-wrap: wrap;
     gap: 4px;
     padding: 4px;
-    border-radius: 10px;
-    background: rgba(10, 12, 16, 0.55);
+    border-radius: var(--radius-card);
+    background: var(--bg-input);
     border: 1px solid var(--border-subtle);
-  }
-  @media (max-height: 660px) {
-    .viz-wrap {
-      gap: 6px;
-      padding: 2px 0 0;
-    }
-    .viz-stage,
-    .viz-canvas {
-      height: 118px;
-    }
   }
   .seg-btn {
     padding: 4px 10px;
-    border-radius: 7px;
+    border-radius: var(--radius-control);
     border: 1px solid transparent;
     background: transparent;
     color: var(--text-secondary);
@@ -283,14 +292,15 @@
     color: var(--text-primary);
   }
   .seg-btn.active {
-    background: rgba(56, 189, 248, 0.16);
-    border-color: rgba(56, 189, 248, 0.55);
-    color: var(--text-primary);
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent-text);
+    font-weight: 600;
   }
-  @media (max-height: 660px) {
+  @media (max-height: 690px) {
     .viz-wrap {
-      padding: 2px 0;
       gap: 6px;
+      padding: 2px 0;
     }
     .viz-stage,
     .viz-canvas {

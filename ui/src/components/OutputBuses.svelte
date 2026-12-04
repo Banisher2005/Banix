@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import { BUS_NAMES, type AudioDevice, type BusState } from '../lib/ipc';
+  import { Icon, type IconName } from '../lib/icons';
   import VuMeter from './VuMeter.svelte';
 
   export let buses: BusState[] = [];
@@ -18,12 +19,19 @@
     if (!deviceId || deviceId === 'none') return false;
     return !renderDevices.some((d) => d.id === deviceId || d.name === deviceId);
   }
+
+  function busIcon(idx: number): IconName {
+    if (idx === 0) return 'headphones';
+    if (idx === 1) return 'speaker';
+    if (idx === 2) return 'mic';
+    return 'plug';
+  }
 </script>
 
-<section class="card" aria-label="Output buses">
+<section class="panel" aria-label="Output buses">
   <div class="card-head">
     <h2>Outputs</h2>
-    <span class="hint">Hardware speakers, headphones & virtual mic</span>
+    <span class="hint">Hardware speakers, headphones and virtual mic</span>
   </div>
 
   <div class="bus-list">
@@ -32,10 +40,12 @@
       <div class="bus-row" class:missing data-testid={`bus-row-${b.index}`}>
         <div class="bus-top">
           <div class="bus-title">
+            <Icon name={busIcon(b.index)} size={14} class="bus-icon" />
             <span class="bus-name">{BUS_NAMES[b.index] ?? b.name}</span>
             {#if missing}
               <span class="unplugged-tag" title="Previously assigned output device is disconnected">
-                Unplugged
+                <Icon name="warning" size={11} />
+                <span>Unplugged</span>
               </span>
             {/if}
           </div>
@@ -45,7 +55,8 @@
             class:muted={b.muted}
             on:click={() => dispatch('busMuteToggle', { bus: b.index, muted: !b.muted })}
           >
-            {b.muted ? 'Muted' : 'Mute'}
+            <Icon name={b.muted ? 'mute' : 'speaker'} size={12} />
+            <span>{b.muted ? 'Muted' : 'Mute'}</span>
           </button>
         </div>
 
@@ -56,7 +67,7 @@
           on:change={(e) =>
             dispatch('deviceChange', { bus: b.index, deviceId: e.currentTarget.value })}
         >
-          <option value="">Default / Unassigned</option>
+          <option value="">Default / unassigned</option>
           {#if missing}
             <option value={b.device_id}>Disconnected device (reconnect or pick new)</option>
           {/if}
@@ -66,7 +77,7 @@
         </select>
 
         <div class="delay-row">
-          <label for={`delay-${b.index}`}>Latency Sync: {b.delay_ms.toFixed(1)} ms</label>
+          <label for={`delay-${b.index}`}>Latency sync: {b.delay_ms.toFixed(1)} ms</label>
           <input
             id={`delay-${b.index}`}
             class="studio-slider-h"
@@ -92,11 +103,11 @@
 </section>
 
 <style>
-  .card {
-    background: var(--bg-surface);
+  .panel {
+    background: var(--bg-panel);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    padding: 12px;
+    border-radius: var(--radius-panel);
+    padding: 14px;
   }
   .card-head {
     display: flex;
@@ -107,7 +118,7 @@
   }
   h2 {
     margin: 0;
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 600;
     color: var(--text-primary);
   }
@@ -121,16 +132,16 @@
     gap: 8px;
   }
   .bus-row {
-    background: var(--bg-elevated);
+    background: var(--bg-card);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-card);
     padding: 8px 10px;
     display: flex;
     flex-direction: column;
     gap: 6px;
   }
   .bus-row.missing {
-    border-color: var(--warn);
+    border-color: var(--accent-border);
   }
   .bus-top {
     display: flex;
@@ -144,41 +155,53 @@
     gap: 6px;
     min-width: 0;
   }
+  .bus-title :global(.bus-icon) {
+    color: var(--text-secondary);
+  }
   .bus-name {
     font-size: 12px;
     font-weight: 600;
     color: var(--text-primary);
   }
   .unplugged-tag {
-    font-size: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10.5px;
     font-weight: 600;
     padding: 1px 6px;
-    border-radius: var(--radius-sm);
-    background: var(--warn-soft);
-    color: var(--warn-text);
+    border-radius: var(--radius-control);
+    background: var(--accent-soft);
+    color: var(--accent-text);
   }
   .dev-select {
     width: 100%;
     background: var(--bg-input);
     color: var(--text-primary);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    padding: 4px 8px;
+    border-radius: var(--radius-control);
+    padding: 5px 8px;
     font-size: 11.5px;
   }
   .mute-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     background: var(--bg-input);
     color: var(--text-primary);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     padding: 3px 9px;
     font-size: 11px;
     cursor: pointer;
     flex-shrink: 0;
   }
+  .mute-btn:hover {
+    background: var(--bg-hover);
+  }
   .mute-btn.muted {
     background: var(--danger-soft);
-    border-color: var(--danger);
+    border-color: var(--danger-border);
     color: var(--danger-text);
   }
   .delay-row {

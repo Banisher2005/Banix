@@ -158,7 +158,7 @@ try {
     await page.locator('[data-testid="setup-wizard"]').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
   }
   const modeBtn = page.locator('[data-testid="mode-toggle-btn"]');
-  if ((await modeBtn.textContent().catch(() => ''))?.includes('For Nerds')) {
+  if ((await modeBtn.textContent().catch(() => ''))?.toLowerCase().includes('for nerds')) {
     await modeBtn.click();
     await page.getByRole('button', { name: 'Diagnostics' }).waitFor({ state: 'visible', timeout: 3000 });
   }

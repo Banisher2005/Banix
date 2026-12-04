@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import { BUS_NAMES, SOURCE_NAMES, type RouteEntry } from '../lib/ipc';
+  import { Icon } from '../lib/icons';
 
   export let routes: RouteEntry[] = [];
   export let sourceCount = 6;
@@ -27,9 +28,9 @@
   }
 </script>
 
-<section class="card" aria-label="Routing matrix">
+<section class="panel" aria-label="Routing matrix">
   <div class="card-head">
-    <h2>Advanced Matrix</h2>
+    <h2>Advanced matrix</h2>
     <span class="hint">B1 Virtual Mic automatically blocks Chat (mix-minus)</span>
   </div>
 
@@ -62,7 +63,15 @@
                   data-testid={`route-${sIdx}-${bIdx}`}
                   on:click={() => toggleCell(sIdx, bIdx)}
                 >
-                  {locked ? 'Mix-Minus' : active ? 'On' : 'Off'}
+                  {#if locked}
+                    <Icon name="mute" size={11} />
+                    <span>Mix-Minus</span>
+                  {:else if active}
+                    <Icon name="check" size={11} />
+                    <span>On</span>
+                  {:else}
+                    <span>Off</span>
+                  {/if}
                 </button>
               </td>
             {/each}
@@ -74,11 +83,11 @@
 </section>
 
 <style>
-  .card {
-    background: var(--bg-surface);
+  .panel {
+    background: var(--bg-panel);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    padding: 12px;
+    border-radius: var(--radius-panel);
+    padding: 14px;
   }
   .card-head {
     display: flex;
@@ -90,7 +99,7 @@
   }
   h2 {
     margin: 0;
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 600;
     color: var(--text-primary);
   }
@@ -125,9 +134,13 @@
   }
   .cell-btn {
     width: 100%;
-    min-width: 66px;
-    padding: 4px 6px;
-    border-radius: var(--radius-sm);
+    min-width: 72px;
+    padding: 5px 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border-radius: var(--radius-control);
     border: 1px solid var(--border-subtle);
     background: var(--bg-input);
     color: var(--text-secondary);
@@ -140,13 +153,13 @@
   }
   .cell-btn.active {
     background: var(--accent-soft);
-    border-color: var(--accent-primary);
-    color: var(--text-primary);
+    border-color: var(--accent-border);
+    color: var(--accent-text);
     font-weight: 600;
   }
   .cell-btn.locked {
     background: var(--danger-soft);
-    border-color: var(--danger);
+    border-color: var(--danger-border);
     color: var(--danger-text);
     cursor: not-allowed;
     font-size: 10.5px;

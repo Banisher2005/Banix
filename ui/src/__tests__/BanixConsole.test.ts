@@ -91,8 +91,8 @@ describe('Banix Console UI', () => {
     await fireEvent.click(advBtn);
     expect(screen.getByTestId('mic-advanced-drawer')).toBeTruthy();
 
-    // Toggling Voice Clarity sends SetMicChain
-    const voiceClarity = screen.getByLabelText('Voice Clarity') as HTMLInputElement;
+    // Toggling Voice clarity sends SetMicChain
+    const voiceClarity = screen.getByLabelText('Voice clarity') as HTMLInputElement;
     await fireEvent.click(voiceClarity);
     expect(transport.calls.some((c) => c.cmd === 'SetMicChain')).toBe(true);
 
@@ -105,25 +105,32 @@ describe('Banix Console UI', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'By PID' }));
     const pidInput = screen.getByLabelText('App PID') as HTMLInputElement;
     await fireEvent.input(pidInput, { target: { value: '4242' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Assign App' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Assign app' }));
     expect(transport.calls.some((c) => c.cmd === 'AssignApp' && c.args?.pid === 4242)).toBe(true);
 
     // Saving preset sends SavePreset
     const presetInput = screen.getByLabelText('New preset name') as HTMLInputElement;
     await fireEvent.input(presetInput, { target: { value: 'stream' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Save Preset' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Save preset' }));
     expect(transport.calls.some((c) => c.cmd === 'SavePreset' && c.args?.name === 'stream')).toBe(true);
 
     // Solo button mutes other channels cleanly
     await fireEvent.click(screen.getByRole('button', { name: 'Solo Mic' }));
     expect(transport.calls.some((c) => c.cmd === 'SetMute' && c.args?.index === 1 && c.args?.muted === true)).toBe(true);
+
+    // Keyboard fader shortcuts adjust gain (PageUp / 0 reset)
+    const micFader = screen.getByLabelText('Mic gain') as HTMLInputElement;
+    await fireEvent.keyDown(micFader, { key: 'PageUp' });
+    expect(transport.calls.some((c) => c.cmd === 'SetChannelGain' && c.args?.ch === 0 && c.args?.db === 6)).toBe(true);
+    await fireEvent.keyDown(micFader, { key: '0' });
+    expect(transport.calls.some((c) => c.cmd === 'SetChannelGain' && c.args?.ch === 0 && c.args?.db === 0)).toBe(true);
   });
 
   it('shows P5 microphone privacy banner and opens ms-settings when denied', async () => {
     const transport = makeMockTransport(true);
     render(App, { props: { transport, skipWizardOnMount: true, initialMode: 'nerds' } });
 
-    const btn = await screen.findByRole('button', { name: 'Open Microphone Privacy' });
+    const btn = await screen.findByRole('button', { name: 'Open microphone privacy' });
     expect(screen.getByText(/Microphone access is blocked in Windows Privacy settings/)).toBeTruthy();
     await fireEvent.click(btn);
     expect(transport.openMicPrivacySettings).toHaveBeenCalledTimes(1);
@@ -271,7 +278,7 @@ describe('Banix Console UI', () => {
     };
 
     render(App, { props: { transport: offlineTransport, skipWizardOnMount: true, initialMode: 'nerds' } });
-    const startBtn = await screen.findByRole('button', { name: 'Start Audio Engine' });
+    const startBtn = await screen.findByRole('button', { name: 'Start audio engine' });
     expect(screen.queryByTestId('channel-strip-0')).toBeNull();
     await fireEvent.click(startBtn);
     expect(startEngine).toHaveBeenCalledTimes(1);
@@ -331,8 +338,8 @@ describe('Banix Console UI', () => {
     expect(screen.getByText('Play music in my mic')).toBeTruthy();
     expect(screen.getByText('Hear myself')).toBeTruthy();
 
-    // Switch to For Nerds and back to Simple
-    await fireEvent.click(screen.getByRole('button', { name: 'For Nerds' }));
+    // Switch to For nerds and back to Simple
+    await fireEvent.click(screen.getByRole('button', { name: 'For nerds' }));
     await screen.findByTestId('channel-strip-0');
     await fireEvent.click(screen.getByRole('button', { name: 'Simple' }));
     await screen.findByTestId('simple-mode');

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import { SOURCE_NAMES, type AppAssignment, type LiveSession } from '../lib/ipc';
+  import { Icon } from '../lib/icons';
 
   export let apps: AppAssignment[] = [];
   export let sessions: LiveSession[] = [];
@@ -46,10 +47,13 @@
   }
 </script>
 
-<section class="card" aria-label="App routing">
+<section class="panel" aria-label="App routing">
   <div class="head">
     <div>
-      <h2>Apps</h2>
+      <div class="head-title">
+        <Icon name="app" size={15} class="head-icon" />
+        <h2>Apps</h2>
+      </div>
       <span class="sub">Drag an app onto a mixer strip or pick a channel</span>
     </div>
     <button
@@ -72,7 +76,9 @@
           title="Drag onto a mixer strip to route this app"
         >
           <span class="session-info">
-            <span class="grip" aria-hidden="true">::</span>
+            <span class="grip" aria-hidden="true">
+              <Icon name="drag-handle" size={14} />
+            </span>
             <span class="dot" class:active={s.active}></span>
             <span class="app-name" title={s.display_name || s.name}>{s.display_name || s.name}</span>
             <span class="pid">{s.pid}</span>
@@ -82,7 +88,7 @@
             value={s.channel >= 1 ? s.channel : ''}
             on:change={(e) => onSessionChannelChange(s, e)}
           >
-            <option value="">Default System</option>
+            <option value="">Default system</option>
             {#each SOURCE_NAMES.slice(1, 7) as name, i}
               <option value={i + 1}>{name}</option>
             {/each}
@@ -105,7 +111,7 @@
         <option value={i + 1}>{name}</option>
       {/each}
     </select>
-    <button type="button" on:click={onAssign}>Assign App</button>
+    <button type="button" on:click={onAssign}>Assign app</button>
   </div>
 
   {#if apps.length > 0}
@@ -118,11 +124,11 @@
 </section>
 
 <style>
-  .card {
-    background: var(--bg-surface);
+  .panel {
+    background: var(--bg-panel);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    padding: 12px;
+    border-radius: var(--radius-panel);
+    padding: 14px;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -133,9 +139,17 @@
     align-items: flex-start;
     gap: 8px;
   }
+  .head-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .head-title :global(.head-icon) {
+    color: var(--accent-primary);
+  }
   h2 {
     margin: 0;
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 600;
     color: var(--text-primary);
   }
@@ -144,14 +158,18 @@
     color: var(--text-secondary);
   }
   .manual-toggle {
-    background: var(--bg-elevated);
+    background: var(--bg-card);
     color: var(--text-secondary);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    padding: 3px 8px;
+    border-radius: var(--radius-control);
+    padding: 4px 8px;
     font-size: 11px;
     cursor: pointer;
     flex-shrink: 0;
+  }
+  .manual-toggle:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
   }
   .session-list {
     list-style: none;
@@ -167,9 +185,9 @@
     align-items: center;
     gap: 8px;
     padding: 6px 8px;
-    background: var(--bg-elevated);
+    background: var(--bg-card);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-card);
     font-size: 12px;
     color: var(--text-primary);
     cursor: grab;
@@ -186,14 +204,14 @@
     min-width: 0;
   }
   .grip {
+    display: inline-flex;
     color: var(--text-muted);
-    font-size: 11px;
     user-select: none;
   }
   .dot {
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--radius-pill);
     background: var(--text-muted);
     flex-shrink: 0;
   }
@@ -212,9 +230,9 @@
     flex-shrink: 0;
   }
   .empty-state {
-    background: var(--bg-elevated);
+    background: var(--bg-card);
     border: 1px dashed var(--border-subtle);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-card);
     padding: 12px;
     font-size: 11.5px;
     color: var(--text-secondary);
@@ -245,7 +263,7 @@
     background: var(--bg-input);
     color: var(--text-primary);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     padding: 4px 8px;
     font-size: 11.5px;
   }
@@ -261,7 +279,7 @@
   }
   .badge-bar {
     font-size: 11px;
-    color: var(--ok-text);
+    color: var(--text-secondary);
   }
   .badge.unavailable {
     color: var(--warn-text);

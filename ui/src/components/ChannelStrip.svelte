@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import type { RouteEntry } from '../lib/ipc';
+  import { Icon, type IconName } from '../lib/icons';
   import VuMeter from './VuMeter.svelte';
 
   export let index: number;
@@ -34,14 +35,51 @@
   }>();
 
   const sendTargets = [
-    { bus: 0, label: 'A1', title: 'Send to A1 Headphones' },
-    { bus: 1, label: 'A2', title: 'Send to A2 Speakers' },
-    { bus: 2, label: 'B1', title: 'Send to B1 Virtual Mic' },
+    { bus: 0, label: 'A1', title: 'Send to A1 headphones' },
+    { bus: 1, label: 'A2', title: 'Send to A2 speakers' },
+    { bus: 2, label: 'B1', title: 'Send to B1 virtual mic' },
   ];
+
+  // Calibrated dB tick marks along -60 dB .. +12 dB fader travel
+  const faderTicks: { label: string; topPct: number; major?: boolean }[] = [
+    { label: '+12', topPct: 0, major: true },
+    { label: '+6', topPct: 8.3 },
+    { label: '0', topPct: 16.7, major: true },
+    { label: '-6', topPct: 25 },
+    { label: '-12', topPct: 33.3, major: true },
+    { label: '-24', topPct: 50 },
+    { label: '-48', topPct: 83.3 },
+    { label: '-inf', topPct: 100 },
+  ];
+
+  function sourceIcon(idx: number): IconName {
+    if (idx === 0) return 'mic';
+    if (idx === 1) return 'speaker';
+    if (idx === 2 || idx === 4) return 'app';
+    if (idx === 3) return 'headphones';
+    return 'plug';
+  }
+
+  function clampDb(db: number): number {
+    return Math.round(Math.max(-60, Math.min(12, db)) * 2) / 2;
+  }
 
   function onInput(e: Event) {
     const val = Number((e.currentTarget as HTMLInputElement).value);
     dispatch('gainChange', { index, db: val });
+  }
+
+  function onFaderKeydown(e: KeyboardEvent) {
+    let next: number | null = null;
+    if (e.key === 'PageUp') next = clampDb(gainDb + 6);
+    else if (e.key === 'PageDown') next = clampDb(gainDb - 6);
+    else if (e.key === 'Home') next = 12;
+    else if (e.key === 'End') next = -60;
+    else if (e.key === '0' || e.key === 'Delete') next = 0;
+    if (next !== null) {
+      e.preventDefault();
+      dispatch('gainChange', { index, db: next });
+    }
   }
 
   function isBusOn(bus: number): boolean {
@@ -60,7 +98,7 @@
   }
 
   function onDragOver(e: DragEvent) {
-    if (index === 0) return; // Mic strip takes microphone hardware, not app drops
+    if (index === 0) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
     dropHover = true;
@@ -97,7 +135,10 @@
 >
   <div class="strip-head">
     <div class="title-row">
-      <span class="name" title={name}>{name}</span>
+      <span class="src-title">
+        <Icon name={sourceIcon(index)} size={14} class="src-icon" />
+        <span class="name" title={name}>{name}</span>
+      </span>
       <button
         type="button"
         class="solo-btn"
@@ -107,7 +148,7 @@
         aria-label={`Solo ${name}`}
         on:click={() => dispatch('soloToggle', { index })}
       >
-        S
+        <Icon name="solo" size={13} />
       </button>
     </div>
     <span class="db">{gainDb > 0 ? `+${gainDb.toFixed(1)}` : gainDb.toFixed(1)} dB</span>
@@ -123,15 +164,20 @@
         step="0.5"
         value={gainDb}
         aria-label={`${name} gain`}
+        aria-valuetext={`${gainDb.toFixed(1)} dB`}
+        title="Drag or use arrow / Page keys; double-click or press 0 to reset to 0 dB"
         on:input={onInput}
+        on:keydown={onFaderKeydown}
+        on:dblclick={() => dispatch('gainChange', { index, db: 0 })}
       />
     </div>
     <div class="scale-col" aria-hidden="true">
-      <span style="top: 1%">+12</span>
-      <span style="top: 17%">0</span>
-      <span style="top: 33%">-12</span>
-      <span style="top: 50%">-24</span>
-      <span style="top: 83%">-48</span>
+      {#each faderTicks as t}
+        <span class="tick-row" class:major={t.major} style={`top: ${t.topPct}%`}>
+          <i class="tick-mark"></i>
+          <b class="tick-lbl">{t.label}</b>
+        </span>
+      {/each}
     </div>
     <VuMeter {peak} {rms} />
   </div>
@@ -152,14 +198,17 @@
         disabled={locked}
         aria-pressed={active}
         data-testid={`strip-send-${index}-${t.bus}`}
-        title={locked ? 'Locked (Mix-Minus prevents Chat echo into Virtual Mic)' : t.title}
+        title={locked ? 'Locked (Mix-Minus prevents chat echo into virtual mic)' : t.title}
         on:pointerdown={() => !locked && press(fKey)}
         on:click={() => {
           press(fKey);
           toggleSend(t.bus);
         }}
       >
-        {t.label}{#if active} &#10003;{/if}
+        <span>{t.label}</span>
+        {#if active}
+          <Icon name="check" size={11} />
+        {/if}
       </button>
     {/each}
   </div>
@@ -178,7 +227,8 @@
       dispatch('muteToggle', { index, muted: !muted });
     }}
   >
-    {muted ? '✓ Muted' : 'Mute'}
+    <Icon name={muted ? 'mute' : 'speaker'} size={13} />
+    <span>{muted ? 'Muted' : 'Mute'}</span>
   </button>
 
   {#if assignedApps.length > 0}
@@ -195,13 +245,13 @@
   .strip {
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    padding: 9px 8px;
-    background: var(--bg-surface);
+    gap: 8px;
+    padding: 10px 8px;
+    background: var(--bg-card);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-lg);
-    min-width: 92px;
-    flex: 1 1 96px;
+    border-radius: var(--radius-card);
+    min-width: 100px;
+    flex: 1 1 104px;
     transition: border-color 120ms ease, background-color 120ms ease;
   }
   .strip.drop-hover {
@@ -219,6 +269,15 @@
     justify-content: space-between;
     gap: 4px;
   }
+  .src-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+  .src-title :global(.src-icon) {
+    color: var(--text-secondary);
+  }
   .name {
     font-size: 13px;
     font-weight: 600;
@@ -228,22 +287,22 @@
     white-space: nowrap;
   }
   .solo-btn {
-    width: 20px;
-    height: 20px;
+    width: 22px;
+    height: 22px;
     padding: 0;
-    border-radius: var(--radius-sm);
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-control);
     border: 1px solid var(--border-subtle);
     background: var(--bg-elevated);
     color: var(--text-secondary);
-    font-size: 11px;
-    font-weight: 700;
     cursor: pointer;
     flex-shrink: 0;
   }
   .solo-btn.active {
-    background: var(--warn-soft);
-    border-color: var(--warn);
-    color: var(--warn-text);
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+    color: var(--accent-ink);
   }
   .db {
     font-size: 11px;
@@ -253,58 +312,106 @@
   .strip-body {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: center;
     gap: 4px;
-    padding: 2px 0;
+    height: 136px;
+    padding: 4px 0;
   }
   .fader-col {
     display: flex;
     align-items: center;
-    justify-content: center;
   }
   .scale-col {
     position: relative;
-    width: 18px;
-    height: 112px;
+    width: 28px;
+    height: 128px;
     font-size: 9px;
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);
     user-select: none;
   }
-  .scale-col span {
+  .tick-row {
     position: absolute;
     left: 0;
     transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    gap: 2px;
     line-height: 1;
   }
+  .tick-mark {
+    display: inline-block;
+    width: 4px;
+    height: 1px;
+    background: var(--fader-tick);
+  }
+  .tick-row.major .tick-mark {
+    width: 7px;
+    background: var(--text-secondary);
+  }
+  .tick-lbl {
+    font-weight: 500;
+  }
+  .tick-row.major .tick-lbl {
+    color: var(--text-secondary);
+  }
   .send-chips {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 4px;
+    display: flex;
+    gap: 3px;
   }
   .chip {
-    padding: 3px 2px;
-    font-size: 10px;
-    font-weight: 600;
-    border-radius: var(--radius-sm);
+    flex: 1 1 0%;
+    padding: 4px 3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border-radius: var(--radius-control);
     border: 1px solid var(--border-subtle);
     background: var(--bg-input);
     color: var(--text-secondary);
+    font-size: 10.5px;
+    font-weight: 600;
     cursor: pointer;
-  }
-  .chip:hover:not(:disabled) {
-    background: var(--bg-hover);
-    border-color: var(--border-strong);
+    transition: transform 90ms ease, background-color 120ms ease, border-color 120ms ease;
   }
   .chip.active {
     background: var(--accent-soft);
-    border-color: var(--accent-primary);
+    border-color: var(--accent-border);
+    color: var(--accent-text);
+  }
+  .chip.locked {
+    opacity: 0.45;
+    cursor: not-allowed;
+    text-decoration: line-through;
+  }
+  .mute-btn {
+    padding: 5px 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
     color: var(--text-primary);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: transform 90ms ease, background-color 120ms ease, border-color 120ms ease;
+  }
+  .mute-btn:hover {
+    background: var(--bg-hover);
+  }
+  .mute-btn.muted {
+    background: var(--danger-soft);
+    border-color: var(--danger-border);
+    color: var(--danger-text);
+    font-weight: 600;
   }
   .chip.is-pressed,
   .mute-btn.is-pressed {
     transform: scale(0.96);
-    filter: brightness(1.15);
   }
   .chip.is-pending,
   .mute-btn.is-pending {
@@ -313,55 +420,28 @@
   .chip.is-error,
   .mute-btn.is-error {
     border-color: var(--danger);
-    animation: ctrlShake 320ms ease;
-  }
-  @keyframes ctrlShake {
-    0%, 100% { transform: translateX(0); }
-    25% { transform: translateX(-3px); }
-    75% { transform: translateX(3px); }
-  }
-  .chip.locked {
-    opacity: 0.48;
-    cursor: not-allowed;
-    text-decoration: line-through;
-  }
-  .mute-btn {
-    padding: 5px 8px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-subtle);
-    background: var(--bg-elevated);
-    color: var(--text-primary);
-    font-size: 12px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .mute-btn:hover {
-    background: var(--bg-hover);
-  }
-  .mute-btn.muted {
-    background: var(--danger-soft);
-    border-color: var(--danger);
-    color: var(--danger-text);
   }
   .app-pills {
     display: flex;
     align-items: center;
     gap: 4px;
-    font-size: 10px;
-    color: var(--text-secondary);
+    font-size: 10.5px;
   }
   .app-pill {
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    background: var(--bg-elevated);
+    padding: 2px 6px;
+    border-radius: var(--radius-control);
+    background: var(--bg-input);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    padding: 1px 5px;
+    color: var(--text-secondary);
   }
   .app-more {
-    color: var(--accent-primary);
-    font-weight: 600;
     flex-shrink: 0;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
   }
 </style>

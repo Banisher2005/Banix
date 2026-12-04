@@ -11,6 +11,7 @@
   let peakHold = 0;
   let peakHoldTs = 0;
   let rafId = 0;
+  let reducedMotion = false;
 
   $: if (peak > smoothPeak) smoothPeak = peak;
   $: if (rms > smoothRms) smoothRms = rms;
@@ -18,9 +19,14 @@
     peakHold = peak;
     peakHoldTs = typeof performance !== 'undefined' ? performance.now() : Date.now();
   }
+  $: if (reducedMotion) {
+    smoothPeak = peak;
+    smoothRms = rms;
+    peakHold = peak;
+  }
 
   onMount(() => {
-    const reducedMotion =
+    reducedMotion =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -31,11 +37,16 @@
     const tick = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.004, (now - last) / 1000));
       last = now;
-      const fall = Math.exp(-dt * 12);
-      smoothPeak = peak >= smoothPeak ? peak : smoothPeak * fall + peak * (1 - fall);
-      smoothRms = rms >= smoothRms ? rms : smoothRms * fall + rms * (1 - fall);
+      // 60 fps exponential ballistics (instant attack, smooth hardware-style release)
+      const fall = Math.exp(-dt * 14);
+      const nextPeak = peak >= smoothPeak ? peak : smoothPeak * fall + peak * (1 - fall);
+      const nextRms = rms >= smoothRms ? rms : smoothRms * fall + rms * (1 - fall);
+      smoothPeak = nextPeak < 0.00002 && peak === 0 ? 0 : nextPeak;
+      smoothRms = nextRms < 0.00002 && rms === 0 ? 0 : nextRms;
+
       if (now - peakHoldTs > 900) {
-        peakHold = Math.max(peak, peakHold * Math.exp(-dt * 4));
+        const nextHold = Math.max(peak, peakHold * Math.exp(-dt * 4.5));
+        peakHold = nextHold < 0.00002 && peak === 0 ? 0 : nextHold;
       }
       rafId = requestAnimationFrame(tick);
     };
@@ -46,36 +57,48 @@
     if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
   });
 
+  $: segCount = orientation === 'vertical' ? 20 : 24;
+  $: indices = Array.from({ length: segCount }, (_, i) => i);
   $: rawPeakDb = linearToDb(peak);
   $: peakPct = dbToMeterPct(linearToDb(smoothPeak));
   $: rmsPct = dbToMeterPct(linearToDb(smoothRms));
   $: holdPct = dbToMeterPct(linearToDb(peakHold));
-  $: clipping = peak >= 0.98;
+  $: activePeakSegs = Math.round((peakPct / 100) * segCount);
+  $: activeRmsSegs = Math.round((rmsPct / 100) * segCount);
+  $: holdSegIdx = holdPct > 2 ? Math.min(segCount - 1, Math.max(0, Math.ceil((holdPct / 100) * segCount) - 1)) : -1;
+
+  function zoneForSegment(idx: number, total: number): 'green' | 'amber' | 'red' {
+    const pct = ((idx + 1) / total) * 100;
+    if (pct >= 92) return 'red';
+    if (pct >= 76) return 'amber';
+    return 'green';
+  }
 </script>
 
 <div
   class="vu-meter"
   class:horizontal={orientation === 'horizontal'}
-  aria-label="VU Meter"
+  aria-label="VU meter"
   data-peak-db={rawPeakDb.toFixed(1)}
+  data-rms-pct={rmsPct.toFixed(0)}
 >
-  <div class="track">
-    <div
-      class="rms-bar"
-      style={orientation === 'vertical' ? `height: ${rmsPct}%` : `width: ${rmsPct}%`}
-    ></div>
-    <div
-      class="peak-bar"
-      class:clip={clipping}
-      style={orientation === 'vertical' ? `height: ${peakPct}%` : `width: ${peakPct}%`}
-    ></div>
-    {#if holdPct > 2}
-      <div
-        class="hold-line"
-        class:clip={clipping}
-        style={orientation === 'vertical' ? `bottom: calc(${holdPct}% - 1px)` : `left: calc(${holdPct}% - 1px)`}
-      ></div>
-    {/if}
+  <div class="seg-rail" class:vertical={orientation === 'vertical'}>
+    {#each indices as idx}
+      {@const segIndex = orientation === 'vertical' ? segCount - 1 - idx : idx}
+      {@const zone = zoneForSegment(segIndex, segCount)}
+      {@const isRms = segIndex < activeRmsSegs}
+      {@const isPeak = !isRms && segIndex < activePeakSegs}
+      {@const isHold = segIndex === holdSegIdx}
+      <span
+        class="seg"
+        class:green={zone === 'green'}
+        class:amber={zone === 'amber'}
+        class:red={zone === 'red'}
+        class:lit={isRms}
+        class:peak={isPeak}
+        class:hold={isHold}
+      ></span>
+    {/each}
   </div>
 </div>
 
@@ -83,67 +106,59 @@
   .vu-meter {
     display: flex;
     align-items: stretch;
-    width: 10px;
-    height: 118px;
+    width: 12px;
+    height: 128px;
     flex-shrink: 0;
   }
   .vu-meter.horizontal {
     width: 100%;
     min-width: 0;
     flex: 1 1 0%;
-    height: 8px;
+    height: 10px;
   }
-  .track {
-    position: relative;
+  .seg-rail {
+    display: flex;
     width: 100%;
     height: 100%;
+    gap: 2px;
+    padding: 2px;
     background: var(--meter-track);
     border: 1px solid var(--border-subtle);
-    border-radius: 3px;
-    overflow: hidden;
+    border-radius: var(--radius-control);
   }
-  .peak-bar,
-  .rms-bar {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    width: 100%;
+  .seg-rail.vertical {
+    flex-direction: column;
   }
-  .horizontal .peak-bar,
-  .horizontal .rms-bar {
-    top: 0;
-    height: 100%;
+  .seg {
+    flex: 1 1 0%;
+    min-height: 2px;
+    min-width: 2px;
+    border-radius: 2px;
+    background: var(--meter-cell-off);
   }
-  .peak-bar {
-    background: linear-gradient(to top, #22c55e 0%, #22c55e 75%, #f59e0b 90%, #ef4444 100%);
-    opacity: 0.32;
+  .seg.green.lit {
+    background: var(--ok);
   }
-  .horizontal .peak-bar {
-    background: linear-gradient(to right, #22c55e 0%, #22c55e 75%, #f59e0b 90%, #ef4444 100%);
+  .seg.amber.lit {
+    background: var(--accent-primary);
   }
-  .rms-bar {
-    background: linear-gradient(to top, #16a34a 0%, #22c55e 78%, #f59e0b 94%, #ef4444 100%);
-    opacity: 0.92;
-  }
-  .horizontal .rms-bar {
-    background: linear-gradient(to right, #16a34a 0%, #22c55e 78%, #f59e0b 94%, #ef4444 100%);
-  }
-  .hold-line {
-    position: absolute;
-    left: 0;
-    width: 100%;
-    height: 2px;
-    background: var(--text-primary);
-    opacity: 0.85;
-  }
-  .horizontal .hold-line {
-    top: 0;
-    width: 2px;
-    height: 100%;
-  }
-  .hold-line.clip,
-  .peak-bar.clip {
+  .seg.red.lit {
     background: var(--danger);
+  }
+  .seg.green.peak {
+    background: var(--ok);
+    opacity: 0.45;
+  }
+  .seg.amber.peak {
+    background: var(--accent-primary);
+    opacity: 0.48;
+  }
+  .seg.red.peak {
+    background: var(--danger);
+    opacity: 0.52;
+  }
+  .seg.hold {
+    background: var(--meter-peak-cap);
     opacity: 1;
   }
 </style>

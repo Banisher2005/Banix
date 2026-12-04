@@ -366,17 +366,14 @@ try {
   await page.waitForSelector('[data-testid="simple-mode"]');
   await sleep(500);
 
-  const webglCheck = await page.evaluate(() => {
-    const topoCanvas = document.querySelector('.topo-canvas');
-    const orbCanvas = document.querySelector('[data-testid="voice-visualizer"] canvas');
-    return {
-      hasTopoCanvas: Boolean(topoCanvas),
-      hasOrbCanvas: Boolean(orbCanvas),
-      topoSize: topoCanvas ? [topoCanvas.width, topoCanvas.height] : null,
-      mode: document.querySelector('[data-testid="mode-toggle-btn"]')?.textContent?.trim(),
-    };
-  });
-  console.log('WEBGL_CHECK:', JSON.stringify(webglCheck));
+    const templateCheck = await page.evaluate(() => {
+      const orbCanvas = document.querySelector('[data-testid="voice-visualizer"] canvas');
+      return {
+        hasOrbCanvas: Boolean(orbCanvas),
+        mode: document.querySelector('[data-testid="mode-toggle-btn"]')?.textContent?.trim(),
+      };
+    });
+    console.log('TEMPLATE_CHECK:', JSON.stringify(templateCheck));
 
   views.push(await inspectView(page, `simple-1100`, { width: 1100, height: 720 }, `ui-v2-${roundTag}-simple-1100x720.png`));
   views.push(await inspectView(page, `simple-900`, { width: 900, height: 600 }, `ui-v2-${roundTag}-simple-900x600.png`));
@@ -527,7 +524,7 @@ try {
     consoleErrors.length > 0 ||
     pageErrors.length > 0 ||
     failedView ||
-    copiedText !== '✓ Copied' ||
+    copiedText !== 'Copied' ||
     !assignedBrave ||
     !rejectReverted ||
     !badFormatCaught ||
