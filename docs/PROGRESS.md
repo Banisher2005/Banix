@@ -84,3 +84,4 @@
 - [x] **UI-v2 P2/P3** Add Simple Mode ducking/balance/clip UI + 7-step live-checking `SetupWizard` + 6-item Troubleshooting panel + automated Playwright QA (`scripts/ui-v2-qa.mjs`)
 - [x] **UI-v2 P4** Fix `banixctl doctor` BT HFP/privacy stall & Tauri `For Nerds` diagnostics/zip hang; re-verify `verify-all.ps1`, `test-music-quality.ps1`, `ui-v2-qa.mjs final`, and `p4-verify.ps1`
 - [x] **UI-v2 P5** Bump version to `0.4.0-preview`, update `README.md`/`CHANGELOG.md`/`UI_V2_REPORT.md`, run full `release-dry-run.ps1` + installer smoke test, merge `ui-v2` -> `main`, tag & verify GitHub Release `v0.4.0-preview` (Gate G9)
+- [x] **UI-Polish** 3-round visual polish pass: unified 24px/1.6px SVG icons, matte slate + single amber `#e3b23c` tokens, 6/10/16 radii hierarchy, 60 fps segmented peak-hold VU meters, calibrated dB tick faders, 14-view visual QA (`docs/EVIDENCE/ui-final-*.png`), updated `README.md`, and static `web/` Vercel download site

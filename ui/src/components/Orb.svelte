@@ -27,8 +27,8 @@
       if (!ctx) return;
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const cssW = 152;
-      const cssH = 152;
+      const cssW = 176;
+      const cssH = 176;
       if (canvas.width !== Math.round(cssW * dpr)) {
         canvas.width = Math.round(cssW * dpr);
         canvas.height = Math.round(cssH * dpr);
@@ -49,16 +49,21 @@
       const mutedCol = styles.getPropertyValue('--viz-muted').trim() || '#788296';
       const trackCol = styles.getPropertyValue('--border-subtle').trim() || '#2a303c';
 
-      // Crisp calibrated bezel circle
+      // Crisp calibrated concentric bezel rings
       ctx.strokeStyle = trackCol;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+      ctx.stroke();
+
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(cx, cy, 48, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 56, 0, Math.PI * 2);
       ctx.stroke();
 
       // Matte voice response ring (no gradients, no purple/blue washes)
       const pts = 64;
-      const baseR = 48 + amp * 10;
+      const baseR = 56 + amp * 11;
       ctx.strokeStyle = micError ? mutedCol : muted ? danger : accent;
       ctx.globalAlpha = micError ? 0.45 : muted ? 0.65 : 0.42 + amp * 0.58;
       ctx.lineWidth = 2.4 + amp * 1.6;
@@ -89,12 +94,12 @@
   });
 </script>
 
-<canvas bind:this={canvas} width="152" height="152" class="orb-canvas" aria-hidden="true"></canvas>
+<canvas bind:this={canvas} width="176" height="176" class="orb-canvas" aria-hidden="true"></canvas>
 
 <style>
   .orb-canvas {
-    width: 152px;
-    height: 152px;
+    width: 176px;
+    height: 176px;
     display: block;
     margin: 0 auto;
   }

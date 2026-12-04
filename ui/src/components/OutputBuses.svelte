@@ -31,7 +31,7 @@
 <section class="panel" aria-label="Output buses">
   <div class="card-head">
     <h2>Outputs</h2>
-    <span class="hint">Hardware speakers, headphones and virtual mic</span>
+    <span class="hint">Physical devices &amp; virtual mic</span>
   </div>
 
   <div class="bus-list">

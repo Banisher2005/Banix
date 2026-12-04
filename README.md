@@ -4,7 +4,7 @@
 
 Talk clearly over music in Discord, OBS, Zoom, Teams, or Google Meet — without echo, pitch wobble, or driver risk. Opens in calm **Simple Mode** by default, walks through a 7-step live-checking Setup Guide in under 2 minutes, and offers full `For Nerds` studio mixing when you want it.
 
-![Banix Simple Mode](docs/EVIDENCE/ui-v2-final-simple-1100x720.png)
+![Banix Simple Mode](docs/EVIDENCE/ui-final-simple-1280x800.png)
 
 ---
 
@@ -21,14 +21,16 @@ Talk clearly over music in Discord, OBS, Zoom, Teams, or Google Meet — without
    - **Step 5 & 6 (Music Stereo Test & Chat App Setup):** Sends a built-in stereo clip through the virtual cable to verify zero clipping/crosstalk, then shows exact Discord, OBS Studio, Zoom, Microsoft Teams, and Google Meet settings with a one-click **Copy mic name** button.
    - Includes a 6-item **Troubleshooting** drawer with one-click fixes.
 
-   ![Banix 7-Step Setup Guide](docs/EVIDENCE/ui-v2-final-wizard-1100x720.png)
+   ![Banix 7-Step Setup Guide](docs/EVIDENCE/ui-final-wizard.png)
 
 3. **Everyday Use in Simple Mode (or `For Nerds`)**
    - **Your voice:** Live glowing **Orb** (or switch between `Orb / Bars / Radial / Grid / Line / Dots`), one-click **Voice Clarity** (`80 Hz HPF -> RNNoise -> Gate -> Compressor -> Limiter`, bypassed on music), and **Mute my voice**.
    - **Play music in my mic:** Pick any running app (e.g. Spotify), dial **Music loudness in mic**, adjust **Music vs my voice** (`More mic / Balanced / More music`), and keep **Lower music when I talk (`-10 dB`)** active for smooth auto-ducking. Music is routed strictly into the virtual mic without double-playing back over your headphones.
    - **Last step & Instant Safety:** Click **Copy name** (`CABLE Output (VB-Audio Virtual Cable)`) for Discord/OBS, or hit **Back to normal** in the top bar anytime to restore normal Windows playback & recording devices immediately. Switch to **For Nerds** anytime for the full 6-strip mixer, routing matrix, delay sync, app drag-and-drop, and diagnostics.
 
-   ![Banix For Nerds Console](docs/EVIDENCE/ui-v2-final-nerds-1100x720.png)
+   ![Banix For Nerds Console](docs/EVIDENCE/ui-final-1280x800.png)
+
+   ![Banix Light Theme](docs/EVIDENCE/ui-final-light-advanced.png)
 
 ---
 

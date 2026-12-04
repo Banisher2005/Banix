@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Banix — Windows Audio Router &amp; Voice Clarity Console</title>
+    <meta
+      name="description"
+      content="Per-app Windows audio routing, clean music-into-mic mixing, and real-time voice noise removal with zero kernel drivers."
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="page-wrap">
+      <header class="topbar">
+        <a href="/" class="brand">
+          <span class="logo-mark" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 5L6 9H3v6h3l5 4V5Z" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+              <path d="M18.5 6a8.5 8.5 0 0 1 0 12" />
+            </svg>
+          </span>
+          <span>Banix</span>
+          <span class="version-pill" data-release-tag>v0.4.0-preview</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#features" class="nav-link">Features</a>
+          <a href="#setup" class="nav-link">Quick start</a>
+          <a href="https://github.com/Banisher2005/Banix" target="_blank" rel="noreferrer" class="nav-link">GitHub</a>
+          <a
+            href="https://github.com/Banisher2005/Banix/releases/latest"
+            target="_blank"
+            rel="noreferrer"
+            class="btn primary"
+            data-installer-link
+          >
+            Download for Windows
+          </a>
+        </nav>
+      </header>
+
+      <main class="hero">
+        <section class="panel hero-copy">
+          <div>
+            <div class="status-line">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 13l4 4L19 7" />
+              </svg>
+              <span>Windows 10 / 11 x64 — No kernel drivers or reboot</span>
+            </div>
+          </div>
+
+          <div>
+            <h1>Talk clearly over music without feedback or echoes.</h1>
+            <p class="lead">
+              Route individual Windows apps, remove keyboard and fan noise in real time, and mix music cleanly into your virtual microphone for Discord, OBS, Zoom, or Teams.
+            </p>
+          </div>
+
+          <div class="hero-actions" id="download">
+            <a
+              href="https://github.com/Banisher2005/Banix/releases/latest"
+              target="_blank"
+              rel="noreferrer"
+              class="btn primary"
+              data-installer-link
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 18v4" />
+                <path d="M7 22h10" />
+                <rect x="4" y="4" width="16" height="14" rx="2" />
+              </svg>
+              <span data-installer-label>Download installer (0.4.0-preview)</span>
+            </a>
+            <a
+              href="https://github.com/Banisher2005/Banix/releases/latest"
+              target="_blank"
+              rel="noreferrer"
+              class="btn"
+              data-portable-link
+            >
+              <span>Portable zip</span>
+            </a>
+          </div>
+
+          <div class="checksum-row">
+            <div class="checksum-meta">
+              <span>User-space engine (<code>banixd.exe</code>) + Tauri console</span>
+              <a
+                href="https://github.com/Banisher2005/Banix/releases/latest"
+                target="_blank"
+                rel="noreferrer"
+                data-sums-link
+              >
+                Verify SHA256SUMS.txt
+              </a>
+            </div>
+            <span>Restore Windows audio devices in one click anytime with Back to normal.</span>
+          </div>
+        </section>
+
+        <section class="panel showcase" aria-label="Interface preview">
+          <div class="tab-bar">
+            <div class="tabs" role="tablist" aria-label="Console view">
+              <button type="button" role="tab" aria-selected="true" class="tab-btn active" data-shot="simple">Simple mode</button>
+              <button type="button" role="tab" aria-selected="false" class="tab-btn" data-shot="wizard">Setup guide</button>
+              <button type="button" role="tab" aria-selected="false" class="tab-btn" data-shot="studio">Studio mixer</button>
+              <button type="button" role="tab" aria-selected="false" class="tab-btn" data-shot="light">Light theme</button>
+            </div>
+            <span class="caption-hint" data-shot-caption>Clean default view with voice orb, clarity toggle, and app mix</span>
+          </div>
+
+          <div class="shot-frame">
+            <img
+              src="/assets/ui-simple.png"
+              alt="Banix Simple Mode interface with voice visualizer, voice clarity toggle, and music-into-mic controls"
+              data-shot-img
+              width="1280"
+              height="800"
+            />
+          </div>
+        </section>
+      </main>
+
+      <section class="split-grid" id="features">
+        <div class="panel">
+          <div class="section-head">
+            <h2>Built for reliable daily audio routing</h2>
+            <span>No-Driver Edition</span>
+          </div>
+          <div class="feature-list">
+            <article class="feature-row">
+              <div class="ico-box" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="3" width="6" height="11" rx="3" />
+                  <path d="M5 11a7 7 0 0 0 14 0" />
+                  <path d="M12 18v3" />
+                  <path d="M8 21h8" />
+                </svg>
+              </div>
+              <div>
+                <strong>One-toggle Voice clarity</strong>
+                <p>Runs an 80 Hz rumble cut, RNNoise suppression, silence gate, leveler, and clip protection strictly on your microphone signal.</p>
+              </div>
+            </article>
+
+            <article class="feature-row">
+              <div class="ico-box" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
+                  <rect x="3" y="13" width="4" height="7" rx="1.5" />
+                  <rect x="17" y="13" width="4" height="7" rx="1.5" />
+                </svg>
+              </div>
+              <div>
+                <strong>Mix-minus and auto-ducking by default</strong>
+                <p>Shared music feeds only your virtual mic so headphones never double-play, automatically dips 10 dB when you speak, and blocks chat echo.</p>
+              </div>
+            </article>
+
+            <article class="feature-row">
+              <div class="ico-box" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <path d="M3 9h18" />
+                  <path d="M8 14h4" />
+                </svg>
+              </div>
+              <div>
+                <strong>Per-app Process Loopback routing</strong>
+                <p>Isolate Spotify, Discord, games, or browsers directly into dedicated faders by process ID using native Windows audio session capture.</p>
+              </div>
+            </article>
+
+            <article class="feature-row">
+              <div class="ico-box" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 8V4" />
+                  <path d="M17 8V4" />
+                  <path d="M5 8h14v3a7 7 0 0 1-14 0V8Z" />
+                  <path d="M12 18v3" />
+                </svg>
+              </div>
+              <div>
+                <strong>Zero crackle across mismatched devices</strong>
+                <p>Lock-free SPSC ring buffers, PI clock-drift tracking, and VHQ libsoxr resampling keep 44.1 kHz microphones, Bluetooth buds, and 48 kHz outputs in sync.</p>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <aside class="panel metrics-panel" aria-label="Measured engine benchmarks">
+          <div>
+            <div class="section-head">
+              <h2>Measured performance</h2>
+              <span>30-min 48 kHz soak</span>
+            </div>
+            <table class="metric-table">
+              <tbody>
+                <tr>
+                  <td>Idle engine memory</td>
+                  <td>14.11 MB RAM</td>
+                </tr>
+                <tr>
+                  <td>Active soak CPU (12 cores)</td>
+                  <td>0.43% avg</td>
+                </tr>
+                <tr>
+                  <td>Steady-state audio dropouts</td>
+                  <td>0 xruns</td>
+                </tr>
+                <tr>
+                  <td>44.1 to 48 kHz resampling THD+N</td>
+                  <td>-115.36 dB</td>
+                </tr>
+                <tr>
+                  <td>Real-time heap allocations</td>
+                  <td>0 allocs</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="note-card">
+            <strong>Why VB-Cable?</strong> Windows provides no user-space virtual microphone endpoint, and an unsigned kernel driver triggers Driver Signature Enforcement. Banix pairs cleanly with free VB-Cable with zero reboots or anti-cheat conflicts.
+          </div>
+        </aside>
+      </section>
+
+      <section class="panel setup-split" id="setup">
+        <div class="setup-intro">
+          <h2>Ready in two minutes</h2>
+          <p>
+            Every check inside the Banix Setup Guide runs against your real Windows endpoints — no reboot required, and Back to normal restores defaults in one click.
+          </p>
+          <a href="https://vb-audio.com/Cable/" target="_blank" rel="noreferrer" class="btn">
+            Get free VB-Cable
+          </a>
+        </div>
+
+        <ol class="step-list">
+          <li class="step-row">
+            <span class="step-num">01</span>
+            <div>
+              <h3>Install Banix &amp; VB-Cable</h3>
+              <p>Run Banix-Setup with no admin prompt required. Pair with VB-Audio Virtual Cable for the virtual microphone bus.</p>
+            </div>
+          </li>
+          <li class="step-row">
+            <span class="step-num">02</span>
+            <div>
+              <h3>Follow the live setup guide</h3>
+              <p>Banix checks 48 kHz stereo format, tests real microphone levels, checks headphones, and verifies stereo music mix separation.</p>
+            </div>
+          </li>
+          <li class="step-row">
+            <span class="step-num">03</span>
+            <div>
+              <h3>Select CABLE Output in Discord or OBS</h3>
+              <p>Pick CABLE Output (VB-Audio Virtual Cable) as your microphone in any chat or recording app and switch between Simple and For nerds views anytime.</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <footer class="footer">
+        <span>Banix — Windows 10/11 Open-Source Audio Console (MIT License)</span>
+        <div class="footer-links">
+          <a href="https://github.com/Banisher2005/Banix/releases" target="_blank" rel="noreferrer">Releases</a>
+          <a href="https://github.com/Banisher2005/Banix/blob/main/README.md" target="_blank" rel="noreferrer">Documentation</a>
+          <a href="https://vb-audio.com/Cable/" target="_blank" rel="noreferrer">VB-Cable</a>
+          <a href="https://github.com/Banisher2005/Banix" target="_blank" rel="noreferrer">Source</a>
+        </div>
+      </footer>
+    </div>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
