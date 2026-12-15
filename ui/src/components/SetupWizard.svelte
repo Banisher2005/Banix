@@ -2,7 +2,7 @@
   import { createEventDispatcher } from 'svelte';
   import type { AudioDevice, CableCheckStatus, MicStatusKind } from '../lib/ipc';
   import { Icon, type IconName } from '../lib/icons';
-  import VoiceVisualizer from './VoiceVisualizer.svelte';
+  import { VoiceMeterBar } from './ui';
 
   export let open = false;
   export let step = 1;
@@ -483,10 +483,11 @@
             </label>
 
             <div class="viz-holder">
-              <VoiceVisualizer
-                level={micPeak}
+              <VoiceMeterBar
                 bands={micBands}
-                micError={micStatus !== 'ok'}
+                rawLevel={micPeak}
+                vadProb={heardSpeech && micPeak >= 0.005 ? 0.85 : 0}
+                active={micStatus === 'ok'}
                 muted={false}
               />
             </div>
@@ -794,10 +795,11 @@
     background: var(--bg-panel);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-panel);
-    padding: 18px 20px;
+    box-shadow: var(--shadow-modal);
+    padding: 20px 22px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
   }
   .wiz-head {
     display: flex;
@@ -809,11 +811,15 @@
   h2 {
     margin: 0;
     font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
     color: var(--text-primary);
   }
   h3 {
     margin: 0;
     font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     color: var(--text-primary);
   }
   .step-label,
@@ -833,32 +839,51 @@
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 6px;
+    padding: 4px;
+    border-radius: var(--radius-md);
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
   }
   .step-chip {
-    border-radius: var(--radius-control);
-    border: 1px solid var(--border-subtle);
-    background: var(--bg-card);
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background: transparent;
     color: var(--text-secondary);
-    padding: 6px 5px;
+    padding: 6px 6px;
     font-size: 11px;
+    font-weight: 500;
     cursor: pointer;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+  .step-chip:hover:not(.current) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
   }
   .step-chip.current {
-    border-color: var(--accent-border);
-    background: var(--accent-soft);
-    color: var(--accent-text);
+    border-color: var(--accent-indigo-border);
+    background: var(--accent-indigo-soft);
+    color: var(--accent-indigo-ink);
     font-weight: 600;
   }
   .step-chip.st-pass:not(.current) {
-    border-color: var(--ok-border);
-    color: var(--ok-text);
+    border-color: var(--accent-emerald-border);
+    background: var(--accent-emerald-soft);
+    color: var(--accent-emerald-ink);
+  }
+  .step-chip.st-warn:not(.current) {
+    border-color: var(--accent-amber-border);
+    color: var(--accent-amber-ink);
   }
   .step-chip.st-fail:not(.current) {
-    border-color: var(--danger-border);
-    color: var(--danger-text);
+    border-color: var(--accent-rose-border);
+    background: var(--accent-rose-soft);
+    color: var(--accent-rose-ink);
   }
   .wiz-body {
     flex: 1;
@@ -870,7 +895,7 @@
   .trouble-panel {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 11px;
   }
   .step-head-row {
     display: flex;
@@ -882,10 +907,10 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
     padding: 3px 10px;
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-pill);
   }
   .status-badge.pass {
     background: var(--ok-soft);
@@ -908,8 +933,8 @@
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
-    padding: 10px 12px;
-    border-radius: var(--radius-card);
+    padding: 11px 13px;
+    border-radius: var(--radius-md);
     font-size: 12.5px;
   }
   .alert div:first-child {
@@ -938,25 +963,32 @@
     flex-direction: column;
     gap: 5px;
     font-size: 12.5px;
+    font-weight: 500;
     color: var(--text-secondary);
   }
   .field select {
     background: var(--bg-input);
     color: var(--text-primary);
     border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-control);
-    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: border-color var(--dur-fast) var(--ease-out);
+  }
+  .field select:hover {
+    border-color: var(--border-strong);
   }
   .metric-grid,
   .apps-cards {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: 9px;
   }
   .metric-box,
   .app-tip-card {
-    padding: 10px 12px;
-    border-radius: var(--radius-card);
+    padding: 11px 13px;
+    border-radius: var(--radius-md);
     background: var(--bg-card);
     border: 1px solid var(--border-subtle);
     display: flex;
@@ -969,9 +1001,11 @@
   .app-tip-card strong {
     color: var(--text-primary);
     font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
   }
   .viz-holder {
-    max-width: 360px;
+    max-width: 440px;
+    width: 100%;
   }
   .summary-rows,
   .trouble-list {
@@ -985,8 +1019,8 @@
     justify-content: space-between;
     align-items: center;
     gap: 10px;
-    padding: 8px 12px;
-    border-radius: var(--radius-card);
+    padding: 9px 13px;
+    border-radius: var(--radius-md);
     background: var(--bg-card);
     border: 1px solid var(--border-subtle);
     font-size: 12.5px;
@@ -1015,8 +1049,8 @@
   .wiz-btn {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    border-radius: var(--radius-control);
+    gap: 6px;
+    border-radius: var(--radius-sm);
     padding: 7px 12px;
     font-size: 12.5px;
     font-weight: 500;
@@ -1024,9 +1058,14 @@
     border: 1px solid var(--border-subtle);
     background: var(--bg-elevated);
     color: var(--text-primary);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out);
   }
   .wiz-btn:hover:not(:disabled) {
     background: var(--bg-hover);
+    border-color: var(--border-strong);
   }
   .wiz-btn.accent {
     background: var(--accent-primary);
@@ -1036,6 +1075,7 @@
   }
   .wiz-btn.accent:hover:not(:disabled) {
     background: var(--accent-primary-hover);
+    box-shadow: var(--shadow-glow-indigo);
   }
   .wiz-btn.danger {
     background: var(--danger-soft);
@@ -1055,13 +1095,13 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding-top: 8px;
+    padding-top: 10px;
     border-top: 1px solid var(--border-subtle);
   }
   code {
     padding: 1px 6px;
-    border-radius: var(--radius-control);
-    background: var(--bg-input);
+    border-radius: var(--radius-xs);
+    background: var(--bg-well);
     border: 1px solid var(--border-subtle);
     color: var(--accent-text);
   }

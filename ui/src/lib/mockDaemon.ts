@@ -13,6 +13,39 @@ export interface MockDaemonController {
   dispose: () => void;
 }
 
+interface MockBusRecord {
+  index: number;
+  name: string;
+  role: number;
+  gain_db: number;
+  muted: boolean;
+  active: boolean;
+  delay_ms: number;
+  device_id: string;
+  mirror_source_bus: number;
+  linked_to_master: boolean;
+  is_physical: boolean;
+}
+
+const PHYSICAL_BUS_ORDER = [0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const;
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function dbToLinear(db: number): number {
+  if (db <= -60) return 0;
+  return Math.pow(10, db / 20);
+}
+
+function defaultBusName(index: number): string {
+  if (index === 0) return 'A1 Headphones';
+  if (index === 1) return 'A2 Speakers';
+  if (index === 2) return 'B1 Virtual Mic';
+  if (index === 3) return 'B2 Stream';
+  return `A${index - 1} Output`;
+}
+
 /**
  * Dev-only mock daemon activated strictly via `?mock=1` when `import.meta.env.DEV` is true.
  * Stripped completely out of production release bundles by Vite dead-code elimination.
@@ -40,6 +73,15 @@ export function createMockDaemonTransport(): MockDaemonController {
   let autoDuckEnabled = true;
   let autoDuckDb = -10;
   let musicBalance = 0.5;
+  const physicalMaster = {
+    gain_db: 0,
+    muted: false,
+  };
+
+  const sourceMutes: Record<number, boolean> = {};
+  const sourceGains: Record<number, number> = {};
+  const systemRoutes: Record<number, boolean> = { 0: true };
+
   const appChannels: Record<number, number> = { 4242: 4 };
   const assignedApps: Record<number, AppToMicEntry> = {
     4: {
@@ -53,14 +95,33 @@ export function createMockDaemonTransport(): MockDaemonController {
     },
   };
   const registeredHotkeys = new Map<string, HotkeyBinding>();
+  const presetList = ['default', 'music-in-mic'];
   let activePreset = 'default';
-  let selectedMicId = '{mock-mic-1}';
-  let a1DeviceId = unpluggedMode
+  let selectedMicId = '{mock-mic}';
+
+  const initialA1DeviceId = unpluggedMode
     ? '{unplugged-usb-dac}'
     : btMode
       ? '{mock-bt-buds}'
       : '{mock-wired-sp}';
-  let b1DeviceId = cable16chMode ? '{mock-cable-16ch}' : '{mock-cable-in}';
+  const initialB1DeviceId = cable16chMode ? '{mock-cable-16ch}' : '{mock-vbcable-in}';
+
+  const buses: MockBusRecord[] = Array.from({ length: 16 }, (_, idx) => {
+    const isPhysical = idx !== 2 && idx !== 3;
+    return {
+      index: idx,
+      name: defaultBusName(idx),
+      role: idx,
+      gain_db: 0,
+      muted: false,
+      active: idx === 0 || idx === 2,
+      delay_ms: 0,
+      device_id: idx === 0 ? initialA1DeviceId : idx === 2 ? initialB1DeviceId : '',
+      mirror_source_bus: -1,
+      linked_to_master: isPhysical,
+      is_physical: isPhysical,
+    };
+  });
 
   const micBands = Array(32).fill(0);
   const startMs = Date.now();
@@ -68,32 +129,55 @@ export function createMockDaemonTransport(): MockDaemonController {
   const devices = [
     {
       id: '{mock-bt-buds}',
-      name: 'Headphones (OnePlus Nord Buds 3)',
-      flow: 'render',
+      name: 'OnePlus Nord Buds 3 (Bluetooth)',
+      flow: 'render' as const,
       sample_rate: 48000,
       channels: 2,
       default_console: btMode,
+      is_default: btMode,
       is_bluetooth: true,
     },
     {
-      id: '{mock-wired-sp}',
-      name: 'Speakers (USB Audio)',
-      flow: 'render',
+      id: '{mock-usb-headset}',
+      name: 'HyperX Cloud III Wireless (USB)',
+      flow: 'render' as const,
       sample_rate: 48000,
       channels: 2,
-      default_console: !btMode,
+      default_console: false,
+      is_default: false,
       is_bluetooth: false,
     },
     {
-      id: '{mock-cable-in}',
+      id: '{mock-wired-sp}',
+      name: 'Realtek Desk Speakers (3.5mm)',
+      flow: 'render' as const,
+      sample_rate: 48000,
+      channels: 2,
+      default_console: !btMode,
+      is_default: !btMode,
+      is_bluetooth: false,
+    },
+    {
+      id: '{mock-hdmi-mon}',
+      name: 'LG UltraGear HDMI Audio',
+      flow: 'render' as const,
+      sample_rate: 48000,
+      channels: 2,
+      default_console: false,
+      is_default: false,
+      is_bluetooth: false,
+    },
+    {
+      id: '{mock-vbcable-in}',
       name: 'CABLE Input (VB-Audio Virtual Cable)',
-      flow: 'render',
+      flow: 'render' as const,
       sample_rate: 48000,
       channels: 2,
       device_sample_rate: badFormatMode ? 44100 : 48000,
       device_channels: badFormatMode ? 1 : 2,
       device_bits: badFormatMode ? 16 : 24,
       default_console: false,
+      is_default: false,
       enhancements_enabled: badFormatMode,
       is_bluetooth: false,
     },
@@ -109,27 +193,30 @@ export function createMockDaemonTransport(): MockDaemonController {
             device_channels: 16,
             device_bits: 24,
             default_console: false,
+            is_default: false,
             enhancements_enabled: false,
             is_bluetooth: false,
           },
         ]
       : []),
     {
-      id: '{mock-mic-1}',
-      name: 'Microphone Array (AMD Audio Device)',
-      flow: 'capture',
+      id: '{mock-mic}',
+      name: 'HyperX SoloCast (USB Mic)',
+      flow: 'capture' as const,
       sample_rate: 48000,
       channels: 2,
       default_console: true,
+      is_default: true,
       is_bluetooth: false,
     },
     {
-      id: '{mock-cable-out}',
+      id: '{mock-vbcable-out}',
       name: 'CABLE Output (VB-Audio Virtual Cable)',
-      flow: 'capture',
+      flow: 'capture' as const,
       sample_rate: 48000,
       channels: 2,
       default_console: false,
+      is_default: false,
       is_bluetooth: false,
     },
   ];
@@ -138,16 +225,36 @@ export function createMockDaemonTransport(): MockDaemonController {
     {
       pid: 4242,
       name: 'Spotify.exe',
+      exe: 'Spotify.exe',
       display_name: 'Spotify',
-      endpoint_id: a1DeviceId,
+      endpoint_id: initialA1DeviceId,
       active: true,
       channel: 4,
     },
     {
       pid: 7788,
       name: 'brave.exe',
-      display_name: 'Brave Browser',
-      endpoint_id: a1DeviceId,
+      exe: 'brave.exe',
+      display_name: 'YouTube — Brave',
+      endpoint_id: initialA1DeviceId,
+      active: true,
+      channel: -1,
+    },
+    {
+      pid: 5510,
+      name: 'Soundpad.exe',
+      exe: 'Soundpad.exe',
+      display_name: 'Soundpad',
+      endpoint_id: initialA1DeviceId,
+      active: false,
+      channel: -1,
+    },
+    {
+      pid: 6100,
+      name: 'Discord.exe',
+      exe: 'Discord.exe',
+      display_name: 'Discord',
+      endpoint_id: initialA1DeviceId,
       active: true,
       channel: -1,
     },
@@ -166,6 +273,7 @@ export function createMockDaemonTransport(): MockDaemonController {
       }
 
       if (cmd === 'GetState') {
+        const b1DeviceId = buses[2].device_id;
         const micStatusDetail =
           micMode === 'access_denied'
             ? 'Windows is blocking your microphone'
@@ -185,6 +293,10 @@ export function createMockDaemonTransport(): MockDaemonController {
             auto_duck_enabled: autoDuckEnabled,
             auto_duck_db: autoDuckDb,
             music_balance: musicBalance,
+            physical_master: {
+              gain_db: physicalMaster.gain_db,
+              muted: physicalMaster.muted,
+            },
             mic_privacy_denied: micMode === 'access_denied',
             mic_status: micMode,
             mic_status_detail: micStatusDetail,
@@ -194,7 +306,7 @@ export function createMockDaemonTransport(): MockDaemonController {
               has_cable_output: params.get('mockCable') !== '0',
               has_16ch_cable: cable16chMode,
               using_16ch_cable: b1DeviceId === '{mock-cable-16ch}',
-              cable_input_id: '{mock-cable-in}',
+              cable_input_id: '{mock-vbcable-in}',
               cable_output_name: 'CABLE Output (VB-Audio Virtual Cable)',
               device_rate: badFormatMode ? 44100 : 48000,
               device_channels: badFormatMode ? 1 : 2,
@@ -206,10 +318,28 @@ export function createMockDaemonTransport(): MockDaemonController {
                 b1DeviceId !== '{mock-cable-16ch}',
             },
             sources: [
-              { index: 0, role: 0, gain_db: 0, muted: micMuted, active: !standby },
-              { index: 1, role: 1, gain_db: 0, muted: false, active: false },
-              { index: 2, role: 2, gain_db: 0, muted: false, active: false },
-              { index: 3, role: 3, gain_db: 0, muted: false, active: false },
+              { index: 0, role: 0, gain_db: sourceGains[0] ?? 0, muted: micMuted, active: !standby },
+              {
+                index: 1,
+                role: 1,
+                gain_db: sourceGains[1] ?? 0,
+                muted: sourceMutes[1] ?? false,
+                active: !standby,
+              },
+              {
+                index: 2,
+                role: 2,
+                gain_db: sourceGains[2] ?? 0,
+                muted: sourceMutes[2] ?? false,
+                active: false,
+              },
+              {
+                index: 3,
+                role: 3,
+                gain_db: sourceGains[3] ?? 0,
+                muted: sourceMutes[3] ?? false,
+                active: false,
+              },
               {
                 index: 4,
                 role: 4,
@@ -220,21 +350,22 @@ export function createMockDaemonTransport(): MockDaemonController {
               ...[5, 6, 7, 8, 9, 10, 11].map((idx) => ({
                 index: idx,
                 role: idx,
-                gain_db: assignedApps[idx]?.gain_db ?? 0,
-                muted: assignedApps[idx]?.muted ?? false,
+                gain_db: assignedApps[idx]?.gain_db ?? sourceGains[idx] ?? 0,
+                muted: assignedApps[idx]?.muted ?? sourceMutes[idx] ?? false,
                 active: !standby && Boolean(assignedApps[idx]),
               })),
             ],
             app_to_mic: Object.values(assignedApps).sort((a, b) => a.slot - b.slot),
-            buses: [
-              { index: 0, gain_db: 0, muted: false, active: !standby, delay_ms: 0, device_id: a1DeviceId },
-              { index: 1, gain_db: 0, muted: false, active: false, delay_ms: 0, device_id: '' },
-              { index: 2, gain_db: 0, muted: false, active: !standby, delay_ms: 0, device_id: b1DeviceId },
-              { index: 3, gain_db: 0, muted: false, active: false, delay_ms: 0, device_id: '' },
-            ],
+            buses: buses.map((b) => ({
+              ...b,
+              active: !standby && b.active,
+            })),
             routes: [
               { src: 0, bus: 0, gain_db: 0, enabled: micToHeadphones },
               { src: 0, bus: 2, gain_db: 0, enabled: true },
+              ...Object.entries(systemRoutes)
+                .filter(([, enabled]) => enabled)
+                .map(([busIdx]) => ({ src: 1, bus: Number(busIdx), gain_db: 0, enabled: true })),
               { src: 4, bus: 2, gain_db: 0, enabled: assignedApps[4]?.to_mic ?? musicToB1 },
               ...Object.values(assignedApps)
                 .filter((a) => a.slot !== 4)
@@ -270,7 +401,10 @@ export function createMockDaemonTransport(): MockDaemonController {
       }
 
       if (cmd === 'ListDevices') {
-        const list = params.get('mockCable') === '0' ? devices.filter((d) => !d.id.includes('cable')) : devices;
+        const list =
+          params.get('mockCable') === '0'
+            ? devices.filter((d) => !d.id.includes('cable'))
+            : devices;
         return { ok: true, data: { devices: list } };
       }
 
@@ -281,29 +415,55 @@ export function createMockDaemonTransport(): MockDaemonController {
             sessions:
               params.get('mockEmptyApps') === '1'
                 ? []
-                : sessions.map((s) => ({ ...s, channel: appChannels[s.pid] ?? -1 })),
+                : sessions.map((s) => ({
+                    ...s,
+                    endpoint_id: buses[0].device_id || initialA1DeviceId,
+                    channel: appChannels[s.pid] ?? -1,
+                  })),
           },
         };
       }
 
       if (cmd === 'ListPresets') {
-        return { ok: true, data: { presets: ['default', 'music-in-mic'] } };
+        return { ok: true, data: { presets: [...presetList] } };
+      }
+
+      if (cmd === 'SavePreset') {
+        if (typeof args.name === 'string' && args.name.trim()) {
+          const clean = args.name.trim();
+          if (!presetList.includes(clean)) presetList.push(clean);
+          activePreset = clean;
+          stateGen++;
+        }
+        return { ok: true, data: {} };
       }
 
       if (cmd === 'SetMute') {
-        if (args.target === 'source' && args.index === 0) micMuted = Boolean(args.muted);
-        if (args.target === 'source' && args.index === 4) musicMuted = Boolean(args.muted);
-        if (args.target === 'source' && typeof args.index === 'number' && assignedApps[args.index]) {
-          assignedApps[args.index].muted = Boolean(args.muted);
+        const muted = Boolean(args.muted);
+        if (args.target === 'source' && typeof args.index === 'number') {
+          if (args.index === 0) micMuted = muted;
+          if (args.index === 4) musicMuted = muted;
+          sourceMutes[args.index] = muted;
+          if (assignedApps[args.index]) {
+            assignedApps[args.index].muted = muted;
+          }
+        } else if (args.target === 'bus' && typeof args.index === 'number') {
+          const b = buses[args.index];
+          if (!b) return { ok: false, error: 'invalid_bus' };
+          b.muted = muted;
         }
         stateGen++;
         return { ok: true, data: {} };
       }
 
       if (cmd === 'SetChannelGain') {
-        if (args.ch === 4 && typeof args.db === 'number') musicGainDb = args.db;
-        if (typeof args.ch === 'number' && typeof args.db === 'number' && assignedApps[args.ch]) {
-          assignedApps[args.ch].gain_db = args.db;
+        if (typeof args.ch === 'number' && typeof args.db === 'number') {
+          const db = clamp(args.db, -60, 12);
+          sourceGains[args.ch] = db;
+          if (args.ch === 4) musicGainDb = db;
+          if (assignedApps[args.ch]) {
+            assignedApps[args.ch].gain_db = db;
+          }
         }
         stateGen++;
         return { ok: true, data: {} };
@@ -311,6 +471,9 @@ export function createMockDaemonTransport(): MockDaemonController {
 
       if (cmd === 'SetRoute') {
         if (args.src === 0 && args.bus === 0) micToHeadphones = Boolean(args.enabled);
+        if (args.src === 1 && typeof args.bus === 'number' && args.bus >= 0 && args.bus < 16) {
+          systemRoutes[args.bus] = Boolean(args.enabled);
+        }
         if (args.src === 4 && args.bus === 2) musicToB1 = Boolean(args.enabled);
         if (typeof args.src === 'number' && args.bus === 2 && assignedApps[args.src]) {
           assignedApps[args.src].to_mic = Boolean(args.enabled);
@@ -338,10 +501,128 @@ export function createMockDaemonTransport(): MockDaemonController {
       }
 
       if (cmd === 'SetBusDevice') {
-        if (args.bus === 0 && typeof args.device_id === 'string') a1DeviceId = args.device_id;
-        if (args.bus === 2 && typeof args.device_id === 'string') b1DeviceId = args.device_id;
+        const busIdx = typeof args.bus === 'number' ? args.bus : -1;
+        if (busIdx < 0 || busIdx >= 16) return { ok: false, error: 'invalid_bus' };
+        if (typeof args.device_id === 'string') {
+          buses[busIdx].device_id = args.device_id;
+          if (args.device_id.length > 0) {
+            buses[busIdx].active = true;
+          } else if (busIdx !== 0 && busIdx !== 2) {
+            buses[busIdx].active = false;
+          }
+        }
         stateGen++;
-        return { ok: true, data: {} };
+        return { ok: true, data: { bus: busIdx, device_id: buses[busIdx].device_id } };
+      }
+
+      if (cmd === 'AddPhysicalOutput') {
+        const deviceId = typeof args.device_id === 'string' ? args.device_id.trim() : '';
+        if (!deviceId) return { ok: false, error: 'invalid_args' };
+
+        let targetBus = buses.find((b) => b.is_physical && b.active && b.device_id === deviceId);
+        if (!targetBus) {
+          for (const slot of PHYSICAL_BUS_ORDER) {
+            if (!buses[slot].active || !buses[slot].device_id) {
+              targetBus = buses[slot];
+              break;
+            }
+          }
+        }
+        if (!targetBus) return { ok: false, error: 'no_free_physical_bus' };
+
+        targetBus.device_id = deviceId;
+        targetBus.active = true;
+        if (typeof args.gain_db === 'number') targetBus.gain_db = clamp(args.gain_db, -60, 12);
+        if (typeof args.delay_ms === 'number') targetBus.delay_ms = clamp(args.delay_ms, 0, 500);
+        if (typeof args.linked_to_master === 'boolean') {
+          targetBus.linked_to_master = args.linked_to_master;
+        }
+        if (typeof args.mirror_source_bus === 'number') {
+          targetBus.mirror_source_bus = args.mirror_source_bus;
+        } else if (targetBus.index !== 0 && args.mirror_system !== false) {
+          systemRoutes[targetBus.index] = true;
+        }
+        if (args.mirror_system === true) {
+          systemRoutes[targetBus.index] = true;
+        }
+        stateGen++;
+        return { ok: true, data: { bus: targetBus.index, device_id: targetBus.device_id } };
+      }
+
+      if (cmd === 'RemovePhysicalOutput') {
+        let targetBus: MockBusRecord | undefined;
+        if (typeof args.bus === 'number') {
+          const candidate = buses[args.bus];
+          if (!candidate || !candidate.is_physical) return { ok: false, error: 'invalid_bus' };
+          targetBus = candidate;
+        } else if (typeof args.device_id === 'string' && args.device_id.trim()) {
+          targetBus = buses.find((b) => b.is_physical && b.device_id === args.device_id);
+        }
+        if (!targetBus) return { ok: false, error: 'not_found' };
+
+        targetBus.active = false;
+        targetBus.device_id = '';
+        targetBus.gain_db = 0;
+        targetBus.delay_ms = 0;
+        targetBus.muted = false;
+        targetBus.mirror_source_bus = -1;
+        targetBus.linked_to_master = true;
+        delete systemRoutes[targetBus.index];
+        stateGen++;
+        return { ok: true, data: { bus: targetBus.index } };
+      }
+
+      if (cmd === 'SetBusGain') {
+        const busIdx = typeof args.bus === 'number' ? args.bus : -1;
+        if (busIdx < 0 || busIdx >= 16 || typeof args.db !== 'number') {
+          return { ok: false, error: 'invalid_bus' };
+        }
+        buses[busIdx].gain_db = clamp(args.db, -60, 12);
+        stateGen++;
+        return { ok: true, data: { bus: busIdx, gain_db: buses[busIdx].gain_db } };
+      }
+
+      if (cmd === 'SetBusDelay') {
+        const busIdx = typeof args.bus === 'number' ? args.bus : -1;
+        if (busIdx < 0 || busIdx >= 16 || typeof args.ms !== 'number') {
+          return { ok: false, error: 'invalid_bus' };
+        }
+        buses[busIdx].delay_ms = clamp(args.ms, 0, 500);
+        stateGen++;
+        return { ok: true, data: { bus: busIdx, delay_ms: buses[busIdx].delay_ms } };
+      }
+
+      if (cmd === 'SetBusConfig') {
+        const busIdx = typeof args.bus === 'number' ? args.bus : -1;
+        if (busIdx < 0 || busIdx >= 16) return { ok: false, error: 'invalid_bus' };
+        if (typeof args.mirror_source_bus === 'number') {
+          if (busIdx === 2 && args.mirror_source_bus >= 0) {
+            return { ok: false, error: 'mix_minus_violation' };
+          }
+          buses[busIdx].mirror_source_bus = args.mirror_source_bus;
+        }
+        if (typeof args.linked_to_master === 'boolean') {
+          buses[busIdx].linked_to_master = args.linked_to_master;
+        }
+        if (typeof args.active === 'boolean') {
+          buses[busIdx].active = args.active;
+        }
+        stateGen++;
+        return { ok: true, data: { bus: busIdx } };
+      }
+
+      if (cmd === 'SetPhysicalMaster') {
+        if (typeof args.db === 'number') {
+          physicalMaster.gain_db = clamp(args.db, -60, 12);
+        }
+        if (typeof args.muted === 'boolean') {
+          physicalMaster.muted = args.muted;
+        }
+        stateGen++;
+        return {
+          ok: true,
+          data: { gain_db: physicalMaster.gain_db, muted: physicalMaster.muted },
+        };
       }
 
       if (cmd === 'SetDucking') {
@@ -366,7 +647,11 @@ export function createMockDaemonTransport(): MockDaemonController {
           return { ok: false, error: 'no_virtual_cable', data: { passed: false, error: 'no_virtual_cable' } };
         }
         if (badFormatMode) {
-          return { ok: false, error: 'stereo_channel_mismatch', data: { passed: false, stereo_ok: false, clipped: false, error: 'stereo_channel_mismatch' } };
+          return {
+            ok: false,
+            error: 'stereo_channel_mismatch',
+            data: { passed: false, stereo_ok: false, clipped: false, error: 'stereo_channel_mismatch' },
+          };
         }
         return {
           ok: true,
@@ -375,6 +660,7 @@ export function createMockDaemonTransport(): MockDaemonController {
       }
 
       if (cmd === 'CheckCableStatus') {
+        const b1DeviceId = buses[2].device_id;
         return {
           ok: true,
           data: {
@@ -382,13 +668,16 @@ export function createMockDaemonTransport(): MockDaemonController {
             has_cable_output: params.get('mockCable') !== '0',
             has_16ch_cable: cable16chMode,
             using_16ch_cable: b1DeviceId === '{mock-cable-16ch}',
-            cable_input_id: '{mock-cable-in}',
+            cable_input_id: '{mock-vbcable-in}',
             cable_output_name: 'CABLE Output (VB-Audio Virtual Cable)',
             device_rate: badFormatMode ? 44100 : 48000,
             device_channels: badFormatMode ? 1 : 2,
             device_bits: badFormatMode ? 16 : 24,
             enhancements_enabled: badFormatMode,
-            format_ok: params.get('mockCable') !== '0' && !badFormatMode && b1DeviceId !== '{mock-cable-16ch}',
+            format_ok:
+              params.get('mockCable') !== '0' &&
+              !badFormatMode &&
+              b1DeviceId !== '{mock-cable-16ch}',
           },
         };
       }
@@ -401,7 +690,8 @@ export function createMockDaemonTransport(): MockDaemonController {
             slot: args.channel,
             pid: args.pid,
             exe: typeof args.exe === 'string' ? args.exe : (sess?.name ?? ''),
-            display_name: typeof args.display_name === 'string' ? args.display_name : (sess?.display_name ?? ''),
+            display_name:
+              typeof args.display_name === 'string' ? args.display_name : (sess?.display_name ?? ''),
             gain_db: args.channel === 4 ? musicGainDb : 0,
             muted: false,
             to_mic: args.channel === 4 ? musicToB1 : false,
@@ -450,7 +740,9 @@ export function createMockDaemonTransport(): MockDaemonController {
           return { ok: true, data: { slot, pid, enabled: true, bus: 2 } };
         }
 
-        let slot = Object.values(assignedApps).find((a) => a.slot >= 4 && pid > 0 && a.pid === pid)?.slot ?? -1;
+        let slot =
+          Object.values(assignedApps).find((a) => a.slot >= 4 && pid > 0 && a.pid === pid)?.slot ??
+          -1;
         if (slot < 0 && typeof args.slot === 'number' && args.slot >= 4 && assignedApps[args.slot]) {
           slot = args.slot;
         }
@@ -559,7 +851,17 @@ export function createMockDaemonTransport(): MockDaemonController {
     async openMicPrivacySettings() {},
     async openExternalUrl() {},
     async getDiagnostics() {
-      return JSON.stringify({ mock: true, standby, micMode, btMode }, null, 2);
+      return JSON.stringify(
+        {
+          mock: true,
+          standby,
+          micMode,
+          btMode,
+          activePhysicalBuses: buses.filter((b) => b.is_physical && b.active).map((b) => b.index),
+        },
+        null,
+        2,
+      );
     },
   };
 
@@ -567,14 +869,76 @@ export function createMockDaemonTransport(): MockDaemonController {
     seq++;
     const elapsed = (Date.now() - startMs) / 1000;
     const isSilentMock = params.get('mockSilent') === '1' || micMode !== 'ok' || standby;
-    // When active mock audio is requested (?mock=1 without mockSilent), pulse smoothly around speech bands
     const rawLevel = isSilentMock
       ? 0
       : Math.max(0.02, 0.28 + 0.14 * Math.sin(elapsed * 3.1) * Math.cos(elapsed * 1.4));
+
     for (let i = 0; i < 32; i++) {
       const fDist = Math.abs(i - 10) / 10;
-      micBands[i] = isSilentMock ? 0 : Math.max(0, rawLevel * (1 - fDist * 0.65));
+      const harmonic = 0.86 + 0.14 * Math.sin(elapsed * 6.2 + i * 0.45);
+      micBands[i] = isSilentMock ? 0 : Math.max(0, rawLevel * harmonic * (1 - fDist * 0.62));
     }
+
+    const sourcePeak = Array(12).fill(0);
+    const sourceRms = Array(12).fill(0);
+
+    // Slot 0: Mic
+    const micOut = micMuted || isSilentMock ? 0 : rawLevel * dbToLinear(sourceGains[0] ?? 0);
+    sourcePeak[0] = clamp(micOut, 0, 1);
+    sourceRms[0] = clamp(micOut * 0.65, 0, 1);
+
+    // Slot 1: Desktop System playback base signal
+    const sysBase = standby || sourceMutes[1]
+      ? 0
+      : clamp(
+          (0.2 + 0.11 * Math.sin(elapsed * 2.4) + 0.05 * Math.cos(elapsed * 5.1)) *
+            dbToLinear(sourceGains[1] ?? 0),
+          0,
+          1,
+        );
+    sourcePeak[1] = sysBase;
+    sourceRms[1] = sysBase * 0.68;
+
+    // Slots 4..11: App-to-Mic sources
+    let appToMicMix = 0;
+    for (let s = 4; s < 12; s++) {
+      const app = assignedApps[s];
+      if (!app || standby || app.muted || (s === 4 && musicMuted)) continue;
+      const phase = s * 1.37;
+      const groove = 0.22 + 0.12 * Math.sin(elapsed * (2.6 + (s % 3) * 0.5) + phase) * Math.cos(elapsed * 1.3 + phase);
+      const gainLin = dbToLinear(app.gain_db);
+      const peak = clamp(groove * gainLin, 0, 1);
+      sourcePeak[s] = peak;
+      sourceRms[s] = peak * 0.64;
+      if (app.to_mic) {
+        appToMicMix = Math.min(1, appToMicMix + peak * 0.72);
+      }
+    }
+
+    // 16 Bus meters (physical outputs + B1 virtual mic)
+    const busPeak = Array(16).fill(0);
+    const busRms = Array(16).fill(0);
+    const masterGainLin = physicalMaster.muted ? 0 : dbToLinear(physicalMaster.gain_db);
+
+    for (let i = 0; i < 16; i++) {
+      const b = buses[i];
+      if (!b.active || standby || b.muted) continue;
+
+      const busGainLin = dbToLinear(b.gain_db);
+      if (b.is_physical) {
+        const linkedScale = b.linked_to_master ? masterGainLin : 1;
+        const monitorMix = i === 0 && micToHeadphones ? micOut * 0.45 : 0;
+        const busVariation = 0.92 + 0.08 * Math.sin(elapsed * 1.9 + i * 0.8);
+        const peak = clamp((sysBase * busVariation + monitorMix) * busGainLin * linkedScale, 0, 1);
+        busPeak[i] = peak;
+        busRms[i] = peak * 0.66;
+      } else if (i === 2) {
+        const peak = clamp((micOut * 0.78 + appToMicMix) * busGainLin, 0, 1);
+        busPeak[i] = peak;
+        busRms[i] = peak * 0.68;
+      }
+    }
+
     return {
       connected: !offlineMode,
       seq,
@@ -586,12 +950,12 @@ export function createMockDaemonTransport(): MockDaemonController {
       mic_gr_db: 0,
       mic_raw_level: rawLevel,
       mic_bands: [...micBands],
-      source_peak: [micMuted ? 0 : rawLevel, 0, 0, 0, standby || musicMuted ? 0 : 0.18, 0, 0, 0, 0, 0, 0, 0],
-      source_rms: [micMuted ? 0 : rawLevel * 0.65, 0, 0, 0, 0.11, 0, 0, 0, 0, 0, 0, 0],
-      bus_peak: [standby ? 0 : 0.15, 0, standby ? 0 : 0.22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      bus_rms: [standby ? 0 : 0.1, 0, standby ? 0 : 0.15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      source_peak: sourcePeak,
+      source_rms: sourceRms,
+      bus_peak: busPeak,
+      bus_rms: busRms,
       bus_clip_mask: params.get('mockClip') === '1' ? 4 : 0,
-      auto_duck_gain: 1,
+      auto_duck_gain: autoDuckEnabled && !isSilentMock && !micMuted ? dbToLinear(autoDuckDb) : 1,
     };
   };
 
