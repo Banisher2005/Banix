@@ -1,6 +1,6 @@
 # Banix
 
-**Unlimited multi-device Windows audio hub, one-click app-to-mic broadcaster, and real-time voice clarity studio (`v0.5.0` — No-Driver Edition).**
+**Unlimited multi-device Windows audio hub, one-click app-to-mic broadcaster, and real-time voice clarity studio (`v1.0.0` - No-Driver Edition).**
 
 Play Windows audio across up to 14 speakers, headphones, and Bluetooth earbuds at once with per-device sync delay, broadcast Spotify/YouTube/Soundpad straight into your Discord/Valorant/OBS mic in a single click, and keep your voice crystal clear — without echo, pitch wobble, anti-cheat hooks, or unsigned kernel drivers.
 
@@ -8,7 +8,7 @@ Play Windows audio across up to 14 speakers, headphones, and Bluetooth earbuds a
 
 ---
 
-## What's New in `v0.5.0`
+## What's New in `v1.0.0`
 
 - **Unlimited Multi-Device Simultaneous Audio (`Outputs` Hub):** Inspired by WaveSync, Double Headphones, and AppAudioRouter — stream Windows audio to up to **14 physical speakers, headphones, and Bluetooth earbuds simultaneously** (`A1–A14`), with independent per-device volume, linked **Master Volume**, and **`0–500 ms` Bluetooth sync delay compensation** (`0 / 120 / 200 / 300 ms` quick presets).
 - **One-Click App-to-Mic Broadcaster (`Mic & Apps`):** Stream Spotify, YouTube, Soundpad, or multiple apps simultaneously straight into your Valorant, Discord, or OBS mic in a single click — complete with live per-app send volume, smooth voice auto-ducking (**`-8 / -10 / -14 dB`**), an instant **`Kill All to Mic`** panic button, automatic dead-app cleanup, and **P7 anti-cheat-safe Win32 `RegisterHotKey` global hotkeys** (zero keyboard hooks).
@@ -18,10 +18,10 @@ Play Windows audio across up to 14 speakers, headphones, and Bluetooth earbuds a
 
 ---
 
-## 2-Minute Quick Start (`v0.5.0`)
+## 2-Minute Quick Start (`v1.0.0`)
 
-1. **Download & Install**
-   Grab **`Banix-Setup-0.5.0.exe`** (or **`Banix-0.5.0-portable.zip`**) from the [Releases](https://github.com/Banisher2005/Banix/releases) page and run it. No Administrator prompt or reboot required.
+1. **Download & Run**
+   Grab **`Banix-v1.0.0-portable.zip`** from the [Releases](https://github.com/Banisher2005/Banix/releases/latest) page, unzip anywhere, and run `banix-ui.exe`. No Administrator prompt or reboot required.
    > **Windows SmartScreen Note:** Because this build is currently unsigned, Windows may show *"Windows protected your PC"*. Click **More info** -> **Run anyway**.
 
 2. **Complete the 7-Step Live Setup Guide**

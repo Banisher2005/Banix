@@ -2,8 +2,9 @@
   'use strict';
 
   const REPO_SLUG = 'Banisher2005/Banix';
-  const FALLBACK_VERSION = 'v0.5.0';
-  const BT_LATENCY_MS = 160;
+  const FALLBACK_VERSION = 'v1.0.0';
+  const BOOKMARK_STORAGE_KEY = 'banix:bookmarked';
+
   const REDUCED_MOTION =
     typeof window !== 'undefined' &&
     window.matchMedia &&
@@ -13,524 +14,826 @@
     window.matchMedia &&
     window.matchMedia('(pointer: coarse)').matches;
 
-  function pulseShader(amount = 0.55) {
+  function pulseShader(amount = 0.5) {
     if (window.BanixAudioBus) {
-      window.BanixAudioBus.boost = Math.min(1.2, Math.max(window.BanixAudioBus.boost || 0, amount));
+      window.BanixAudioBus.boost = Math.min(1.15, Math.max(window.BanixAudioBus.boost || 0, amount));
     }
   }
 
-  function syncRangeFill(input) {
-    if (!input) return;
-    const min = Number(input.min || 0);
-    const max = Number(input.max || 100);
-    const val = Number(input.value || 0);
-    const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
-    input.style.setProperty('--range-pct', `${Math.max(0, Math.min(100, pct)).toFixed(2)}%`);
-  }
-
   // =========================================================================
-  // SIMULATOR STATE
+  // SHOWCASE MODE & HOTSPOT DEFINITIONS (REAL BANIX DESKTOP SCREENS)
   // =========================================================================
-  const state = {
-    scenario: 'outputs',
-    demoPlaying: false,
-
-    // Scenario 1: Multi-Output (Movie Night)
-    masterVol: 82,
-    masterMuted: false,
-    syncDelayMs: 40,
-    devices: {
-      'nord-buds': { on: true, vol: 85, muted: false, isBluetooth: true, winLow: false },
-      'desk-speakers': { on: true, vol: 80, muted: false, isBluetooth: false, winLow: true },
-      'hyperx-cloud': { on: false, vol: 75, muted: false, isBluetooth: false, winLow: false },
-      'lg-hdmi': { on: false, vol: 65, muted: false, isBluetooth: false, winLow: false },
+  const SHOWCASE_MODES = {
+    outputs: {
+      label: 'Multi-Output',
+      tabId: 'mode-tab-outputs',
+      src: '/assets/ui-outputs.png',
+      shaderEnergy: 0.24,
+      hotspots: [
+        {
+          title: '14 Simultaneous Outputs',
+          desc: 'Toggle Bluetooth earbuds, USB headsets, desk speakers, and HDMI outputs at once with independent level sliders and master linking.',
+        },
+        {
+          title: '0–500 ms Bluetooth Sync',
+          desc: 'Delay wired speakers to match Bluetooth latency so earbuds and room speakers stay phase-locked with zero echo.',
+        },
+        {
+          title: 'Windows Volume Boost',
+          desc: 'Detects muted or 2% Windows speaker endpoints automatically and restores usable volume in a single click.',
+        },
+      ],
+      routing: {
+        badge: 'Multi-Output · 3 synced buses',
+        caption:
+          'Windows Audio mirrors simultaneously to A1 Bluetooth Earbuds, A2 Desk Speakers (+160 ms sync delay), and A3 USB Headset with zero echo.',
+        showMixMinus: false,
+        nodes: {
+          'src-windows': 'is-active',
+          'out-bt': 'is-active',
+          'out-speakers': 'is-active-cyan',
+          'out-usb': 'is-active',
+        },
+        inLinks: [{ from: 'src-windows', tone: 'indigo', active: true }],
+        outLinks: [
+          { to: 'out-bt', tone: 'indigo', active: true },
+          { to: 'out-speakers', tone: 'cyan', active: true },
+          { to: 'out-usb', tone: 'indigo', active: true },
+        ],
+      },
     },
-
-    // Scenario 2: Valorant Lobby (App -> Mic)
-    rnnoise: true,
-    micMuted: false,
-    talking: false,
-    autoDuckOn: true,
-    duckDb: -10,
-    apps: {
-      spotify: { live: true, vol: 72, isVoiceApp: false },
-      youtube: { live: false, vol: 65, isVoiceApp: false },
-      soundpad: { live: false, vol: 85, isVoiceApp: false },
-      discord: { live: false, vol: 50, isVoiceApp: true },
+    'mic-apps': {
+      label: 'App → Mic',
+      tabId: 'mode-tab-mic-apps',
+      src: '/assets/ui-mic-apps.png',
+      shaderEnergy: 0.34,
+      hotspots: [
+        {
+          title: '48 kHz Crystal Clock',
+          desc: 'Locks Virtual Mic B1 to crystal master timing so Spotify and browser music sound full-bandwidth and smooth in Discord or Valorant.',
+        },
+        {
+          title: 'One-Click App to Mic',
+          desc: 'Per-process WASAPI loopback isolation sends only Spotify, YouTube, or Soundpad to your mic without leaking desktop audio.',
+        },
+        {
+          title: 'Auto-Duck + RNNoise',
+          desc: 'Lowers music by -8 to -14 dB automatically the moment you talk, paired with real-time RNNoise voice clarity.',
+        },
+      ],
+      routing: {
+        badge: 'App → Mic · 48 kHz Crystal Clock',
+        caption:
+          'Spotify / YouTube and RNNoise-cleaned Voice merge into Virtual Mic B1 with automatic -8 to -14 dB ducking whenever you speak.',
+        showMixMinus: false,
+        nodes: {
+          'src-apps': 'is-active-cyan',
+          'src-mic': 'is-active-emerald',
+          'out-b1': 'is-active-emerald',
+          'out-bt': 'is-active',
+        },
+        inLinks: [
+          { from: 'src-apps', tone: 'cyan', active: true },
+          { from: 'src-mic', tone: 'emerald', active: true },
+        ],
+        outLinks: [
+          { to: 'out-bt', tone: 'indigo', active: true },
+          { to: 'out-b1', tone: 'emerald', active: true },
+        ],
+      },
     },
-
-    // Scenario 3: For Nerds (Mix-Minus Studio)
-    channels: {
-      mic: { db: 0.0, solo: false, mute: false, buses: { A1: false, A2: false, A3: false, B1: true }, b1Locked: false },
-      system: { db: -2.0, solo: false, mute: false, buses: { A1: true, A2: true, A3: false, B1: false }, b1Locked: false },
-      game: { db: 0.0, solo: false, mute: false, buses: { A1: true, A2: true, A3: true, B1: false }, b1Locked: false },
-      chat: { db: -1.5, solo: false, mute: false, buses: { A1: true, A2: false, A3: true, B1: false }, b1Locked: true },
-      media: { db: -4.5, solo: false, mute: false, buses: { A1: true, A2: true, A3: false, B1: true }, b1Locked: false },
+    studio: {
+      label: 'For Nerds',
+      tabId: 'mode-tab-studio',
+      src: '/assets/ui-studio.png',
+      shaderEnergy: 0.3,
+      hotspots: [
+        {
+          title: 'P1 Mix-Minus Echo Lock',
+          desc: 'Hardware-blocks Discord and team chat from feeding back into Virtual Mic B1 so teammates never hear themselves echo.',
+        },
+        {
+          title: '6-Channel Fader Deck',
+          desc: 'Independent calibrated dB faders, Solo, Mute, and per-bus routing matrix across Mic, System, Game, Chat, Media, and Aux.',
+        },
+        {
+          title: 'Unlimited Physical Rack',
+          desc: 'Add A1–A14 physical outputs in the right rack with individual delay sync, gain sliders, and master volume linking.',
+        },
+      ],
+      routing: {
+        badge: 'For Nerds · 6×5 Matrix + Mix-Minus',
+        caption:
+          'Full 6-channel bus routing across A1–A3 and B1 while P1 Mix-Minus hardware-blocks Discord Chat from looping into Virtual Mic B1.',
+        showMixMinus: true,
+        nodes: {
+          'src-windows': 'is-active',
+          'src-apps': 'is-active-cyan',
+          'src-mic': 'is-active-emerald',
+          'src-chat': 'is-blocked-rose',
+          'out-bt': 'is-active',
+          'out-speakers': 'is-active-cyan',
+          'out-usb': 'is-active',
+          'out-b1': 'is-active-emerald',
+        },
+        inLinks: [
+          { from: 'src-windows', tone: 'indigo', active: true },
+          { from: 'src-apps', tone: 'cyan', active: true },
+          { from: 'src-mic', tone: 'emerald', active: true },
+          { from: 'src-chat', tone: 'indigo', active: true },
+        ],
+        outLinks: [
+          { to: 'out-bt', tone: 'indigo', active: true },
+          { to: 'out-speakers', tone: 'cyan', active: true },
+          { to: 'out-usb', tone: 'indigo', active: true },
+          { to: 'out-b1', tone: 'emerald', active: true },
+        ],
+      },
+    },
+    light: {
+      label: 'Light Mode',
+      tabId: 'mode-tab-light',
+      src: '/assets/ui-light.png',
+      shaderEnergy: 0.22,
+      hotspots: [
+        {
+          title: 'Daylight WCAG AA Theme',
+          desc: 'Full frosted light surface calibrated for bright rooms with crisp WCAG AA contrast across meters, sliders, and toggles.',
+        },
+        {
+          title: 'Linked Master Volume',
+          desc: 'Scales every linked speaker, USB headset, and Bluetooth output together from the top-right master slider.',
+        },
+        {
+          title: 'One-Click Mic Copy',
+          desc: 'Copies the exact VB-Cable virtual microphone name from the bottom dock so you can pick it immediately in Discord or Valorant.',
+        },
+      ],
+      routing: {
+        badge: 'Daylight Theme · Master Linked',
+        caption:
+          'Linked Master Volume scales A1 Bluetooth Earbuds, A2 Desk Speakers (+160 ms), and A3 USB Headset together in one daylight console.',
+        showMixMinus: false,
+        nodes: {
+          'src-windows': 'is-active-cyan',
+          'out-bt': 'is-active-cyan',
+          'out-speakers': 'is-active-cyan',
+          'out-usb': 'is-active-cyan',
+        },
+        inLinks: [{ from: 'src-windows', tone: 'cyan', active: true }],
+        outLinks: [
+          { to: 'out-bt', tone: 'cyan', active: true },
+          { to: 'out-speakers', tone: 'cyan', active: true },
+          { to: 'out-usb', tone: 'cyan', active: true },
+        ],
+      },
     },
   };
 
-  // =========================================================================
-  // REAL WEB AUDIO API DEMO SYNTHESIZER (Muted until user clicks "Listen to demo")
-  // =========================================================================
-  class BanixDemoAudio {
-    constructor() {
-      this.ctx = null;
-      this.isRunning = false;
-      this.stepTimer = null;
-      this.stepIndex = 0;
+  const ALL_SOURCES = ['src-windows', 'src-apps', 'src-mic', 'src-chat'];
+  const ALL_OUTPUTS = ['out-bt', 'out-speakers', 'out-usb', 'out-b1'];
 
-      this.musicBus = null;
-      this.btDelay = null;
-      this.btGain = null;
-      this.wiredDelay = null;
-      this.wiredGain = null;
-      this.duckGain = null;
-      this.voiceGain = null;
-      this.masterGain = null;
-    }
-
-    initGraph() {
-      if (this.ctx) return;
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-
-      this.ctx = new AudioCtx();
-
-      this.musicBus = this.ctx.createGain();
-      this.musicBus.gain.value = 0.62;
-
-      this.duckGain = this.ctx.createGain();
-      this.duckGain.gain.value = 1.0;
-
-      // Dual-tap delay demo: Bluetooth fixed 160 ms vs Wired variable 0-500 ms
-      this.btDelay = this.ctx.createDelay(0.6);
-      this.btDelay.delayTime.value = BT_LATENCY_MS / 1000;
-      this.btGain = this.ctx.createGain();
-      this.btGain.gain.value = 0.52;
-
-      this.wiredDelay = this.ctx.createDelay(0.6);
-      this.wiredDelay.delayTime.value = state.syncDelayMs / 1000;
-      this.wiredGain = this.ctx.createGain();
-      this.wiredGain.gain.value = 0.08;
-
-      this.voiceGain = this.ctx.createGain();
-      this.voiceGain.gain.value = 0.0;
-
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.28;
-
-      // Warm studio low-pass filter for pleasant Rhodes-like timbre
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 1750;
-      filter.Q.value = 0.7;
-
-      this.musicBus.connect(filter);
-      filter.connect(this.duckGain);
-
-      this.duckGain.connect(this.btDelay);
-      this.btDelay.connect(this.btGain);
-      this.btGain.connect(this.masterGain);
-
-      this.duckGain.connect(this.wiredDelay);
-      this.wiredDelay.connect(this.wiredGain);
-      this.wiredGain.connect(this.masterGain);
-
-      this.voiceGain.connect(this.masterGain);
-      this.masterGain.connect(this.ctx.destination);
-    }
-
-    async start() {
-      this.initGraph();
-      if (!this.ctx) return false;
-
-      if (this.ctx.state === 'suspended') {
-        try {
-          await this.ctx.resume();
-        } catch {
-          return false;
-        }
-      }
-
-      if (this.stepTimer) {
-        clearInterval(this.stepTimer);
-        this.stepTimer = null;
-      }
-
-      this.isRunning = true;
-      this.stepIndex = 0;
-      this.syncParameters();
-      this.triggerBeat();
-      this.stepTimer = window.setInterval(() => this.triggerBeat(), 680);
-      return true;
-    }
-
-    stop() {
-      this.isRunning = false;
-      if (this.stepTimer) {
-        clearInterval(this.stepTimer);
-        this.stepTimer = null;
-      }
-      if (this.ctx && this.masterGain) {
-        const now = this.ctx.currentTime;
-        this.masterGain.gain.setTargetAtTime(0.0001, now, 0.04);
-      }
-    }
-
-    triggerBeat() {
-      if (!this.isRunning || !this.ctx) return;
-      const now = this.ctx.currentTime;
-
-      // Warm lo-fi 4-chord progression: Fmaj7 -> Em7 -> Dm7 -> Cmaj7
-      const chords = [
-        [174.61, 220.0, 261.63, 329.63],
-        [164.81, 196.0, 246.94, 293.66],
-        [146.83, 174.61, 220.0, 261.63],
-        [130.81, 164.81, 196.0, 246.94],
-      ];
-
-      const beat = this.stepIndex % 8;
-      const chord = chords[Math.floor(beat / 2) % chords.length];
-
-      if (beat % 2 === 0) {
-        pulseShader(0.45);
-        chord.forEach((freq, i) => {
-          const osc = this.ctx.createOscillator();
-          const g = this.ctx.createGain();
-          osc.type = i === 0 ? 'triangle' : 'sine';
-          osc.frequency.setValueAtTime(freq, now);
-
-          g.gain.setValueAtTime(0.0001, now);
-          g.gain.linearRampToValueAtTime(0.085, now + 0.025);
-          g.gain.exponentialRampToValueAtTime(0.001, now + 1.25);
-
-          osc.connect(g);
-          g.connect(this.musicBus);
-          osc.start(now);
-          osc.stop(now + 1.3);
-        });
-      }
-
-      // Crisp kick/percussion pulse so Bluetooth vs Wired sync delay alignment is immediately audible
-      const percOsc = this.ctx.createOscillator();
-      const percGain = this.ctx.createGain();
-      percOsc.type = 'sine';
-      const isDownbeat = beat % 2 === 0;
-      percOsc.frequency.setValueAtTime(isDownbeat ? 155 : 220, now);
-      percOsc.frequency.exponentialRampToValueAtTime(isDownbeat ? 52 : 120, now + 0.09);
-
-      percGain.gain.setValueAtTime(0.0001, now);
-      percGain.gain.linearRampToValueAtTime(isDownbeat ? 0.24 : 0.1, now + 0.006);
-      percGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
-
-      percOsc.connect(percGain);
-      percGain.connect(this.musicBus);
-      percOsc.start(now);
-      percOsc.stop(now + 0.16);
-
-      // Simulated voice cadence pulse when talking in Scenario 2
-      if (state.scenario === 'mic-apps' && state.talking && !state.micMuted) {
-        const vOsc = this.ctx.createOscillator();
-        const vFilter = this.ctx.createBiquadFilter();
-        const vEnv = this.ctx.createGain();
-
-        vOsc.type = 'sawtooth';
-        const pitch = 135 + ((this.stepIndex * 19) % 35);
-        vOsc.frequency.setValueAtTime(pitch, now);
-        vOsc.frequency.linearRampToValueAtTime(pitch * 0.92, now + 0.28);
-
-        vFilter.type = 'bandpass';
-        vFilter.frequency.setValueAtTime(620 + ((this.stepIndex * 90) % 260), now);
-        vFilter.Q.value = 3.2;
-
-        vEnv.gain.setValueAtTime(0.0001, now);
-        vEnv.gain.linearRampToValueAtTime(0.14, now + 0.03);
-        vEnv.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
-
-        vOsc.connect(vFilter);
-        vFilter.connect(vEnv);
-        vEnv.connect(this.voiceGain);
-        vOsc.start(now);
-        vOsc.stop(now + 0.36);
-      }
-
-      this.stepIndex += 1;
-    }
-
-    syncParameters() {
-      if (!this.isRunning || !this.ctx) return;
-      const now = this.ctx.currentTime;
-
-      if (state.scenario === 'outputs') {
-        const masterScale = state.masterMuted ? 0 : state.masterVol / 100;
-        const btDev = state.devices['nord-buds'];
-        const btLevel = btDev.on && !btDev.muted ? (btDev.vol / 100) * 0.65 : 0;
-
-        let wiredSum = 0;
-        ['desk-speakers', 'hyperx-cloud', 'lg-hdmi'].forEach((id) => {
-          const d = state.devices[id];
-          if (d.on && !d.muted) {
-            const winFactor = d.winLow ? 0.04 : 1.0;
-            wiredSum += (d.vol / 100) * winFactor;
-          }
-        });
-        const wiredLevel = Math.min(0.85, wiredSum * 0.55);
-
-        this.btDelay.delayTime.setTargetAtTime(BT_LATENCY_MS / 1000, now, 0.03);
-        this.wiredDelay.delayTime.setTargetAtTime(state.syncDelayMs / 1000, now, 0.025);
-        this.btGain.gain.setTargetAtTime(btLevel, now, 0.04);
-        this.wiredGain.gain.setTargetAtTime(wiredLevel, now, 0.04);
-        this.duckGain.gain.setTargetAtTime(1.0, now, 0.05);
-        this.voiceGain.gain.setTargetAtTime(0.0, now, 0.04);
-        this.masterGain.gain.setTargetAtTime(masterScale * 0.36, now, 0.04);
-      } else if (state.scenario === 'mic-apps') {
-        let appLevel = 0;
-        Object.values(state.apps).forEach((app) => {
-          if (app.live) appLevel += (app.vol / 100) * 0.55;
-        });
-        appLevel = Math.min(0.9, appLevel);
-
-        let duckScale = 1.0;
-        if (state.talking && !state.micMuted && state.autoDuckOn) {
-          duckScale = Math.pow(10, state.duckDb / 20);
-        }
-
-        this.btDelay.delayTime.setTargetAtTime(0.005, now, 0.03);
-        this.wiredDelay.delayTime.setTargetAtTime(0.005, now, 0.03);
-        this.btGain.gain.setTargetAtTime(appLevel, now, 0.04);
-        this.wiredGain.gain.setTargetAtTime(0, now, 0.04);
-        this.duckGain.gain.setTargetAtTime(duckScale, now, state.talking ? 0.05 : 0.18);
-        this.voiceGain.gain.setTargetAtTime(state.talking && !state.micMuted ? 0.55 : 0.0, now, 0.04);
-        this.masterGain.gain.setTargetAtTime(0.32, now, 0.04);
-      } else {
-        const anySolo = Object.values(state.channels).some((c) => c.solo);
-        let mixSum = 0;
-        ['system', 'game', 'media', 'chat'].forEach((k) => {
-          const ch = state.channels[k];
-          const audible = !ch.mute && (!anySolo || ch.solo);
-          if (audible && ch.db > -59.5) {
-            mixSum += Math.pow(10, ch.db / 20) * 0.3;
-          }
-        });
-        this.btDelay.delayTime.setTargetAtTime(0.005, now, 0.03);
-        this.btGain.gain.setTargetAtTime(Math.min(1.0, mixSum), now, 0.04);
-        this.wiredGain.gain.setTargetAtTime(0, now, 0.04);
-        this.duckGain.gain.setTargetAtTime(1.0, now, 0.05);
-        this.voiceGain.gain.setTargetAtTime(0.0, now, 0.04);
-        this.masterGain.gain.setTargetAtTime(0.32, now, 0.04);
-      }
-    }
+  // Shared refresh hooks triggered after fonts / preloader / resize
+  const layoutRefreshes = [];
+  function registerRefresh(fn) {
+    if (typeof fn === 'function') layoutRefreshes.push(fn);
+  }
+  function runAllRefreshes() {
+    layoutRefreshes.forEach((fn) => fn());
   }
 
-  const demoAudio = new BanixDemoAudio();
-
   // =========================================================================
-  // LED METER BUILDER & BALLISTIC UPDATER
+  // PRELOAD ALL 4 REAL APP SCREENSHOTS IMMEDIATELY
   // =========================================================================
-  const meters = new Map();
-
-  function initMeters() {
-    document.querySelectorAll('[data-meter]').forEach((el) => {
-      const key = el.getAttribute('data-meter');
-      let count = 14;
-      if (el.classList.contains('led-meter-horizontal') || el.classList.contains('led-meter-24')) {
-        count = 24;
-      } else if (el.classList.contains('led-meter-vertical')) {
-        count = 20;
-      }
-
-      const frag = document.createDocumentFragment();
-      const segs = [];
-      for (let i = 0; i < count; i++) {
-        const s = document.createElement('span');
-        s.className = 'led-seg';
-        frag.appendChild(s);
-        segs.push(s);
-      }
-      el.innerHTML = '';
-      el.appendChild(frag);
-      meters.set(key, { segs, count, current: 0 });
+  function preloadShowcaseImages() {
+    Object.values(SHOWCASE_MODES).forEach((cfg) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = cfg.src;
     });
   }
 
-  function setMeterValue(key, targetLevel) {
-    const m = meters.get(key);
-    if (!m) return;
-
-    const clamped = Math.max(0, Math.min(1, targetLevel));
-    const rate = clamped > m.current ? 0.44 : 0.16;
-    m.current += (clamped - m.current) * rate;
-    if (m.current < 0.005) m.current = 0;
-
-    const litCount = Math.round(m.current * m.count);
-    for (let i = 0; i < m.count; i++) {
-      const seg = m.segs[i];
-      if (i < litCount) {
-        const ratio = (i + 1) / m.count;
-        if (ratio > 0.9) {
-          seg.className = 'led-seg is-lit-red';
-        } else if (ratio > 0.74) {
-          seg.className = 'led-seg is-lit-amber';
-        } else {
-          seg.className = 'led-seg is-lit-green';
-        }
-      } else {
-        seg.className = 'led-seg';
-      }
-    }
-  }
-
   // =========================================================================
-  // LIVE STEREO PHASE-ALIGNMENT SCOPE (Scenario 1)
+  // GENERIC ANIMATED SLIDING-PILL HELPER
   // =========================================================================
-  let phaseScopeCtx = null;
-  let scopeW = 420;
-  let scopeH = 78;
+  function createSlidingPillController(container, indicator, getActiveEl) {
+    if (!container || !indicator) return () => {};
 
-  function initPhaseScope() {
-    const canvas = document.getElementById('phase-scope-canvas');
-    if (!canvas || !canvas.getContext) return;
-    phaseScopeCtx = canvas.getContext('2d');
-
-    const resizeScope = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      scopeW = canvas.clientWidth || 420;
-      scopeH = canvas.clientHeight || 78;
-      canvas.width = Math.max(1, Math.round(scopeW * dpr));
-      canvas.height = Math.max(1, Math.round(scopeH * dpr));
-      phaseScopeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const position = () => {
+      const active = getActiveEl();
+      if (!active || active.offsetWidth === 0) return;
+      indicator.style.width = `${active.offsetWidth}px`;
+      indicator.style.height = `${active.offsetHeight}px`;
+      indicator.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
+      indicator.classList.add('is-ready');
     };
 
-    resizeScope();
-    window.addEventListener('resize', resizeScope);
-  }
-
-  function drawPhaseScope(tSec, signalAmp) {
-    if (!phaseScopeCtx) return;
-    const ctx = phaseScopeCtx;
-
-    // Deep obsidian scope backing
-    ctx.fillStyle = '#04060c';
-    ctx.fillRect(0, 0, scopeW, scopeH);
-
-    const midY = scopeH / 2;
-
-    // Subtle calibration reticle
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, Math.round(midY) + 0.5);
-    ctx.lineTo(scopeW, Math.round(midY) + 0.5);
-    for (let i = 1; i < 8; i++) {
-      const x = Math.round((scopeW / 8) * i) + 0.5;
-      ctx.moveTo(x, 6);
-      ctx.lineTo(x, scopeH - 6);
-    }
-    ctx.stroke();
-
-    const offsetMs = state.syncDelayMs - BT_LATENCY_MS;
-    const absOffset = Math.abs(offsetMs);
-    const isAligned = absOffset <= 3;
-
-    const phaseShiftRad = (offsetMs / 160) * 2.25;
-    const amp = scopeH * 0.34 * (0.38 + signalAmp * 0.62);
-    const samples = 140;
-
-    // Subtle emerald glow wash when phase-locked at 160 ms
-    if (isAligned) {
-      const lockGrad = ctx.createRadialGradient(scopeW * 0.5, midY, 4, scopeW * 0.5, midY, scopeW * 0.45);
-      lockGrad.addColorStop(0, 'rgba(16, 185, 129, 0.16)');
-      lockGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
-      ctx.fillStyle = lockGrad;
-      ctx.fillRect(0, 0, scopeW, scopeH);
-    }
-
-    // Trace 1: Bluetooth Earbuds reference (~160 ms) in Electric Indigo
-    ctx.save();
-    ctx.strokeStyle = isAligned ? 'rgba(99, 102, 241, 0.45)' : 'rgba(99, 102, 241, 0.85)';
-    ctx.shadowColor = 'rgba(99, 102, 241, 0.5)';
-    ctx.shadowBlur = 6;
-    ctx.lineWidth = 1.65;
-    ctx.beginPath();
-    for (let i = 0; i <= samples; i++) {
-      const u = i / samples;
-      const x = u * scopeW;
-      const env = Math.sin(u * Math.PI);
-      const y =
-        midY +
-        (Math.sin(u * Math.PI * 5 - tSec * 4.6) * 0.72 + Math.sin(u * Math.PI * 10 - tSec * 4.6) * 0.28) *
-          amp *
-          env;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-    ctx.restore();
-
-    // Trace 2: Wired Speakers (Cyan when offsetting -> luminous Emerald when locked at 160 ms)
-    ctx.save();
-    ctx.strokeStyle = isAligned ? '#10b981' : '#38bdf8';
-    ctx.shadowColor = isAligned ? 'rgba(16, 185, 129, 0.8)' : 'rgba(56, 189, 248, 0.65)';
-    ctx.shadowBlur = isAligned ? 10 : 6;
-    ctx.lineWidth = isAligned ? 2.1 : 1.7;
-    ctx.beginPath();
-    for (let i = 0; i <= samples; i++) {
-      const u = i / samples;
-      const x = u * scopeW;
-      const env = Math.sin(u * Math.PI);
-      const y =
-        midY +
-        (Math.sin(u * Math.PI * 5 - tSec * 4.6 + phaseShiftRad) * 0.72 +
-          Math.sin(u * Math.PI * 10 - tSec * 4.6 + phaseShiftRad * 2) * 0.28) *
-          amp *
-          env;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // =========================================================================
-  // 21ST.DEV MICRO-INTERACTIONS: SLIDING PILL, GLOWING CARDS, MAGNETIC BUTTONS
-  // =========================================================================
-  let refreshSlidingPill = () => {};
-
-  function initSlidingPillTabs(tabBar, tabs) {
-    const indicator = tabBar ? tabBar.querySelector('[data-pill-indicator]') : null;
-    if (!tabBar || !indicator || !tabs.length) return;
-
-    const positionIndicator = () => {
-      const active = tabs.find((t) => t.classList.contains('is-active')) || tabs[0];
-      if (!active) return;
-      const x = active.offsetLeft;
-      const y = active.offsetTop;
-      const w = active.offsetWidth;
-      const h = active.offsetHeight;
-      indicator.style.width = `${w}px`;
-      indicator.style.height = `${h}px`;
-      indicator.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-    };
-
-    refreshSlidingPill = positionIndicator;
-    positionIndicator();
-
-    window.addEventListener('resize', positionIndicator);
+    position();
+    window.addEventListener('resize', position, { passive: true });
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(positionIndicator);
+      document.fonts.ready.then(position);
     }
     if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(positionIndicator);
-      ro.observe(tabBar);
+      const ro = new ResizeObserver(position);
+      ro.observe(container);
+    }
+    registerRefresh(position);
+    return position;
+  }
+
+  // =========================================================================
+  // TOP NAVBAR: SLIDING PILL + INTERSECTIONOBSERVER + MOBILE DRAWER
+  // =========================================================================
+  function initNavbar() {
+    const topbar = document.querySelector('[data-topbar]');
+    if (topbar) {
+      const syncScroll = () => topbar.classList.toggle('is-scrolled', window.scrollY > 14);
+      syncScroll();
+      window.addEventListener('scroll', syncScroll, { passive: true });
+    }
+
+    // Animated sliding-pill tab bar
+    const mainNav = document.querySelector('[data-main-nav]');
+    const navPill = mainNav ? mainNav.querySelector('[data-nav-pill]') : null;
+    const navLinks = mainNav ? Array.from(mainNav.querySelectorAll('[data-nav-target]')) : [];
+
+    if (mainNav && navPill && navLinks.length) {
+      let currentNavId = navLinks[0].getAttribute('data-nav-target') || 'showcase';
+      let clickLockUntil = 0;
+
+      const positionNavPill = createSlidingPillController(mainNav, navPill, () => {
+        return navLinks.find((el) => el.classList.contains('is-active')) || navLinks[0];
+      });
+
+      const setActiveNav = (targetId) => {
+        if (!targetId) return;
+        currentNavId = targetId;
+        navLinks.forEach((link) => {
+          const isMatch = link.getAttribute('data-nav-target') === targetId;
+          link.classList.toggle('is-active', isMatch);
+          if (isMatch) {
+            link.setAttribute('aria-current', 'location');
+          } else {
+            link.removeAttribute('aria-current');
+          }
+        });
+        positionNavPill();
+      };
+
+      navLinks.forEach((link) => {
+        link.addEventListener('click', () => {
+          const id = link.getAttribute('data-nav-target');
+          if (!id) return;
+          clickLockUntil = performance.now() + 720;
+          setActiveNav(id);
+          pulseShader(0.35);
+        });
+      });
+
+      const sectionEls = navLinks
+        .map((link) => document.getElementById(link.getAttribute('data-nav-target') || ''))
+        .filter(Boolean);
+
+      if (sectionEls.length && typeof IntersectionObserver !== 'undefined') {
+        const ratios = new Map();
+        const observer = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              ratios.set(entry.target.id, entry.isIntersecting ? entry.intersectionRatio : 0);
+            });
+            if (performance.now() < clickLockUntil) return;
+
+            let bestId = '';
+            let bestRatio = 0;
+            sectionEls.forEach((sec) => {
+              const r = ratios.get(sec.id) || 0;
+              if (r > bestRatio) {
+                bestRatio = r;
+                bestId = sec.id;
+              }
+            });
+            if (bestId && bestId !== currentNavId) {
+              setActiveNav(bestId);
+            }
+          },
+          { rootMargin: '-18% 0px -42% 0px', threshold: [0, 0.12, 0.3, 0.55, 0.85] },
+        );
+
+        sectionEls.forEach((sec) => observer.observe(sec));
+      }
+
+      window.addEventListener(
+        'scroll',
+        () => {
+          if (performance.now() < clickLockUntil) return;
+          if (window.scrollY < 140) {
+            if (currentNavId !== 'showcase') setActiveNav('showcase');
+          } else if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40) {
+            if (currentNavId !== 'download') setActiveNav('download');
+          }
+        },
+        { passive: true },
+      );
+
+      setActiveNav('showcase');
+    }
+
+    // Mobile drawer (closes on Escape, outside click, link click, and resize >= 900px)
+    const toggleBtn = document.querySelector('[data-mobile-toggle]');
+    const drawer = document.getElementById('mobile-nav-drawer');
+    if (toggleBtn && drawer) {
+      const setOpen = (open) => {
+        toggleBtn.setAttribute('aria-expanded', String(open));
+        drawer.hidden = !open;
+      };
+      toggleBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        setOpen(drawer.hidden);
+      });
+      drawer.querySelectorAll('[data-mobile-link]').forEach((link) => {
+        link.addEventListener('click', () => setOpen(false));
+      });
+      document.addEventListener('click', (ev) => {
+        if (!drawer.hidden && !drawer.contains(ev.target) && !toggleBtn.contains(ev.target)) {
+          setOpen(false);
+        }
+      });
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape' && !drawer.hidden) setOpen(false);
+      });
+      window.addEventListener('resize', () => {
+        if (!drawer.hidden && window.innerWidth >= 900) {
+          setOpen(false);
+        }
+      });
     }
   }
 
+  // =========================================================================
+  // LIVE ANIMATED AUDIO-ROUTING BEAM DIAGRAM
+  // =========================================================================
+  let updateRoutingMode = () => {};
+
+  function initRoutingBeams() {
+    const card = document.getElementById('routing-beam');
+    const stage = card ? card.querySelector('[data-routing-stage]') : null;
+    const svg = card ? card.querySelector('[data-routing-svg]') : null;
+    const pathsGroup = card ? card.querySelector('[data-routing-paths]') : null;
+    const modeLabel = card ? card.querySelector('[data-beam-mode-label]') : null;
+    const mixMinusBadge = card ? card.querySelector('[data-beam-mixminus]') : null;
+    const captionEl = card ? card.querySelector('[data-beam-caption]') : null;
+
+    if (!card || !stage || !svg || !pathsGroup) return;
+
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    let activeModeKey = 'outputs';
+
+    function elRectRelative(el, parentRect) {
+      const r = el.getBoundingClientRect();
+      return {
+        left: r.left - parentRect.left,
+        right: r.right - parentRect.left,
+        top: r.top - parentRect.top,
+        bottom: r.bottom - parentRect.top,
+        cx: r.left - parentRect.left + r.width / 2,
+        cy: r.top - parentRect.top + r.height / 2,
+        width: r.width,
+        height: r.height,
+      };
+    }
+
+    function makeCurvePath(x1, y1, x2, y2, vertical) {
+      if (vertical) {
+        const midY = (y1 + y2) / 2;
+        return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${midY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      }
+      const dx = Math.abs(x2 - x1) * 0.52;
+      return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    }
+
+    function appendPath(d, className, strokeUrl) {
+      const p = document.createElementNS(SVG_NS, 'path');
+      p.setAttribute('d', d);
+      p.setAttribute('class', className);
+      if (strokeUrl) {
+        p.setAttribute('stroke', `url(#${strokeUrl})`);
+      }
+      pathsGroup.appendChild(p);
+      return p;
+    }
+
+    function renderDiagram() {
+      const cfg = SHOWCASE_MODES[activeModeKey] || SHOWCASE_MODES.outputs;
+      const rt = cfg.routing;
+
+      card.setAttribute('data-routing-mode', activeModeKey);
+      if (modeLabel) modeLabel.textContent = rt.badge;
+      if (mixMinusBadge) mixMinusBadge.hidden = !rt.showMixMinus;
+      if (captionEl) captionEl.textContent = rt.caption;
+
+      // Update active/inactive node styling
+      stage.querySelectorAll('[data-node]').forEach((nodeEl) => {
+        const key = nodeEl.getAttribute('data-node');
+        if (key === 'hub-banix') return;
+        nodeEl.classList.remove('is-active', 'is-active-cyan', 'is-active-emerald', 'is-blocked-rose');
+        const cls = rt.nodes[key];
+        if (cls) nodeEl.classList.add(cls);
+      });
+
+      const stageRect = stage.getBoundingClientRect();
+      if (stageRect.width < 10 || stageRect.height < 10) return;
+
+      svg.setAttribute('viewBox', `0 0 ${stageRect.width.toFixed(1)} ${stageRect.height.toFixed(1)}`);
+      pathsGroup.textContent = '';
+
+      const hubEl = stage.querySelector('[data-node="hub-banix"]');
+      if (!hubEl) return;
+      const hubRect = elRectRelative(hubEl, stageRect);
+      const isVertical = window.innerWidth <= 760;
+
+      const activeInMap = new Map(rt.inLinks.map((l) => [l.from, l]));
+      const activeOutMap = new Map(rt.outLinks.map((l) => [l.to, l]));
+
+      // 1. Source -> Hub paths
+      ALL_SOURCES.forEach((srcKey, idx) => {
+        const srcEl = stage.querySelector(`[data-node="${srcKey}"]`);
+        if (!srcEl) return;
+        const r = elRectRelative(srcEl, stageRect);
+
+        const x1 = isVertical ? r.cx : r.right;
+        const y1 = isVertical ? r.bottom : r.cy;
+        const x2 = isVertical ? hubRect.cx + (idx - 1.5) * 26 : hubRect.left;
+        const y2 = isVertical ? hubRect.top : hubRect.cy + (idx - 1.5) * 14;
+
+        const d = makeCurvePath(x1, y1, x2, y2, isVertical);
+        const link = activeInMap.get(srcKey);
+
+        if (link && link.active) {
+          appendPath(d, `rt-rail rt-rail-active-${link.tone}`);
+          if (!REDUCED_MOTION) {
+            const speedCls = idx % 2 === 0 ? 'rt-packet' : 'rt-packet rt-packet-alt';
+            appendPath(d, speedCls, `rt-grad-${link.tone}`);
+          }
+        } else {
+          appendPath(d, 'rt-rail');
+        }
+      });
+
+      // 2. Hub -> Output paths
+      ALL_OUTPUTS.forEach((outKey, idx) => {
+        const outEl = stage.querySelector(`[data-node="${outKey}"]`);
+        if (!outEl) return;
+        const r = elRectRelative(outEl, stageRect);
+
+        const x1 = isVertical ? hubRect.cx + (idx - 1.5) * 26 : hubRect.right;
+        const y1 = isVertical ? hubRect.bottom : hubRect.cy + (idx - 1.5) * 14;
+        const x2 = isVertical ? r.cx : r.left;
+        const y2 = isVertical ? r.top : r.cy;
+
+        const d = makeCurvePath(x1, y1, x2, y2, isVertical);
+        const link = activeOutMap.get(outKey);
+
+        if (link && link.active) {
+          appendPath(d, `rt-rail rt-rail-active-${link.tone}`);
+          if (!REDUCED_MOTION) {
+            const speedCls = idx % 2 === 0 ? 'rt-packet rt-packet-fast' : 'rt-packet rt-packet-alt';
+            appendPath(d, speedCls, `rt-grad-${link.tone}`);
+          }
+        } else {
+          appendPath(d, 'rt-rail');
+        }
+      });
+
+      // 3. P1 Mix-Minus Blocked rose dashed arc in For Nerds mode (Discord Chat -> Virtual Mic B1)
+      if (rt.showMixMinus) {
+        const chatEl = stage.querySelector('[data-node="src-chat"]');
+        const b1El = stage.querySelector('[data-node="out-b1"]');
+        if (chatEl && b1El) {
+          const cRect = elRectRelative(chatEl, stageRect);
+          const bRect = elRectRelative(b1El, stageRect);
+
+          if (!isVertical) {
+            const x1 = cRect.right;
+            const y1 = cRect.cy + 8;
+            const x2 = bRect.left;
+            const y2 = bRect.cy + 8;
+            const dipY = Math.max(cRect.bottom, bRect.bottom) + 18;
+            const midX = (x1 + x2) / 2;
+            const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${midX.toFixed(1)} ${dipY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+            appendPath(d, 'rt-rail-blocked');
+
+            // Small rose X lock marker at the curve vertex
+            const badgeY = (y1 + y2) * 0.25 + dipY * 0.5;
+            const g = document.createElementNS(SVG_NS, 'g');
+            const circle = document.createElementNS(SVG_NS, 'circle');
+            circle.setAttribute('cx', midX.toFixed(1));
+            circle.setAttribute('cy', badgeY.toFixed(1));
+            circle.setAttribute('r', '9');
+            circle.setAttribute('class', 'rt-block-badge-bg');
+            g.appendChild(circle);
+
+            const xPath = document.createElementNS(SVG_NS, 'path');
+            xPath.setAttribute(
+              'd',
+              `M ${(midX - 3.2).toFixed(1)} ${(badgeY - 3.2).toFixed(1)} L ${(midX + 3.2).toFixed(1)} ${(badgeY + 3.2).toFixed(1)} M ${(midX + 3.2).toFixed(1)} ${(badgeY - 3.2).toFixed(1)} L ${(midX - 3.2).toFixed(1)} ${(badgeY + 3.2).toFixed(1)}`,
+            );
+            xPath.setAttribute('class', 'rt-block-badge-x');
+            g.appendChild(xPath);
+            pathsGroup.appendChild(g);
+          }
+        }
+      }
+    }
+
+    updateRoutingMode = (modeKey) => {
+      activeModeKey = SHOWCASE_MODES[modeKey] ? modeKey : 'outputs';
+      renderDiagram();
+    };
+
+    renderDiagram();
+    window.addEventListener('resize', renderDiagram, { passive: true });
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(renderDiagram);
+      ro.observe(stage);
+    }
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(renderDiagram);
+    }
+    registerRefresh(renderDiagram);
+  }
+
+  // =========================================================================
+  // INTERACTIVE 3D-TILTING SHOWCASE + RACE-FREE MODE SWITCHER + HOTSPOTS
+  // =========================================================================
+  function initShowcase() {
+    const tabBar = document.querySelector('[data-showcase-tabs]');
+    const indicator = tabBar ? tabBar.querySelector('[data-showcase-pill]') : null;
+    const tabs = tabBar ? Array.from(tabBar.querySelectorAll('[data-mode]')) : [];
+    const viewport = document.querySelector('[data-stage-viewport]');
+    const shots = Array.from(document.querySelectorAll('[data-shot-mode]'));
+    const beacons = Array.from(document.querySelectorAll('[data-hotspot-mode]'));
+
+    const calloutIndexEl = document.querySelector('[data-callout-index]');
+    const calloutTitleEl = document.querySelector('[data-callout-title]');
+    const calloutTagEl = document.querySelector('[data-callout-tag]');
+    const calloutDescEl = document.querySelector('[data-callout-desc]');
+    const calloutButtons = Array.from(document.querySelectorAll('[data-callout-select]'));
+
+    if (!tabBar || !tabs.length) return;
+
+    let currentMode = 'outputs';
+    let currentHotspotIndex = 0;
+    let switchToken = 0;
+    let pendingSwapTimer = null;
+
+    const positionShowcasePill = createSlidingPillController(tabBar, indicator, () => {
+      return tabs.find((t) => t.classList.contains('is-active')) || tabs[0];
+    });
+
+    function selectHotspot(modeKey, hsIndex, shouldPulse = false) {
+      const cfg = SHOWCASE_MODES[modeKey];
+      if (!cfg) return;
+      const safeIndex = Math.max(0, Math.min(cfg.hotspots.length - 1, hsIndex));
+      currentHotspotIndex = safeIndex;
+      const item = cfg.hotspots[safeIndex];
+
+      if (calloutIndexEl) calloutIndexEl.textContent = `0${safeIndex + 1}`;
+      if (calloutTitleEl) calloutTitleEl.textContent = item.title;
+      if (calloutTagEl) calloutTagEl.textContent = cfg.label;
+      if (calloutDescEl) calloutDescEl.textContent = item.desc;
+
+      beacons.forEach((btn) => {
+        const sameMode = btn.getAttribute('data-hotspot-mode') === modeKey;
+        const idx = Number(btn.getAttribute('data-hotspot-index'));
+        const active = sameMode && idx === safeIndex;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+
+      calloutButtons.forEach((btn) => {
+        const idx = Number(btn.getAttribute('data-callout-select'));
+        const active = idx === safeIndex;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+        const lbl = btn.querySelector(`[data-callout-pill-label="${idx}"]`);
+        if (lbl && cfg.hotspots[idx]) {
+          lbl.textContent = cfg.hotspots[idx].title;
+        }
+      });
+
+      if (shouldPulse) {
+        pulseShader(0.45);
+      }
+    }
+
+    function selectMode(nextMode, shouldPulse = true) {
+      // Cancel any pending timer BEFORE any early return to guarantee zero race conditions
+      if (pendingSwapTimer) {
+        clearTimeout(pendingSwapTimer);
+        pendingSwapTimer = null;
+      }
+      if (!SHOWCASE_MODES[nextMode]) return;
+
+      const token = ++switchToken;
+      currentMode = nextMode;
+      const cfg = SHOWCASE_MODES[nextMode];
+
+      tabs.forEach((tab) => {
+        const active = tab.getAttribute('data-mode') === nextMode;
+        tab.classList.toggle('is-active', active);
+        tab.setAttribute('aria-selected', String(active));
+      });
+      positionShowcasePill();
+
+      if (viewport) {
+        viewport.setAttribute('aria-labelledby', cfg.tabId);
+      }
+
+      // Stacked instant opacity crossfade guarantees rapid <130ms clicks never mismatch
+      shots.forEach((img) => {
+        const match = img.getAttribute('data-shot-mode') === nextMode;
+        img.classList.toggle('is-active', match);
+      });
+
+      // Reveal only the 3 hotspots belonging to the active mode
+      beacons.forEach((btn) => {
+        const match = btn.getAttribute('data-hotspot-mode') === nextMode;
+        if (match) {
+          btn.hidden = false;
+        } else {
+          btn.classList.remove('is-visible', 'is-active');
+          btn.setAttribute('aria-pressed', 'false');
+          btn.hidden = true;
+        }
+      });
+
+      pendingSwapTimer = window.setTimeout(() => {
+        if (token !== switchToken) return;
+        beacons.forEach((btn) => {
+          if (btn.getAttribute('data-hotspot-mode') === nextMode) {
+            btn.classList.add('is-visible');
+          }
+        });
+        pendingSwapTimer = null;
+      }, 24);
+
+      selectHotspot(nextMode, 0, false);
+      updateRoutingMode(nextMode);
+
+      if (window.BanixAudioBus) {
+        window.BanixAudioBus.energy = cfg.shaderEnergy;
+        window.BanixAudioBus.scenario = nextMode;
+      }
+      if (shouldPulse) {
+        pulseShader(0.62);
+      }
+    }
+
+    tabs.forEach((tab, idx) => {
+      tab.addEventListener('click', () => {
+        selectMode(tab.getAttribute('data-mode'), true);
+      });
+      tab.addEventListener('keydown', (ev) => {
+        let nextIdx = -1;
+        if (ev.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+        else if (ev.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+        if (nextIdx >= 0) {
+          ev.preventDefault();
+          tabs[nextIdx].focus();
+          selectMode(tabs[nextIdx].getAttribute('data-mode'), true);
+        }
+      });
+    });
+
+    beacons.forEach((btn) => {
+      const activate = () => {
+        const mode = btn.getAttribute('data-hotspot-mode');
+        const idx = Number(btn.getAttribute('data-hotspot-index'));
+        if (mode === currentMode) {
+          selectHotspot(mode, idx, true);
+        }
+      };
+      btn.addEventListener('click', activate);
+      btn.addEventListener('focus', () => {
+        const mode = btn.getAttribute('data-hotspot-mode');
+        const idx = Number(btn.getAttribute('data-hotspot-index'));
+        if (mode === currentMode && idx !== currentHotspotIndex) {
+          selectHotspot(mode, idx, false);
+        }
+      });
+    });
+
+    calloutButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-callout-select'));
+        selectHotspot(currentMode, idx, true);
+      });
+    });
+
+    // Initialize default view cleanly
+    selectMode('outputs', false);
+  }
+
+  // =========================================================================
+  // SMOOTH DAMPED SPRING 3D PERSPECTIVE TILT + SPECULAR SHEEN
+  // =========================================================================
+  function initStage3DTilt() {
+    if (COARSE_POINTER || REDUCED_MOTION) return;
+    const wrap = document.querySelector('[data-stage-3d-wrap]');
+    const frame = document.querySelector('[data-stage-3d-frame]');
+    if (!wrap || !frame) return;
+
+    const MAX_TILT_DEG = 5.2;
+    let targetRx = 0;
+    let targetRy = 0;
+    let currentRx = 0;
+    let currentRy = 0;
+    let rafId = 0;
+    let hovering = false;
+
+    function tickTilt() {
+      currentRx += (targetRx - currentRx) * 0.11;
+      currentRy += (targetRy - currentRy) * 0.11;
+
+      const settled =
+        !hovering && Math.abs(currentRx) < 0.015 && Math.abs(currentRy) < 0.015;
+
+      if (settled) {
+        currentRx = 0;
+        currentRy = 0;
+        frame.style.transform = '';
+        rafId = 0;
+        return;
+      }
+
+      frame.style.transform = `perspective(1400px) rotateX(${currentRx.toFixed(3)}deg) rotateY(${currentRy.toFixed(3)}deg)`;
+      rafId = requestAnimationFrame(tickTilt);
+    }
+
+    function ensureTiltLoop() {
+      if (!rafId) {
+        rafId = requestAnimationFrame(tickTilt);
+      }
+    }
+
+    wrap.addEventListener(
+      'pointerenter',
+      (ev) => {
+        if (ev.pointerType === 'touch') return;
+        hovering = true;
+        frame.style.setProperty('--sheen-opacity', '1');
+        pulseShader(0.32);
+        ensureTiltLoop();
+      },
+      { passive: true },
+    );
+
+    wrap.addEventListener(
+      'pointermove',
+      (ev) => {
+        if (ev.pointerType === 'touch') return;
+        const rect = frame.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+
+        const nx = Math.max(-1, Math.min(1, ((ev.clientX - rect.left) / rect.width) * 2 - 1));
+        const ny = Math.max(-1, Math.min(1, ((ev.clientY - rect.top) / rect.height) * 2 - 1));
+
+        targetRy = nx * MAX_TILT_DEG;
+        targetRx = -ny * MAX_TILT_DEG;
+
+        const sheenX = ((ev.clientX - rect.left) / rect.width) * 100;
+        const sheenY = ((ev.clientY - rect.top) / rect.height) * 100;
+        frame.style.setProperty('--sheen-x', `${sheenX.toFixed(1)}%`);
+        frame.style.setProperty('--sheen-y', `${sheenY.toFixed(1)}%`);
+        frame.style.setProperty('--sheen-opacity', '1');
+
+        ensureTiltLoop();
+      },
+      { passive: true },
+    );
+
+    wrap.addEventListener(
+      'pointerleave',
+      () => {
+        hovering = false;
+        targetRx = 0;
+        targetRy = 0;
+        frame.style.setProperty('--sheen-opacity', '0');
+        ensureTiltLoop();
+      },
+      { passive: true },
+    );
+  }
+
+  // =========================================================================
+  // WINDOW-WIDE GLOWING CURSOR BORDERS, MAGNETIC BUTTONS & SCROLL REVEALS
+  // =========================================================================
   function initGlowCards() {
     if (COARSE_POINTER || REDUCED_MOTION) return;
     const cards = Array.from(document.querySelectorAll('[data-glow-card]'));
     if (!cards.length) return;
 
-    const PROXIMITY_PX = 150;
+    const PROXIMITY_PX = 160;
     let rafPending = false;
     let pointerX = -9999;
     let pointerY = -9999;
@@ -627,6 +930,8 @@
       return;
     }
 
+    document.documentElement.classList.add('js-ready');
+
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -643,879 +948,15 @@
   }
 
   // =========================================================================
-  // LIVE CONSOLE TACTILE FEEDBACK TOAST & METER PULSE
+  // ONE CLEAN BOTTOM-RIGHT CORNER BOOKMARK WIDGET + SHARE COPY
   // =========================================================================
-  let feedbackTimer = null;
-  let meterPulseTimer = null;
-
-  function showConsoleFeedback(message, tone = 'cyan') {
-    const pill = document.querySelector('[data-console-feedback]');
-    const textEl = document.querySelector('[data-console-feedback-text]');
-    if (pill && textEl) {
-      textEl.textContent = message;
-      pill.classList.remove('tone-emerald', 'tone-cyan', 'tone-amber', 'tone-rose', 'is-flashing');
-      if (tone === 'emerald' || tone === 'amber' || tone === 'rose') {
-        pill.classList.add(`tone-${tone}`);
-      }
-      // Force reflow so rapid clicks re-trigger subtle flash
-      void pill.offsetWidth;
-      pill.classList.add('is-flashing');
-
-      if (feedbackTimer) clearTimeout(feedbackTimer);
-      feedbackTimer = setTimeout(() => {
-        pill.classList.remove('is-flashing');
-      }, 2400);
-    }
-
-    const activeMeters = document.querySelectorAll('.console-panel.is-active [data-meter]');
-    activeMeters.forEach((el) => el.classList.add('is-meter-pulse'));
-    if (meterPulseTimer) clearTimeout(meterPulseTimer);
-    meterPulseTimer = setTimeout(() => {
-      document.querySelectorAll('[data-meter].is-meter-pulse').forEach((el) => {
-        el.classList.remove('is-meter-pulse');
-      });
-    }, 260);
-  }
-
-  // =========================================================================
-  // CONSOLE UI SYNC & INTERACTIONS
-  // =========================================================================
-  function updateOutputsUI() {
-    const activeCount = Object.values(state.devices).filter((d) => d.on).length;
-    const countEl = document.querySelector('[data-active-outputs-count]');
-    if (countEl) {
-      countEl.textContent = `${activeCount} of 4 outputs active`;
-    }
-
-    const masterLabel = document.querySelector('[data-master-vol-label]');
-    if (masterLabel) {
-      masterLabel.textContent = state.masterMuted ? 'Muted' : `${state.masterVol}%`;
-    }
-
-    const masterMuteBtn = document.querySelector('[data-master-mute]');
-    if (masterMuteBtn) {
-      masterMuteBtn.classList.toggle('is-muted', state.masterMuted);
-      masterMuteBtn.setAttribute('aria-pressed', String(state.masterMuted));
-      masterMuteBtn.textContent = state.masterMuted ? 'Muted' : 'Mute';
-    }
-
-    const delayLabel = document.querySelector('[data-sync-delay-label]');
-    if (delayLabel) delayLabel.textContent = `${state.syncDelayMs} ms`;
-
-    const phaseEl = document.querySelector('[data-phase-readout]');
-    const absOffset = Math.abs(state.syncDelayMs - BT_LATENCY_MS);
-    if (phaseEl) {
-      if (absOffset <= 3) {
-        phaseEl.textContent = 'Aligned (0 ms offset)';
-        phaseEl.classList.add('is-aligned');
-      } else {
-        phaseEl.textContent = `${absOffset} ms phase offset`;
-        phaseEl.classList.remove('is-aligned');
-      }
-    }
-
-    document.querySelectorAll('.preset-btn[data-sync-preset]').forEach((btn) => {
-      const val = Number(btn.getAttribute('data-sync-preset'));
-      btn.classList.toggle('is-selected', val === state.syncDelayMs);
-    });
-
-    demoAudio.syncParameters();
-  }
-
-  function updateMicAppsUI() {
-    const talkBtn = document.querySelector('[data-simulate-talk]');
-    const talkLabel = document.querySelector('[data-talk-label]');
-    const micLed = document.querySelector('[data-mic-led]');
-    const micStatus = document.querySelector('[data-mic-status]');
-    const micMuteBtn = document.querySelector('[data-mic-mute]');
-    const rnBtn = document.querySelector('[data-rnnoise-toggle]');
-    const duckStatus = document.querySelector('[data-duck-status]');
-
-    if (talkBtn) {
-      talkBtn.classList.toggle('is-talking', state.talking && !state.micMuted);
-      talkBtn.setAttribute('aria-pressed', String(state.talking));
-    }
-    if (talkLabel) {
-      talkLabel.textContent = state.talking ? 'Talking (click to stop)' : 'Simulate Talking';
-    }
-    if (micMuteBtn) {
-      micMuteBtn.classList.toggle('is-muted', state.micMuted);
-      micMuteBtn.setAttribute('aria-pressed', String(state.micMuted));
-      micMuteBtn.textContent = state.micMuted ? 'Mic Muted' : 'Mute Mic';
-    }
-    if (rnBtn) {
-      rnBtn.classList.toggle('is-engaged', state.rnnoise);
-      rnBtn.setAttribute('aria-pressed', String(state.rnnoise));
-    }
-    if (micLed && micStatus) {
-      if (state.micMuted) {
-        micLed.className = 'led-dot is-red';
-        micStatus.className = 'mono mic-state-label is-muted';
-        micStatus.textContent = 'Muted';
-      } else if (state.talking) {
-        micLed.className = 'led-dot is-active';
-        micStatus.className = 'mono mic-state-label is-live';
-        micStatus.textContent = state.rnnoise ? 'Voice active (RNNoise)' : 'Voice active (Raw)';
-      } else {
-        micLed.className = 'led-dot';
-        micStatus.className = 'mono mic-state-label';
-        micStatus.textContent = 'Standby';
-      }
-    }
-
-    if (duckStatus) {
-      const anyLive = Object.values(state.apps).some((a) => a.live);
-      if (!state.autoDuckOn) {
-        duckStatus.textContent = 'Off';
-        duckStatus.classList.remove('is-ducking');
-      } else if (state.talking && !state.micMuted && anyLive) {
-        duckStatus.textContent = `Ducking ${state.duckDb} dB`;
-        duckStatus.classList.add('is-ducking');
-      } else {
-        duckStatus.textContent = `Ready (${state.duckDb} dB)`;
-        duckStatus.classList.remove('is-ducking');
-      }
-    }
-
-    document.querySelectorAll('[data-duck-preset]').forEach((btn) => {
-      const val = Number(btn.getAttribute('data-duck-preset'));
-      btn.classList.toggle('is-selected', val === state.duckDb);
-    });
-
-    document.querySelectorAll('[data-app-id]').forEach((row) => {
-      const id = row.getAttribute('data-app-id');
-      const app = state.apps[id];
-      if (!app) return;
-
-      row.classList.toggle('is-live', app.live);
-      const sendBtn = row.querySelector('[data-app-send]');
-      const led = row.querySelector('[data-app-led]');
-      if (sendBtn) {
-        sendBtn.classList.toggle('is-live', app.live);
-        sendBtn.setAttribute('aria-pressed', String(app.live));
-        sendBtn.textContent = app.live ? 'Live on Mic' : 'Send to Mic';
-      }
-      if (led) {
-        led.className = app.live ? (app.isVoiceApp ? 'led-dot is-amber' : 'led-dot is-active') : 'led-dot';
-      }
-    });
-
-    demoAudio.syncParameters();
-  }
-
-  function formatDb(val) {
-    if (val <= -59.5) return '-∞ dB';
-    const prefix = val >= 0 ? '+' : '';
-    return `${prefix}${val.toFixed(1)} dB`;
-  }
-
-  function updateStudioUI() {
-    const anySolo = Object.values(state.channels).some((c) => c.solo);
-    document.querySelectorAll('[data-channel]').forEach((strip) => {
-      const key = strip.getAttribute('data-channel');
-      const ch = state.channels[key];
-      if (!ch) return;
-
-      const effectiveMuted = ch.mute || (anySolo && !ch.solo);
-      strip.classList.toggle('is-muted-strip', effectiveMuted);
-
-      const dbEl = strip.querySelector('[data-strip-db]');
-      if (dbEl) dbEl.textContent = formatDb(ch.db);
-
-      const soloBtn = strip.querySelector('[data-strip-solo]');
-      if (soloBtn) {
-        soloBtn.classList.toggle('is-solo', ch.solo);
-        soloBtn.setAttribute('aria-pressed', String(ch.solo));
-      }
-
-      const muteBtn = strip.querySelector('[data-strip-mute]');
-      if (muteBtn) {
-        muteBtn.classList.toggle('is-muted', ch.mute);
-        muteBtn.setAttribute('aria-pressed', String(ch.mute));
-      }
-
-      strip.querySelectorAll('[data-bus]').forEach((pill) => {
-        const bus = pill.getAttribute('data-bus');
-        if (ch.b1Locked && bus === 'B1') return;
-        const active = Boolean(ch.buses[bus]);
-        pill.setAttribute('aria-pressed', String(active));
-        if (bus === 'B1') {
-          pill.classList.toggle('is-routed-b1', active);
-        } else {
-          pill.classList.toggle('is-routed', active);
-        }
-      });
-    });
-
-    demoAudio.syncParameters();
-  }
-
-  function initConsoleInteractions() {
-    // Initialize range fill tracks for every slider
-    document.querySelectorAll('input[type="range"]').forEach((input) => {
-      syncRangeFill(input);
-      input.addEventListener('input', () => syncRangeFill(input));
-    });
-
-    // 1. Animated Sliding Pill Scenario Tabs
-    const tabBar = document.querySelector('[data-scenario-tabs]');
-    if (tabBar) {
-      const tabs = Array.from(tabBar.querySelectorAll('[data-scenario]'));
-      const panels = Array.from(document.querySelectorAll('[data-panel]'));
-
-      initSlidingPillTabs(tabBar, tabs);
-
-      const scenarioNames = {
-        outputs: 'Movie Night: Multi-Output sync console',
-        'mic-apps': 'Valorant Lobby: App-to-Mic & Auto-Duck',
-        studio: 'Mix-Minus Studio: 5-channel dB mixer',
-      };
-
-      const selectScenario = (targetKey) => {
-        state.scenario = targetKey;
-        tabs.forEach((tab) => {
-          const active = tab.getAttribute('data-scenario') === targetKey;
-          tab.classList.toggle('is-active', active);
-          tab.setAttribute('aria-selected', String(active));
-        });
-        panels.forEach((panel) => {
-          const active = panel.getAttribute('data-panel') === targetKey;
-          panel.hidden = !active;
-          panel.classList.toggle('is-active', active);
-        });
-        refreshSlidingPill();
-        pulseShader(0.45);
-        showConsoleFeedback(scenarioNames[targetKey] || 'Console view updated', 'cyan');
-        if (window.BanixAudioBus) {
-          window.BanixAudioBus.scenario = targetKey;
-        }
-        demoAudio.syncParameters();
-      };
-
-      tabs.forEach((tab, idx) => {
-        tab.addEventListener('click', () => selectScenario(tab.getAttribute('data-scenario')));
-        tab.addEventListener('keydown', (ev) => {
-          let next = -1;
-          if (ev.key === 'ArrowRight') next = (idx + 1) % tabs.length;
-          else if (ev.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
-          if (next >= 0) {
-            ev.preventDefault();
-            tabs[next].focus();
-            selectScenario(tabs[next].getAttribute('data-scenario'));
-          }
-        });
-      });
-    }
-
-    // 2. Demo Web Audio Toggle (synchronized across Console Bezel + Corner Audio Dock)
-    const audioButtons = Array.from(document.querySelectorAll('[data-audio-toggle]'));
-    const audioLabels = Array.from(document.querySelectorAll('[data-audio-label]'));
-    const cornerAudioLabels = Array.from(document.querySelectorAll('[data-corner-audio-label]'));
-    const cornerAudioDock = document.getElementById('corner-audio-dock');
-
-    const syncAudioButtonsUI = () => {
-      audioButtons.forEach((btn) => {
-        btn.classList.toggle('is-playing', state.demoPlaying);
-        btn.setAttribute('aria-pressed', String(state.demoPlaying));
-      });
-      audioLabels.forEach((el) => {
-        el.textContent = state.demoPlaying ? 'Stop demo audio' : 'Listen to demo';
-      });
-      cornerAudioLabels.forEach((el) => {
-        el.textContent = state.demoPlaying ? 'Stop Sound' : 'Demo Sound';
-      });
-      if (cornerAudioDock) {
-        cornerAudioDock.classList.toggle('is-playing', state.demoPlaying);
-      }
-      if (window.BanixAudioBus) {
-        window.BanixAudioBus.demoPlaying = state.demoPlaying;
-      }
-    };
-
-    const toggleDemoAudio = async () => {
-      if (!state.demoPlaying) {
-        const started = await demoAudio.start();
-        state.demoPlaying = Boolean(started);
-        if (state.demoPlaying) {
-          pulseShader(0.85);
-          showConsoleFeedback('Demo audio playing', 'emerald');
-        } else {
-          showConsoleFeedback('Browser audio blocked · click again to unmute', 'amber');
-        }
-      } else {
-        demoAudio.stop();
-        state.demoPlaying = false;
-        showConsoleFeedback('Demo audio stopped', 'cyan');
-      }
-      syncAudioButtonsUI();
-    };
-
-    audioButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        void toggleDemoAudio();
-      });
-    });
-
-    // 3. Scenario 1 Controls (Master, Sync Delay, Devices, 2% Win Warning)
-    const masterVolSlider = document.querySelector('[data-master-vol]');
-    if (masterVolSlider) {
-      masterVolSlider.addEventListener('input', () => {
-        state.masterVol = Number(masterVolSlider.value);
-        if (state.masterMuted && state.masterVol > 0) state.masterMuted = false;
-        pulseShader(0.35);
-        updateOutputsUI();
-        showConsoleFeedback(`Master volume set to ${state.masterVol}%`, 'cyan');
-      });
-    }
-
-    const masterMuteBtn = document.querySelector('[data-master-mute]');
-    if (masterMuteBtn) {
-      masterMuteBtn.addEventListener('click', () => {
-        state.masterMuted = !state.masterMuted;
-        pulseShader(0.3);
-        updateOutputsUI();
-        showConsoleFeedback(state.masterMuted ? 'Master output muted' : `Master output unmuted (${state.masterVol}%)`, state.masterMuted ? 'rose' : 'emerald');
-      });
-    }
-
-    const syncSlider = document.querySelector('[data-sync-delay]');
-    if (syncSlider) {
-      syncSlider.addEventListener('input', () => {
-        let val = Number(syncSlider.value);
-        const locked = Math.abs(val - BT_LATENCY_MS) <= 3;
-        if (locked) {
-          val = BT_LATENCY_MS;
-          syncSlider.value = String(val);
-          syncRangeFill(syncSlider);
-          pulseShader(0.7);
-        } else {
-          pulseShader(0.28);
-        }
-        state.syncDelayMs = val;
-        updateOutputsUI();
-        if (locked) {
-          showConsoleFeedback('Bluetooth & speakers phase-locked at 160 ms', 'emerald');
-        } else {
-          showConsoleFeedback(`Wired sync delay set to ${val} ms`, 'cyan');
-        }
-      });
-    }
-
-    document.querySelectorAll('[data-sync-preset]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.syncDelayMs = Number(btn.getAttribute('data-sync-preset'));
-        if (syncSlider) {
-          syncSlider.value = String(state.syncDelayMs);
-          syncRangeFill(syncSlider);
-        }
-        const locked = Math.abs(state.syncDelayMs - BT_LATENCY_MS) <= 3;
-        pulseShader(locked ? 0.78 : 0.42);
-        updateOutputsUI();
-        if (locked) {
-          showConsoleFeedback('Bluetooth & speakers phase-locked at 160 ms', 'emerald');
-        } else {
-          showConsoleFeedback(`Wired sync delay preset: ${state.syncDelayMs} ms`, 'cyan');
-        }
-      });
-    });
-
-    document.querySelectorAll('[data-device-id]').forEach((row) => {
-      const id = row.getAttribute('data-device-id');
-      const dev = state.devices[id];
-      if (!dev) return;
-
-      const deviceNameEl = row.querySelector('.device-name');
-      const deviceName = deviceNameEl ? deviceNameEl.textContent.trim() : id;
-      const toggleBtn = row.querySelector('[data-device-toggle]');
-      const volSlider = row.querySelector('[data-device-vol]');
-      const volLabel = row.querySelector('[data-device-vol-label]');
-      const muteBtn = row.querySelector('[data-device-mute]');
-      const fixBtn = row.querySelector('[data-fix-win-vol]');
-      const warnBox = row.querySelector('[data-win-warning]');
-      const subText = row.querySelector('[data-device-sub]');
-
-      if (toggleBtn) {
-        toggleBtn.addEventListener('click', () => {
-          dev.on = !dev.on;
-          toggleBtn.setAttribute('aria-checked', String(dev.on));
-          row.classList.toggle('is-on', dev.on);
-          pulseShader(0.42);
-          updateOutputsUI();
-          showConsoleFeedback(`${deviceName} ${dev.on ? 'enabled' : 'disabled'}`, dev.on ? 'emerald' : 'cyan');
-        });
-      }
-
-      if (volSlider) {
-        volSlider.addEventListener('input', () => {
-          dev.vol = Number(volSlider.value);
-          if (volLabel) volLabel.textContent = `${dev.vol}%`;
-          if (dev.muted && dev.vol > 0) {
-            dev.muted = false;
-            if (muteBtn) {
-              muteBtn.classList.remove('is-muted');
-              muteBtn.setAttribute('aria-pressed', 'false');
-              muteBtn.textContent = 'Mute';
-            }
-          }
-          pulseShader(0.25);
-          demoAudio.syncParameters();
-          showConsoleFeedback(`${deviceName} level ${dev.vol}%`, 'cyan');
-        });
-      }
-
-      if (muteBtn) {
-        muteBtn.addEventListener('click', () => {
-          dev.muted = !dev.muted;
-          muteBtn.classList.toggle('is-muted', dev.muted);
-          muteBtn.setAttribute('aria-pressed', String(dev.muted));
-          muteBtn.textContent = dev.muted ? 'Muted' : 'Mute';
-          pulseShader(0.28);
-          demoAudio.syncParameters();
-          showConsoleFeedback(`${deviceName} ${dev.muted ? 'muted' : 'unmuted'}`, dev.muted ? 'rose' : 'emerald');
-        });
-      }
-
-      if (fixBtn && warnBox) {
-        fixBtn.addEventListener('click', () => {
-          dev.winLow = false;
-          dev.vol = 80;
-          if (volSlider) {
-            volSlider.value = '80';
-            syncRangeFill(volSlider);
-          }
-          if (volLabel) volLabel.textContent = '80%';
-          warnBox.hidden = true;
-          row.classList.remove('has-warning');
-          if (subText) subText.textContent = 'Windows volume restored to 80%, full output active';
-          pulseShader(0.72);
-          demoAudio.syncParameters();
-          showConsoleFeedback('Speaker volume restored to 80%', 'emerald');
-        });
-      }
-    });
-
-    // 4. Scenario 2 Controls (Voice Clarity, Mute Mic, Simulate Talking, Auto-Duck, Apps, Kill All)
-    const rnBtn = document.querySelector('[data-rnnoise-toggle]');
-    if (rnBtn) {
-      rnBtn.addEventListener('click', () => {
-        state.rnnoise = !state.rnnoise;
-        pulseShader(0.32);
-        updateMicAppsUI();
-        showConsoleFeedback(state.rnnoise ? 'RNNoise voice clarity enabled' : 'RNNoise bypassed (raw mic)', state.rnnoise ? 'emerald' : 'amber');
-      });
-    }
-
-    const micMuteBtn = document.querySelector('[data-mic-mute]');
-    if (micMuteBtn) {
-      micMuteBtn.addEventListener('click', () => {
-        state.micMuted = !state.micMuted;
-        pulseShader(0.32);
-        updateMicAppsUI();
-        showConsoleFeedback(state.micMuted ? 'Microphone muted' : 'Microphone live', state.micMuted ? 'rose' : 'emerald');
-      });
-    }
-
-    const talkBtn = document.querySelector('[data-simulate-talk]');
-    if (talkBtn) {
-      talkBtn.addEventListener('click', () => {
-        if (state.micMuted) state.micMuted = false;
-        state.talking = !state.talking;
-        pulseShader(state.talking ? 0.9 : 0.3);
-        updateMicAppsUI();
-        const anyLive = Object.values(state.apps).some((a) => a.live);
-        if (state.talking && state.autoDuckOn && anyLive) {
-          showConsoleFeedback(`Auto-Duck active (${state.duckDb} dB)`, 'emerald');
-        } else if (state.talking) {
-          showConsoleFeedback(state.rnnoise ? 'Voice active (RNNoise)' : 'Voice active (Raw)', 'emerald');
-        } else {
-          showConsoleFeedback('Voice standby · app gain restored', 'cyan');
-        }
-      });
-    }
-
-    const autoDuckSwitch = document.querySelector('[data-autoduck-toggle]');
-    if (autoDuckSwitch) {
-      autoDuckSwitch.addEventListener('click', () => {
-        state.autoDuckOn = !state.autoDuckOn;
-        autoDuckSwitch.setAttribute('aria-checked', String(state.autoDuckOn));
-        pulseShader(0.32);
-        updateMicAppsUI();
-        showConsoleFeedback(state.autoDuckOn ? `Auto-Duck enabled (${state.duckDb} dB)` : 'Auto-Duck turned off', state.autoDuckOn ? 'emerald' : 'amber');
-      });
-    }
-
-    document.querySelectorAll('[data-duck-preset]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.duckDb = Number(btn.getAttribute('data-duck-preset'));
-        pulseShader(0.36);
-        updateMicAppsUI();
-        showConsoleFeedback(`Auto-Duck reduction set to ${state.duckDb} dB`, 'cyan');
-      });
-    });
-
-    const killAllBtn = document.querySelector('[data-kill-all-mic]');
-    if (killAllBtn) {
-      killAllBtn.addEventListener('click', () => {
-        Object.values(state.apps).forEach((app) => {
-          app.live = false;
-        });
-        pulseShader(0.65);
-        updateMicAppsUI();
-        showConsoleFeedback('All app sends cut from Virtual Mic', 'rose');
-      });
-    }
-
-    document.querySelectorAll('[data-app-id]').forEach((row) => {
-      const id = row.getAttribute('data-app-id');
-      const app = state.apps[id];
-      if (!app) return;
-
-      const appTitleEl = row.querySelector('.app-title');
-      const appName = appTitleEl ? appTitleEl.textContent.trim() : id;
-      const sendBtn = row.querySelector('[data-app-send]');
-      const volSlider = row.querySelector('[data-app-vol]');
-      const volLabel = row.querySelector('[data-app-vol-label]');
-
-      if (sendBtn) {
-        sendBtn.addEventListener('click', () => {
-          app.live = !app.live;
-          pulseShader(0.5);
-          updateMicAppsUI();
-          if (app.live && app.isVoiceApp) {
-            showConsoleFeedback(`${appName} routed to Mic (watch for echo)`, 'amber');
-          } else {
-            showConsoleFeedback(app.live ? `${appName} live on Virtual Mic` : `${appName} removed from Mic`, app.live ? 'emerald' : 'cyan');
-          }
-        });
-      }
-
-      if (volSlider) {
-        volSlider.addEventListener('input', () => {
-          app.vol = Number(volSlider.value);
-          if (volLabel) volLabel.textContent = `${app.vol}%`;
-          pulseShader(0.24);
-          demoAudio.syncParameters();
-          showConsoleFeedback(`${appName} send gain ${app.vol}%`, 'cyan');
-        });
-      }
-    });
-
-    // 5. Scenario 3 Controls (Calibrated Studio Faders, Solo/Mute, Bus Matrix, P1 Mix-Minus Lock)
-    const mixMinusBanner = document.querySelector('[data-mix-minus-banner]');
-    let lockFlashTimer = null;
-
-    document.querySelectorAll('[data-channel]').forEach((strip) => {
-      const key = strip.getAttribute('data-channel');
-      const ch = state.channels[key];
-      if (!ch) return;
-
-      const stripNameEl = strip.querySelector('.strip-name');
-      const chName = stripNameEl ? stripNameEl.textContent.trim() : key;
-      const fader = strip.querySelector('[data-strip-fader]');
-      const soloBtn = strip.querySelector('[data-strip-solo]');
-      const muteBtn = strip.querySelector('[data-strip-mute]');
-
-      if (fader) {
-        fader.addEventListener('input', () => {
-          ch.db = Number(fader.value);
-          pulseShader(0.32);
-          updateStudioUI();
-          showConsoleFeedback(`${chName} fader ${formatDb(ch.db)}`, 'cyan');
-        });
-      }
-
-      if (soloBtn) {
-        soloBtn.addEventListener('click', () => {
-          ch.solo = !ch.solo;
-          pulseShader(0.35);
-          updateStudioUI();
-          showConsoleFeedback(`${chName} solo ${ch.solo ? 'engaged' : 'released'}`, ch.solo ? 'amber' : 'cyan');
-        });
-      }
-
-      if (muteBtn) {
-        muteBtn.addEventListener('click', () => {
-          ch.mute = !ch.mute;
-          pulseShader(0.35);
-          updateStudioUI();
-          showConsoleFeedback(`${chName} ${ch.mute ? 'muted' : 'unmuted'}`, ch.mute ? 'rose' : 'emerald');
-        });
-      }
-
-      strip.querySelectorAll('[data-bus]').forEach((pill) => {
-        const bus = pill.getAttribute('data-bus');
-        pill.addEventListener('click', () => {
-          if (ch.b1Locked && bus === 'B1') {
-            if (mixMinusBanner) mixMinusBanner.hidden = false;
-            pill.classList.add('is-locked-flash');
-            pulseShader(0.75);
-            showConsoleFeedback('Chat → B1 blocked by Mix-Minus', 'rose');
-            if (lockFlashTimer) clearTimeout(lockFlashTimer);
-            lockFlashTimer = setTimeout(() => {
-              pill.classList.remove('is-locked-flash');
-            }, 900);
-            return;
-          }
-          ch.buses[bus] = !ch.buses[bus];
-          pulseShader(0.36);
-          updateStudioUI();
-          showConsoleFeedback(
-            `${chName} ${ch.buses[bus] ? 'routed to' : 'unrouted from'} ${bus}`,
-            bus === 'B1' && ch.buses[bus] ? 'emerald' : 'cyan',
-          );
-        });
-      });
-    });
-
-    updateOutputsUI();
-    updateMicAppsUI();
-    updateStudioUI();
-  }
-
-  // =========================================================================
-  // 30 FPS LIVE METERING & SIGNAL ANIMATION LOOP
-  // =========================================================================
-  function startMeterLoop() {
-    const masterDbEl = document.querySelector('[data-master-db]');
-    const micDbEl = document.querySelector('[data-mic-db]');
-    const cpuEl = document.querySelector('[data-cpu-readout]');
-    const cornerBars = Array.from(document.querySelectorAll('[data-corner-bar]'));
-
-    let lastFrame = 0;
-    const FRAME_INTERVAL = 1000 / 30;
-
-    function tick(now) {
-      requestAnimationFrame(tick);
-      if (document.hidden) return;
-      if (now - lastFrame < FRAME_INTERVAL) return;
-      lastFrame = now;
-
-      const t = now * 0.001;
-
-      const beatPulse = Math.pow(Math.max(0, Math.sin(t * Math.PI * 1.47)), 3);
-      const chordSwell = 0.5 + 0.5 * Math.sin(t * 2.1 + 0.4);
-      const musicEnv = Math.min(0.92, 0.34 + beatPulse * 0.44 + chordSwell * 0.14);
-
-      const voiceSyllable = 0.5 + 0.3 * Math.sin(t * 14.5) + 0.2 * Math.sin(t * 23.0 + 1.1);
-      const voiceEnv =
-        state.talking && !state.micMuted ? Math.max(0.28, Math.min(0.94, 0.48 + voiceSyllable * 0.44)) : 0;
-
-      // Scenario 1 meters & phase scope
-      const masterScale = state.masterMuted ? 0 : state.masterVol / 100;
-      let maxOut = 0;
-      Object.entries(state.devices).forEach(([id, dev]) => {
-        let lvl = 0;
-        if (dev.on && !dev.muted && masterScale > 0) {
-          const winFactor = dev.winLow ? 0.06 : 1.0;
-          const jitter = 0.94 + 0.06 * Math.sin(t * 7.3 + id.length);
-          lvl = musicEnv * masterScale * (dev.vol / 100) * winFactor * jitter;
-        }
-        if (lvl > maxOut) maxOut = lvl;
-        setMeterValue(`dev-${id}`, lvl);
-      });
-      setMeterValue('master', maxOut);
-      if (state.scenario === 'outputs') {
-        drawPhaseScope(REDUCED_MOTION ? 0 : t, maxOut);
-      }
-
-      // Scenario 2 meters
-      const noiseFloor = state.micMuted ? 0 : state.rnnoise ? 0.025 : 0.14 + 0.04 * Math.sin(t * 19);
-      const micLvl = Math.max(noiseFloor, voiceEnv);
-      setMeterValue('mic-voice', micLvl);
-      if (micDbEl) {
-        const micDb = micLvl <= 0.005 ? -60 : -56 + micLvl * 52;
-        micDbEl.textContent = `${micDb.toFixed(1)} dB`;
-      }
-
-      const duckLinear =
-        state.talking && !state.micMuted && state.autoDuckOn ? Math.pow(10, state.duckDb / 20) : 1.0;
-
-      let maxApp = 0;
-      Object.entries(state.apps).forEach(([id, app]) => {
-        let lvl = 0;
-        if (app.live) {
-          const appPattern =
-            id === 'soundpad'
-              ? Math.pow(Math.max(0, Math.sin(t * 3.8)), 4) * 0.85
-              : musicEnv * (0.88 + 0.12 * Math.sin(t * 4.2 + id.length));
-          lvl = appPattern * (app.vol / 100) * duckLinear;
-        }
-        if (lvl > maxApp) maxApp = lvl;
-        setMeterValue(`app-${id}`, lvl);
-      });
-
-      // Scenario 3 studio strip meters
-      const anySolo = Object.values(state.channels).some((c) => c.solo);
-      let maxStrip = 0;
-      Object.entries(state.channels).forEach(([key, ch]) => {
-        const audible = !ch.mute && (!anySolo || ch.solo);
-        let lvl = 0;
-        if (audible && ch.db > -59.5) {
-          const faderLinear = Math.min(1.35, Math.pow(10, ch.db / 20));
-          let baseSrc = musicEnv * 0.72;
-          if (key === 'mic') baseSrc = 0.24 + 0.22 * Math.abs(Math.sin(t * 3.1));
-          else if (key === 'chat') baseSrc = 0.2 + 0.35 * Math.pow(Math.max(0, Math.sin(t * 2.4 + 1.5)), 2);
-          else if (key === 'game') baseSrc = 0.42 + 0.34 * Math.abs(Math.sin(t * 5.1));
-          lvl = Math.min(1, baseSrc * faderLinear);
-        }
-        if (lvl > maxStrip) maxStrip = lvl;
-        setMeterValue(`strip-${key}`, lvl);
-      });
-
-      const activePeak =
-        state.scenario === 'outputs' ? maxOut : state.scenario === 'mic-apps' ? Math.max(micLvl, maxApp) : maxStrip;
-
-      if (masterDbEl) {
-        if (activePeak <= 0.01) {
-          masterDbEl.textContent = '-∞ dB';
-        } else {
-          const db = -48 + activePeak * 44;
-          masterDbEl.textContent = `${db.toFixed(1)} dB`;
-        }
-      }
-
-      if (cpuEl && Math.floor(t * 2) % 3 === 0) {
-        const activeStreams = Object.values(state.devices).filter((d) => d.on).length;
-        const cpuVal = 0.38 + activeStreams * 0.025 + (state.demoPlaying ? 0.04 : 0);
-        cpuEl.textContent = `${cpuVal.toFixed(2)}% CPU`;
-      }
-
-      // Animate bottom-left Corner Audio Dock 5-bar mini spectrum
-      if (cornerBars.length && !REDUCED_MOTION) {
-        cornerBars.forEach((bar, i) => {
-          const wave = 0.5 + 0.5 * Math.sin(t * (state.demoPlaying ? 7.8 : 2.2) + i * 1.15);
-          const scale = state.demoPlaying
-            ? Math.max(0.22, Math.min(1, 0.25 + activePeak * 0.65 * (0.45 + wave * 0.75)))
-            : 0.22 + wave * 0.24;
-          bar.style.transform = `scaleY(${scale.toFixed(3)})`;
-        });
-      }
-
-      // Feed live acoustic energy into the WebGL background shader
-      if (window.BanixAudioBus) {
-        window.BanixAudioBus.energy = state.demoPlaying ? activePeak * 1.15 : activePeak * 0.48;
-        window.BanixAudioBus.talking = state.scenario === 'mic-apps' ? voiceEnv : 0;
-        window.BanixAudioBus.phaseOffsetNorm = Math.min(1, Math.abs(state.syncDelayMs - BT_LATENCY_MS) / 220);
-      }
-    }
-
-    requestAnimationFrame(tick);
-  }
-
-  // =========================================================================
-  // NAVBAR, CORNER BOOKMARKS HUD, SHARE COPY & GITHUB RELEASES HYDRATION
-  // =========================================================================
-  function initNavbar() {
-    const topbar = document.querySelector('[data-topbar]');
-    if (topbar) {
-      const syncScroll = () => topbar.classList.toggle('is-scrolled', window.scrollY > 14);
-      syncScroll();
-      window.addEventListener('scroll', syncScroll, { passive: true });
-    }
-
-    const toggleBtn = document.querySelector('[data-mobile-toggle]');
-    const drawer = document.getElementById('mobile-nav-drawer');
-    if (toggleBtn && drawer) {
-      const setOpen = (open) => {
-        toggleBtn.setAttribute('aria-expanded', String(open));
-        drawer.hidden = !open;
-      };
-      toggleBtn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        setOpen(drawer.hidden);
-      });
-      drawer.querySelectorAll('[data-mobile-link]').forEach((link) => {
-        link.addEventListener('click', () => setOpen(false));
-      });
-      document.addEventListener('click', (ev) => {
-        if (!drawer.hidden && !drawer.contains(ev.target) && !toggleBtn.contains(ev.target)) {
-          setOpen(false);
-        }
-      });
-      document.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Escape' && !drawer.hidden) setOpen(false);
-      });
-      window.addEventListener('resize', () => {
-        if (!drawer.hidden && window.innerWidth >= 900) {
-          setOpen(false);
-        }
-      });
-    }
-  }
-
-  function initCornerBookmarks() {
-    const bookmarkLinks = Array.from(document.querySelectorAll('[data-bookmark-target]'));
-    const topBtn = document.querySelector('[data-scroll-top]');
-
-    if (topBtn) {
-      topBtn.addEventListener('click', () => {
-        window.scrollTo({ top: 0, behavior: REDUCED_MOTION ? 'auto' : 'smooth' });
-      });
-    }
-
-    if (!bookmarkLinks.length) return;
-
-    const sectionIds = bookmarkLinks.map((link) => link.getAttribute('data-bookmark-target')).filter(Boolean);
-    const sections = sectionIds.map((id) => document.getElementById(id)).filter(Boolean);
-    if (!sections.length) return;
-
-    const setActiveBookmark = (activeId) => {
-      bookmarkLinks.forEach((link) => {
-        const isCurrent = link.getAttribute('data-bookmark-target') === activeId;
-        link.classList.toggle('is-active', isCurrent);
-        if (isCurrent) {
-          link.setAttribute('aria-current', 'location');
-        } else {
-          link.removeAttribute('aria-current');
-        }
-      });
-    };
-
-    if (typeof IntersectionObserver !== 'undefined') {
-      const visibleRatios = new Map();
-      const observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            visibleRatios.set(entry.target.id, entry.isIntersecting ? entry.intersectionRatio : 0);
-          });
-
-          let bestId = '';
-          let bestRatio = 0;
-          sections.forEach((sec) => {
-            const ratio = visibleRatios.get(sec.id) || 0;
-            if (ratio > bestRatio) {
-              bestRatio = ratio;
-              bestId = sec.id;
-            }
-          });
-          if (bestId) setActiveBookmark(bestId);
-        },
-        { rootMargin: '-18% 0px -42% 0px', threshold: [0, 0.15, 0.35, 0.6, 0.9] },
-      );
-
-      sections.forEach((sec) => observer.observe(sec));
-    }
-
-    // Ensure "Get" highlights reliably when scrolled to the very bottom
-    window.addEventListener(
-      'scroll',
-      () => {
-        if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40) {
-          setActiveBookmark('download');
-        }
-      },
-      { passive: true },
-    );
-  }
-
   function initShareCopy() {
     const buttons = Array.from(document.querySelectorAll('[data-copy-share]'));
     if (!buttons.length) return;
 
     buttons.forEach((btn) => {
       const label = btn.querySelector('[data-copy-share-label]');
-      const defaultText = label ? label.textContent || 'Copy link for friends' : '';
-      const isCompact = btn.hasAttribute('data-copy-share-compact');
+      const defaultText = label ? label.textContent || 'Copy link' : '';
       let timer = null;
 
       btn.addEventListener('click', async () => {
@@ -1531,7 +972,7 @@
           tmp.remove();
         }
         btn.classList.add('is-copied');
-        if (label) label.textContent = isCompact ? 'Copied' : 'Link copied!';
+        if (label) label.textContent = 'Copied!';
         pulseShader(0.55);
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => {
@@ -1542,6 +983,73 @@
     });
   }
 
+  function initCornerBookmark() {
+    const saveBtn = document.querySelector('[data-save-bookmark]');
+    const saveLabel = document.querySelector('[data-bookmark-label]');
+    const toast = document.querySelector('[data-bookmark-toast]');
+    const topBtn = document.querySelector('[data-scroll-top]');
+
+    // Saved bookmark toggle persisted in localStorage + OS-aware Ctrl+D / Cmd+D tooltip
+    if (saveBtn) {
+      let saved = false;
+      try {
+        saved = window.localStorage.getItem(BOOKMARK_STORAGE_KEY) === '1';
+      } catch {
+        saved = false;
+      }
+
+      const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+      const shortcutHint = isMac ? 'Press \u2318D to bookmark' : 'Press Ctrl+D to bookmark';
+      let toastTimer = null;
+
+      const syncBookmarkUI = () => {
+        saveBtn.classList.toggle('is-bookmarked', saved);
+        saveBtn.setAttribute('aria-pressed', String(saved));
+        if (saveLabel) {
+          saveLabel.textContent = saved ? 'Bookmarked' : 'Bookmark';
+        }
+      };
+
+      syncBookmarkUI();
+
+      saveBtn.addEventListener('click', () => {
+        saved = !saved;
+        try {
+          if (saved) window.localStorage.setItem(BOOKMARK_STORAGE_KEY, '1');
+          else window.localStorage.removeItem(BOOKMARK_STORAGE_KEY);
+        } catch {
+          // Ignore storage restrictions in private browsing
+        }
+        syncBookmarkUI();
+        pulseShader(0.5);
+
+        if (toast) {
+          toast.textContent = saved ? `Saved · ${shortcutHint}` : 'Bookmark cleared';
+          toast.hidden = false;
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => {
+            toast.hidden = true;
+          }, 2800);
+        }
+      });
+    }
+
+    // Back-to-top button appears smoothly only once scrolled past 420px
+    if (topBtn) {
+      const syncTopVisibility = () => {
+        topBtn.classList.toggle('is-visible', window.scrollY > 420);
+      };
+      syncTopVisibility();
+      window.addEventListener('scroll', syncTopVisibility, { passive: true });
+      topBtn.addEventListener('click', () => {
+        window.scrollTo({ top: 0, behavior: REDUCED_MOTION ? 'auto' : 'smooth' });
+      });
+    }
+  }
+
+  // =========================================================================
+  // GITHUB RELEASES HYDRATION (STRICT HTTPS + GITHUB HOST PINNING)
+  // =========================================================================
   function formatBytes(bytes) {
     if (!bytes || typeof bytes !== 'number') return '';
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -1586,6 +1094,12 @@
       const ctaLabel = document.querySelector('[data-portable-cta-label]');
       if (ctaLabel) ctaLabel.textContent = `Download Banix ${tag}`;
 
+      const cornerDl = document.querySelector('.corner-btn-download');
+      if (cornerDl) {
+        cornerDl.setAttribute('aria-label', `Download Banix ${tag}`);
+        cornerDl.setAttribute('title', `Download Banix ${tag}`);
+      }
+
       if (portable && isAllowedReleaseUrl(portable.browser_download_url)) {
         document.querySelectorAll('[data-portable-link]').forEach((el) => {
           el.setAttribute('href', portable.browser_download_url);
@@ -1596,10 +1110,6 @@
         const pMeta = document.querySelector('[data-portable-meta]');
         if (pMeta) {
           pMeta.textContent = `${portable.name}${sz ? ` · ${sz}` : ''} · Windows 10/11 64-bit · portable build`;
-        }
-        const heroMeta = document.querySelector('[data-hero-build-meta]');
-        if (heroMeta) {
-          heroMeta.textContent = `${tag} Portable${sz ? ` · ${sz}` : ''} · ${portable.name}`;
         }
       }
 
@@ -1620,20 +1130,20 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    preloadShowcaseImages();
     initNavbar();
-    initCornerBookmarks();
-    initMeters();
-    initPhaseScope();
-    initConsoleInteractions();
+    initRoutingBeams();
+    initShowcase();
+    initStage3DTilt();
     initGlowCards();
     initMagneticButtons();
     initScrollReveals();
-    startMeterLoop();
     initShareCopy();
+    initCornerBookmark();
     void hydrateLatestRelease();
   });
 
   window.addEventListener('banix:revealed', () => {
-    refreshSlidingPill();
+    runAllRefreshes();
   });
 })();
