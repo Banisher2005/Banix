@@ -127,10 +127,10 @@
 
   $: masterSubtitle =
     activeCount >= 2
-      ? `Streaming simultaneously to ${activeCount} devices`
+      ? `Streaming simultaneously to ${activeCount} outputs`
       : activeCount === 1
-        ? 'Streaming to 1 device — toggle another below to play on multiple outputs at once'
-        : 'Toggle any speakers or headphones below to play audio on multiple devices at once';
+        ? 'Streaming to 1 output. Toggle another below to play simultaneously.'
+        : 'Toggle any speakers or headphones below to play audio on multiple outputs at once.';
 
   $: cableBus = (state?.buses ?? []).find((b) => b.index === 2);
   $: cableReady = Boolean(
@@ -180,13 +180,19 @@
 </script>
 
 <div class="outputs-hub" data-testid="outputs-hub">
-  <!-- Flat Machined Master Section Header -->
-  <section class="master-section" class:active={activeCount > 0} data-testid="outputs-master-card">
+  <!-- Frosted Glass Master Output Control Bar -->
+  <SpotlightCard
+    active={activeCount > 0}
+    accent="indigo"
+    padding="md"
+    testId="outputs-master-card"
+    className="master-section"
+  >
     <div class="master-bar">
       <div class="master-info">
         <div class="master-title-row">
-          <div class="title-icon-well" class:live={activeCount > 0}>
-            <Icon name="layers" size={18} />
+          <div class="title-icon-ring" class:live={activeCount > 0}>
+            <Icon name="audio-split" size={18} />
           </div>
           <div class="title-text">
             <div class="title-line">
@@ -197,7 +203,7 @@
                 data-testid="active-outputs-badge"
               >
                 <span class="live-dot" aria-hidden="true"></span>
-                <span>{activeCount} {activeCount === 1 ? 'active' : 'active'}</span>
+                <span>{activeCount} active</span>
               </span>
             </div>
             <p class="subtitle">{masterSubtitle}</p>
@@ -253,7 +259,7 @@
         </div>
       </div>
     </div>
-  </section>
+  </SpotlightCard>
 
   <!-- Physical Playback Devices Bento Grid -->
   {#if physicalDevices.length === 0 && unpluggedBuses.length === 0}
@@ -264,7 +270,7 @@
         </span>
         <div>
           <h3>No playback devices found</h3>
-          <p>Connect headphones, speakers, or Bluetooth audio — Banix detects them automatically.</p>
+          <p>Connect headphones, speakers, or Bluetooth audio. Banix detects them automatically.</p>
         </div>
       </div>
     </SpotlightCard>
@@ -434,8 +440,8 @@
                         aria-pressed={linked}
                         disabled={busy}
                         title={linked
-                          ? 'Linked to Master Volume — click to make independent'
-                          : 'Independent volume — click to link with Master Volume'}
+                          ? 'Linked to Master Volume. Click to make independent.'
+                          : 'Independent volume. Click to link with Master Volume.'}
                         on:click={() =>
                           dispatch('busLinkMaster', { bus: bus.index, linked: !linked })}
                       >
@@ -482,8 +488,8 @@
                         aria-pressed={linked}
                         disabled={busy}
                         title={linked
-                          ? 'Linked to Master Volume — click to make independent'
-                          : 'Independent volume — click to link with Master Volume'}
+                          ? 'Linked to Master Volume. Click to make independent.'
+                          : 'Independent volume. Click to link with Master Volume.'}
                         on:click={() =>
                           dispatch('busLinkMaster', { bus: bus.index, linked: !linked })}
                       >
@@ -582,65 +588,68 @@
     </div>
   {/if}
 
-  <!-- Compact Bottom Machined Virtual Mic Status Rail -->
-  <section
-    class="cable-rail"
-    class:ready={cableReady}
-    class:missing={!cableReady}
-    data-testid="virtual-mic-bar"
-  >
-    <div class="cable-bar">
-      <div class="cable-status">
-        <span class="cable-dot" class:ready={cableReady} aria-hidden="true"></span>
-        <Icon name={cableReady ? 'mic' : 'alert-triangle'} size={15} />
-        {#if cableReady}
-          <span class="cable-label">
-            <strong>Virtual Mic Ready:</strong>
-            <code class="cable-code">{cableName}</code>
-          </span>
-        {:else}
-          <span class="cable-label warn-text">
-            <strong>Virtual Mic not configured</strong>
-            <span class="cable-sub">— Run Setup Guide to install VB-Cable</span>
-          </span>
-        {/if}
-      </div>
+  <!-- Frosted Glass Bottom Virtual Mic Dock -->
+  <div class="virtual-mic-dock-wrap">
+    <SpotlightCard
+      active={cableReady}
+      accent={cableReady ? 'emerald' : 'amber'}
+      padding="sm"
+      testId="virtual-mic-bar"
+      className="virtual-mic-dock"
+    >
+      <div class="cable-bar">
+        <div class="cable-status">
+          <span class="cable-dot" class:ready={cableReady} aria-hidden="true"></span>
+          <Icon name={cableReady ? 'mic' : 'alert-triangle'} size={15} />
+          {#if cableReady}
+            <span class="cable-label">
+              <strong>Virtual Mic Ready:</strong>
+              <code class="cable-code">{cableName}</code>
+            </span>
+          {:else}
+            <span class="cable-label warn-text">
+              <strong>Virtual Mic not configured.</strong>
+              <span class="cable-sub">Run Setup Guide to install VB-Cable.</span>
+            </span>
+          {/if}
+        </div>
 
-      <div class="cable-meter">
-        <LevelMeter
-          level={b1Rms}
-          peak={b1Peak}
-          segments={18}
-          compact={true}
-          muted={!cableReady || Boolean(cableBus?.muted)}
-          clipping={b1Clipping}
-        />
-      </div>
+        <div class="cable-meter">
+          <LevelMeter
+            level={b1Rms}
+            peak={b1Peak}
+            segments={18}
+            compact={true}
+            muted={!cableReady || Boolean(cableBus?.muted)}
+            clipping={b1Clipping}
+          />
+        </div>
 
-      <div class="cable-actions">
-        {#if !cableReady}
+        <div class="cable-actions">
+          {#if !cableReady}
+            <button
+              type="button"
+              class="tactile-btn amber-solid"
+              on:click={() => dispatch('openSetup')}
+            >
+              <Icon name="settings" size={13} />
+              <span>Open Setup</span>
+            </button>
+          {/if}
           <button
             type="button"
-            class="tactile-btn amber-solid"
-            on:click={() => dispatch('openSetup')}
+            class="tactile-btn"
+            class:is-success={copiedCable}
+            data-testid="copy-cable-btn"
+            on:click={handleCopyCable}
           >
-            <Icon name="settings" size={13} />
-            <span>Open Setup</span>
+            <Icon name={copiedCable ? 'check' : 'copy'} size={13} />
+            <span>{copiedCable ? 'Copied!' : 'Copy mic name'}</span>
           </button>
-        {/if}
-        <button
-          type="button"
-          class="tactile-btn"
-          class:is-success={copiedCable}
-          data-testid="copy-cable-btn"
-          on:click={handleCopyCable}
-        >
-          <Icon name={copiedCable ? 'check' : 'copy'} size={13} />
-          <span>{copiedCable ? 'Copied!' : 'Copy mic name'}</span>
-        </button>
+        </div>
       </div>
-    </div>
-  </section>
+    </SpotlightCard>
+  </div>
 </div>
 
 <style>
@@ -650,12 +659,7 @@
     gap: 18px;
     width: 100%;
     min-width: 0;
-  }
-
-  /* Flat Machined Master Header */
-  .master-section {
-    padding: 0 2px 16px;
-    border-bottom: 1px solid var(--border-subtle);
+    flex: 1 1 auto;
   }
 
   .master-bar {
@@ -673,31 +677,47 @@
 
   .master-title-row {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 12px;
   }
 
-  .title-icon-well {
+  /* Sleek translucent glass ring for audio-split glyph */
+  .title-icon-ring {
     width: 38px;
     height: 38px;
-    border-radius: var(--radius-md);
-    background: var(--bg-card);
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.03);
     border: 1px solid var(--border-subtle);
+    box-shadow: inset 0 1px 0 var(--border-specular);
     color: var(--text-secondary);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
     transition:
-      background-color var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+      color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out);
   }
 
-  .title-icon-well.live {
-    background: var(--accent-indigo-soft);
-    border-color: var(--accent-indigo-border);
-    color: var(--accent-indigo-ink);
+  .title-icon-ring.live {
+    background: rgba(56, 189, 248, 0.06);
+    border-color: rgba(125, 211, 252, 0.34);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      0 0 18px -6px rgba(56, 189, 248, 0.45);
+    color: var(--accent-cyan-ink);
+  }
+
+  :global(:root[data-theme='light']) .title-icon-ring {
+    background: rgba(12, 13, 20, 0.03);
+  }
+
+  :global(:root[data-theme='light']) .title-icon-ring.live {
+    background: rgba(2, 132, 199, 0.07);
+    border-color: rgba(2, 132, 199, 0.32);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    color: var(--accent-cyan-ink);
   }
 
   .title-text {
@@ -1170,21 +1190,9 @@
     color: var(--text-secondary);
   }
 
-  /* Bottom Machined Virtual Mic Status Rail */
-  .cable-rail {
+  /* Bottom Frosted Glass Virtual Mic Dock */
+  .virtual-mic-dock-wrap {
     margin-top: auto;
-    padding: 12px 16px;
-    border-radius: var(--radius-lg);
-    background: var(--bg-panel);
-    border: 1px solid var(--border-subtle);
-  }
-
-  .cable-rail.ready {
-    border-color: var(--accent-emerald-border);
-  }
-
-  .cable-rail.missing {
-    border-color: var(--accent-amber-border);
   }
 
   .cable-bar {
@@ -1193,6 +1201,7 @@
     justify-content: space-between;
     gap: 14px;
     flex-wrap: wrap;
+    padding: 2px 4px;
   }
 
   .cable-status {

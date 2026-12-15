@@ -6,26 +6,26 @@
 
   /* Deep Space-Obsidian Canvas & Frosted Studio Surfaces */
   --bg-canvas: #06060b;
-  --bg-panel: rgba(11, 12, 20, 0.78);
+  --bg-panel: rgba(8, 10, 18, 0.56);
   --bg-card: #0d0e16;
-  --bg-card-glass: rgba(13, 14, 22, 0.72);
+  --bg-card-glass: rgba(10, 12, 22, 0.50);
   --bg-surface: #0d0e16;
-  --bg-elevated: rgba(22, 24, 36, 0.84);
-  --bg-hover: rgba(32, 35, 52, 0.9);
-  --bg-well: rgba(7, 8, 13, 0.85);
-  --bg-input: rgba(7, 8, 13, 0.85);
-  --bg-backdrop: rgba(4, 5, 10, 0.8);
+  --bg-elevated: rgba(16, 19, 32, 0.68);
+  --bg-hover: rgba(26, 30, 48, 0.82);
+  --bg-well: rgba(6, 7, 14, 0.58);
+  --bg-input: rgba(6, 7, 14, 0.64);
+  --bg-backdrop: rgba(4, 5, 10, 0.78);
 
   /* Hairline Translucent Borders */
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --border-hover: rgba(255, 255, 255, 0.16);
-  --border-specular: rgba(255, 255, 255, 0.1);
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.17);
+  --border-hover: rgba(255, 255, 255, 0.18);
+  --border-specular: rgba(255, 255, 255, 0.14);
 
   /* Crisp Platinum & Silver Typography Hierarchy */
-  --text-primary: #f4f5f8;
-  --text-secondary: #a0a5b8;
-  --text-muted: #6c7286;
+  --text-primary: #f6f7fb;
+  --text-secondary: #b4bacd;
+  --text-muted: #7c849c;
 
   /* Luminous 21st.dev Studio Accents */
   /* Primary / Active Output: Linear Electric Indigo + Cyan Secondary */
@@ -167,14 +167,14 @@
    * WCAG AA >= 4.5:1 across all interactive and body ink
    * ========================================================================= */
   --bg-canvas: #f6f7fb;
-  --bg-panel: rgba(255, 255, 255, 0.84);
+  --bg-panel: rgba(255, 255, 255, 0.74);
   --bg-card: #ffffff;
-  --bg-card-glass: rgba(255, 255, 255, 0.82);
+  --bg-card-glass: rgba(255, 255, 255, 0.70);
   --bg-surface: #ffffff;
-  --bg-elevated: rgba(244, 246, 252, 0.92);
-  --bg-hover: rgba(235, 238, 248, 0.96);
-  --bg-well: rgba(236, 239, 247, 0.88);
-  --bg-input: rgba(240, 243, 250, 0.94);
+  --bg-elevated: rgba(244, 246, 252, 0.86);
+  --bg-hover: rgba(235, 238, 248, 0.94);
+  --bg-well: rgba(236, 239, 247, 0.78);
+  --bg-input: rgba(240, 243, 250, 0.88);
   --bg-backdrop: rgba(12, 13, 20, 0.42);
 
   --border-subtle: rgba(12, 13, 20, 0.09);

@@ -140,13 +140,23 @@
       this.masterGain.connect(this.ctx.destination);
     }
 
-    start() {
+    async start() {
       this.initGraph();
       if (!this.ctx) return false;
 
       if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
+        try {
+          await this.ctx.resume();
+        } catch {
+          return false;
+        }
       }
+
+      if (this.stepTimer) {
+        clearInterval(this.stepTimer);
+        this.stepTimer = null;
+      }
+
       this.isRunning = true;
       this.stepIndex = 0;
       this.syncParameters();
@@ -494,9 +504,12 @@
       const active = tabs.find((t) => t.classList.contains('is-active')) || tabs[0];
       if (!active) return;
       const x = active.offsetLeft;
+      const y = active.offsetTop;
       const w = active.offsetWidth;
+      const h = active.offsetHeight;
       indicator.style.width = `${w}px`;
-      indicator.style.transform = `translate3d(${x}px, 0, 0)`;
+      indicator.style.height = `${h}px`;
+      indicator.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     };
 
     refreshSlidingPill = positionIndicator;
@@ -517,31 +530,73 @@
     const cards = Array.from(document.querySelectorAll('[data-glow-card]'));
     if (!cards.length) return;
 
-    cards.forEach((card) => {
-      let rafPending = false;
-      let lastX = 0;
-      let lastY = 0;
+    const PROXIMITY_PX = 150;
+    let rafPending = false;
+    let pointerX = -9999;
+    let pointerY = -9999;
+    let pointerInsideWindow = false;
 
-      const applyGlow = () => {
-        rafPending = false;
-        card.style.setProperty('--glow-x', `${lastX}px`);
-        card.style.setProperty('--glow-y', `${lastY}px`);
-        card.style.setProperty('--glow-opacity', '1');
-      };
-
-      card.addEventListener('pointermove', (ev) => {
-        const rect = card.getBoundingClientRect();
-        lastX = ev.clientX - rect.left;
-        lastY = ev.clientY - rect.top;
-        if (!rafPending) {
-          rafPending = true;
-          requestAnimationFrame(applyGlow);
-        }
-      });
-
-      card.addEventListener('pointerleave', () => {
+    const clearAll = () => {
+      cards.forEach((card) => {
         card.style.setProperty('--glow-opacity', '0');
       });
+    };
+
+    const updateCards = () => {
+      rafPending = false;
+      if (!pointerInsideWindow) {
+        clearAll();
+        return;
+      }
+
+      const vh = window.innerHeight || 900;
+      cards.forEach((card) => {
+        const rect = card.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0 || rect.bottom < -PROXIMITY_PX || rect.top > vh + PROXIMITY_PX) {
+          card.style.setProperty('--glow-opacity', '0');
+          return;
+        }
+
+        const dx = Math.max(rect.left - pointerX, 0, pointerX - rect.right);
+        const dy = Math.max(rect.top - pointerY, 0, pointerY - rect.bottom);
+        const dist = Math.hypot(dx, dy);
+
+        if (dist <= PROXIMITY_PX) {
+          const localX = pointerX - rect.left;
+          const localY = pointerY - rect.top;
+          const intensity = dist === 0 ? 1 : Math.max(0, (1 - dist / PROXIMITY_PX) * 0.85);
+          card.style.setProperty('--glow-x', `${localX.toFixed(1)}px`);
+          card.style.setProperty('--glow-y', `${localY.toFixed(1)}px`);
+          card.style.setProperty('--glow-opacity', intensity.toFixed(3));
+        } else {
+          card.style.setProperty('--glow-opacity', '0');
+        }
+      });
+    };
+
+    window.addEventListener(
+      'pointermove',
+      (ev) => {
+        if (ev.pointerType === 'touch') return;
+        pointerX = ev.clientX;
+        pointerY = ev.clientY;
+        pointerInsideWindow = true;
+        if (!rafPending) {
+          rafPending = true;
+          requestAnimationFrame(updateCards);
+        }
+      },
+      { passive: true },
+    );
+
+    document.documentElement.addEventListener('pointerleave', () => {
+      pointerInsideWindow = false;
+      clearAll();
+    });
+
+    window.addEventListener('blur', () => {
+      pointerInsideWindow = false;
+      clearAll();
     });
   }
 
@@ -588,6 +643,41 @@
   }
 
   // =========================================================================
+  // LIVE CONSOLE TACTILE FEEDBACK TOAST & METER PULSE
+  // =========================================================================
+  let feedbackTimer = null;
+  let meterPulseTimer = null;
+
+  function showConsoleFeedback(message, tone = 'cyan') {
+    const pill = document.querySelector('[data-console-feedback]');
+    const textEl = document.querySelector('[data-console-feedback-text]');
+    if (pill && textEl) {
+      textEl.textContent = message;
+      pill.classList.remove('tone-emerald', 'tone-cyan', 'tone-amber', 'tone-rose', 'is-flashing');
+      if (tone === 'emerald' || tone === 'amber' || tone === 'rose') {
+        pill.classList.add(`tone-${tone}`);
+      }
+      // Force reflow so rapid clicks re-trigger subtle flash
+      void pill.offsetWidth;
+      pill.classList.add('is-flashing');
+
+      if (feedbackTimer) clearTimeout(feedbackTimer);
+      feedbackTimer = setTimeout(() => {
+        pill.classList.remove('is-flashing');
+      }, 2400);
+    }
+
+    const activeMeters = document.querySelectorAll('.console-panel.is-active [data-meter]');
+    activeMeters.forEach((el) => el.classList.add('is-meter-pulse'));
+    if (meterPulseTimer) clearTimeout(meterPulseTimer);
+    meterPulseTimer = setTimeout(() => {
+      document.querySelectorAll('[data-meter].is-meter-pulse').forEach((el) => {
+        el.classList.remove('is-meter-pulse');
+      });
+    }, 260);
+  }
+
+  // =========================================================================
   // CONSOLE UI SYNC & INTERACTIONS
   // =========================================================================
   function updateOutputsUI() {
@@ -616,7 +706,7 @@
     const absOffset = Math.abs(state.syncDelayMs - BT_LATENCY_MS);
     if (phaseEl) {
       if (absOffset <= 3) {
-        phaseEl.textContent = 'Aligned — 0 ms phase offset';
+        phaseEl.textContent = 'Aligned (0 ms offset)';
         phaseEl.classList.add('is-aligned');
       } else {
         phaseEl.textContent = `${absOffset} ms phase offset`;
@@ -775,6 +865,12 @@
 
       initSlidingPillTabs(tabBar, tabs);
 
+      const scenarioNames = {
+        outputs: 'Movie Night: Multi-Output sync console',
+        'mic-apps': 'Valorant Lobby: App-to-Mic & Auto-Duck',
+        studio: 'Mix-Minus Studio: 5-channel dB mixer',
+      };
+
       const selectScenario = (targetKey) => {
         state.scenario = targetKey;
         tabs.forEach((tab) => {
@@ -789,6 +885,7 @@
         });
         refreshSlidingPill();
         pulseShader(0.45);
+        showConsoleFeedback(scenarioNames[targetKey] || 'Console view updated', 'cyan');
         if (window.BanixAudioBus) {
           window.BanixAudioBus.scenario = targetKey;
         }
@@ -810,29 +907,54 @@
       });
     }
 
-    // 2. Demo Web Audio Toggle
-    const audioBtn = document.querySelector('[data-audio-toggle]');
-    const audioLabel = document.querySelector('[data-audio-label]');
-    if (audioBtn) {
-      audioBtn.addEventListener('click', () => {
-        if (!state.demoPlaying) {
-          const started = demoAudio.start();
-          state.demoPlaying = Boolean(started);
-          pulseShader(0.85);
-        } else {
-          demoAudio.stop();
-          state.demoPlaying = false;
-        }
-        audioBtn.classList.toggle('is-playing', state.demoPlaying);
-        audioBtn.setAttribute('aria-pressed', String(state.demoPlaying));
-        if (audioLabel) {
-          audioLabel.textContent = state.demoPlaying ? 'Stop demo audio' : 'Listen to demo';
-        }
-        if (window.BanixAudioBus) {
-          window.BanixAudioBus.demoPlaying = state.demoPlaying;
-        }
+    // 2. Demo Web Audio Toggle (synchronized across Console Bezel + Corner Audio Dock)
+    const audioButtons = Array.from(document.querySelectorAll('[data-audio-toggle]'));
+    const audioLabels = Array.from(document.querySelectorAll('[data-audio-label]'));
+    const cornerAudioLabels = Array.from(document.querySelectorAll('[data-corner-audio-label]'));
+    const cornerAudioDock = document.getElementById('corner-audio-dock');
+
+    const syncAudioButtonsUI = () => {
+      audioButtons.forEach((btn) => {
+        btn.classList.toggle('is-playing', state.demoPlaying);
+        btn.setAttribute('aria-pressed', String(state.demoPlaying));
       });
-    }
+      audioLabels.forEach((el) => {
+        el.textContent = state.demoPlaying ? 'Stop demo audio' : 'Listen to demo';
+      });
+      cornerAudioLabels.forEach((el) => {
+        el.textContent = state.demoPlaying ? 'Stop Sound' : 'Demo Sound';
+      });
+      if (cornerAudioDock) {
+        cornerAudioDock.classList.toggle('is-playing', state.demoPlaying);
+      }
+      if (window.BanixAudioBus) {
+        window.BanixAudioBus.demoPlaying = state.demoPlaying;
+      }
+    };
+
+    const toggleDemoAudio = async () => {
+      if (!state.demoPlaying) {
+        const started = await demoAudio.start();
+        state.demoPlaying = Boolean(started);
+        if (state.demoPlaying) {
+          pulseShader(0.85);
+          showConsoleFeedback('Demo audio playing', 'emerald');
+        } else {
+          showConsoleFeedback('Browser audio blocked · click again to unmute', 'amber');
+        }
+      } else {
+        demoAudio.stop();
+        state.demoPlaying = false;
+        showConsoleFeedback('Demo audio stopped', 'cyan');
+      }
+      syncAudioButtonsUI();
+    };
+
+    audioButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        void toggleDemoAudio();
+      });
+    });
 
     // 3. Scenario 1 Controls (Master, Sync Delay, Devices, 2% Win Warning)
     const masterVolSlider = document.querySelector('[data-master-vol]');
@@ -842,6 +964,7 @@
         if (state.masterMuted && state.masterVol > 0) state.masterMuted = false;
         pulseShader(0.35);
         updateOutputsUI();
+        showConsoleFeedback(`Master volume set to ${state.masterVol}%`, 'cyan');
       });
     }
 
@@ -851,6 +974,7 @@
         state.masterMuted = !state.masterMuted;
         pulseShader(0.3);
         updateOutputsUI();
+        showConsoleFeedback(state.masterMuted ? 'Master output muted' : `Master output unmuted (${state.masterVol}%)`, state.masterMuted ? 'rose' : 'emerald');
       });
     }
 
@@ -858,7 +982,8 @@
     if (syncSlider) {
       syncSlider.addEventListener('input', () => {
         let val = Number(syncSlider.value);
-        if (Math.abs(val - BT_LATENCY_MS) <= 3) {
+        const locked = Math.abs(val - BT_LATENCY_MS) <= 3;
+        if (locked) {
           val = BT_LATENCY_MS;
           syncSlider.value = String(val);
           syncRangeFill(syncSlider);
@@ -868,6 +993,11 @@
         }
         state.syncDelayMs = val;
         updateOutputsUI();
+        if (locked) {
+          showConsoleFeedback('Bluetooth & speakers phase-locked at 160 ms', 'emerald');
+        } else {
+          showConsoleFeedback(`Wired sync delay set to ${val} ms`, 'cyan');
+        }
       });
     }
 
@@ -878,8 +1008,14 @@
           syncSlider.value = String(state.syncDelayMs);
           syncRangeFill(syncSlider);
         }
-        pulseShader(state.syncDelayMs === BT_LATENCY_MS ? 0.78 : 0.42);
+        const locked = Math.abs(state.syncDelayMs - BT_LATENCY_MS) <= 3;
+        pulseShader(locked ? 0.78 : 0.42);
         updateOutputsUI();
+        if (locked) {
+          showConsoleFeedback('Bluetooth & speakers phase-locked at 160 ms', 'emerald');
+        } else {
+          showConsoleFeedback(`Wired sync delay preset: ${state.syncDelayMs} ms`, 'cyan');
+        }
       });
     });
 
@@ -888,6 +1024,8 @@
       const dev = state.devices[id];
       if (!dev) return;
 
+      const deviceNameEl = row.querySelector('.device-name');
+      const deviceName = deviceNameEl ? deviceNameEl.textContent.trim() : id;
       const toggleBtn = row.querySelector('[data-device-toggle]');
       const volSlider = row.querySelector('[data-device-vol]');
       const volLabel = row.querySelector('[data-device-vol-label]');
@@ -903,6 +1041,7 @@
           row.classList.toggle('is-on', dev.on);
           pulseShader(0.42);
           updateOutputsUI();
+          showConsoleFeedback(`${deviceName} ${dev.on ? 'enabled' : 'disabled'}`, dev.on ? 'emerald' : 'cyan');
         });
       }
 
@@ -920,6 +1059,7 @@
           }
           pulseShader(0.25);
           demoAudio.syncParameters();
+          showConsoleFeedback(`${deviceName} level ${dev.vol}%`, 'cyan');
         });
       }
 
@@ -931,6 +1071,7 @@
           muteBtn.textContent = dev.muted ? 'Muted' : 'Mute';
           pulseShader(0.28);
           demoAudio.syncParameters();
+          showConsoleFeedback(`${deviceName} ${dev.muted ? 'muted' : 'unmuted'}`, dev.muted ? 'rose' : 'emerald');
         });
       }
 
@@ -945,9 +1086,10 @@
           if (volLabel) volLabel.textContent = '80%';
           warnBox.hidden = true;
           row.classList.remove('has-warning');
-          if (subText) subText.textContent = 'Windows volume restored to 80% — full output active';
+          if (subText) subText.textContent = 'Windows volume restored to 80%, full output active';
           pulseShader(0.72);
           demoAudio.syncParameters();
+          showConsoleFeedback('Speaker volume restored to 80%', 'emerald');
         });
       }
     });
@@ -959,6 +1101,7 @@
         state.rnnoise = !state.rnnoise;
         pulseShader(0.32);
         updateMicAppsUI();
+        showConsoleFeedback(state.rnnoise ? 'RNNoise voice clarity enabled' : 'RNNoise bypassed (raw mic)', state.rnnoise ? 'emerald' : 'amber');
       });
     }
 
@@ -968,6 +1111,7 @@
         state.micMuted = !state.micMuted;
         pulseShader(0.32);
         updateMicAppsUI();
+        showConsoleFeedback(state.micMuted ? 'Microphone muted' : 'Microphone live', state.micMuted ? 'rose' : 'emerald');
       });
     }
 
@@ -978,6 +1122,14 @@
         state.talking = !state.talking;
         pulseShader(state.talking ? 0.9 : 0.3);
         updateMicAppsUI();
+        const anyLive = Object.values(state.apps).some((a) => a.live);
+        if (state.talking && state.autoDuckOn && anyLive) {
+          showConsoleFeedback(`Auto-Duck active (${state.duckDb} dB)`, 'emerald');
+        } else if (state.talking) {
+          showConsoleFeedback(state.rnnoise ? 'Voice active (RNNoise)' : 'Voice active (Raw)', 'emerald');
+        } else {
+          showConsoleFeedback('Voice standby · app gain restored', 'cyan');
+        }
       });
     }
 
@@ -988,6 +1140,7 @@
         autoDuckSwitch.setAttribute('aria-checked', String(state.autoDuckOn));
         pulseShader(0.32);
         updateMicAppsUI();
+        showConsoleFeedback(state.autoDuckOn ? `Auto-Duck enabled (${state.duckDb} dB)` : 'Auto-Duck turned off', state.autoDuckOn ? 'emerald' : 'amber');
       });
     }
 
@@ -996,6 +1149,7 @@
         state.duckDb = Number(btn.getAttribute('data-duck-preset'));
         pulseShader(0.36);
         updateMicAppsUI();
+        showConsoleFeedback(`Auto-Duck reduction set to ${state.duckDb} dB`, 'cyan');
       });
     });
 
@@ -1007,6 +1161,7 @@
         });
         pulseShader(0.65);
         updateMicAppsUI();
+        showConsoleFeedback('All app sends cut from Virtual Mic', 'rose');
       });
     }
 
@@ -1015,6 +1170,8 @@
       const app = state.apps[id];
       if (!app) return;
 
+      const appTitleEl = row.querySelector('.app-title');
+      const appName = appTitleEl ? appTitleEl.textContent.trim() : id;
       const sendBtn = row.querySelector('[data-app-send]');
       const volSlider = row.querySelector('[data-app-vol]');
       const volLabel = row.querySelector('[data-app-vol-label]');
@@ -1024,6 +1181,11 @@
           app.live = !app.live;
           pulseShader(0.5);
           updateMicAppsUI();
+          if (app.live && app.isVoiceApp) {
+            showConsoleFeedback(`${appName} routed to Mic (watch for echo)`, 'amber');
+          } else {
+            showConsoleFeedback(app.live ? `${appName} live on Virtual Mic` : `${appName} removed from Mic`, app.live ? 'emerald' : 'cyan');
+          }
         });
       }
 
@@ -1033,6 +1195,7 @@
           if (volLabel) volLabel.textContent = `${app.vol}%`;
           pulseShader(0.24);
           demoAudio.syncParameters();
+          showConsoleFeedback(`${appName} send gain ${app.vol}%`, 'cyan');
         });
       }
     });
@@ -1046,6 +1209,8 @@
       const ch = state.channels[key];
       if (!ch) return;
 
+      const stripNameEl = strip.querySelector('.strip-name');
+      const chName = stripNameEl ? stripNameEl.textContent.trim() : key;
       const fader = strip.querySelector('[data-strip-fader]');
       const soloBtn = strip.querySelector('[data-strip-solo]');
       const muteBtn = strip.querySelector('[data-strip-mute]');
@@ -1055,6 +1220,7 @@
           ch.db = Number(fader.value);
           pulseShader(0.32);
           updateStudioUI();
+          showConsoleFeedback(`${chName} fader ${formatDb(ch.db)}`, 'cyan');
         });
       }
 
@@ -1063,6 +1229,7 @@
           ch.solo = !ch.solo;
           pulseShader(0.35);
           updateStudioUI();
+          showConsoleFeedback(`${chName} solo ${ch.solo ? 'engaged' : 'released'}`, ch.solo ? 'amber' : 'cyan');
         });
       }
 
@@ -1071,6 +1238,7 @@
           ch.mute = !ch.mute;
           pulseShader(0.35);
           updateStudioUI();
+          showConsoleFeedback(`${chName} ${ch.mute ? 'muted' : 'unmuted'}`, ch.mute ? 'rose' : 'emerald');
         });
       }
 
@@ -1081,6 +1249,7 @@
             if (mixMinusBanner) mixMinusBanner.hidden = false;
             pill.classList.add('is-locked-flash');
             pulseShader(0.75);
+            showConsoleFeedback('Chat → B1 blocked by Mix-Minus', 'rose');
             if (lockFlashTimer) clearTimeout(lockFlashTimer);
             lockFlashTimer = setTimeout(() => {
               pill.classList.remove('is-locked-flash');
@@ -1090,6 +1259,10 @@
           ch.buses[bus] = !ch.buses[bus];
           pulseShader(0.36);
           updateStudioUI();
+          showConsoleFeedback(
+            `${chName} ${ch.buses[bus] ? 'routed to' : 'unrouted from'} ${bus}`,
+            bus === 'B1' && ch.buses[bus] ? 'emerald' : 'cyan',
+          );
         });
       });
     });
@@ -1106,6 +1279,7 @@
     const masterDbEl = document.querySelector('[data-master-db]');
     const micDbEl = document.querySelector('[data-mic-db]');
     const cpuEl = document.querySelector('[data-cpu-readout]');
+    const cornerBars = Array.from(document.querySelectorAll('[data-corner-bar]'));
 
     let lastFrame = 0;
     const FRAME_INTERVAL = 1000 / 30;
@@ -1206,6 +1380,17 @@
         cpuEl.textContent = `${cpuVal.toFixed(2)}% CPU`;
       }
 
+      // Animate bottom-left Corner Audio Dock 5-bar mini spectrum
+      if (cornerBars.length && !REDUCED_MOTION) {
+        cornerBars.forEach((bar, i) => {
+          const wave = 0.5 + 0.5 * Math.sin(t * (state.demoPlaying ? 7.8 : 2.2) + i * 1.15);
+          const scale = state.demoPlaying
+            ? Math.max(0.22, Math.min(1, 0.25 + activePeak * 0.65 * (0.45 + wave * 0.75)))
+            : 0.22 + wave * 0.24;
+          bar.style.transform = `scaleY(${scale.toFixed(3)})`;
+        });
+      }
+
       // Feed live acoustic energy into the WebGL background shader
       if (window.BanixAudioBus) {
         window.BanixAudioBus.energy = state.demoPlaying ? activePeak * 1.15 : activePeak * 0.48;
@@ -1218,7 +1403,7 @@
   }
 
   // =========================================================================
-  // NAVBAR, SHARE COPY & GITHUB RELEASES HYDRATION
+  // NAVBAR, CORNER BOOKMARKS HUD, SHARE COPY & GITHUB RELEASES HYDRATION
   // =========================================================================
   function initNavbar() {
     const topbar = document.querySelector('[data-topbar]');
@@ -1235,50 +1420,148 @@
         toggleBtn.setAttribute('aria-expanded', String(open));
         drawer.hidden = !open;
       };
-      toggleBtn.addEventListener('click', () => setOpen(drawer.hidden));
+      toggleBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        setOpen(drawer.hidden);
+      });
       drawer.querySelectorAll('[data-mobile-link]').forEach((link) => {
         link.addEventListener('click', () => setOpen(false));
+      });
+      document.addEventListener('click', (ev) => {
+        if (!drawer.hidden && !drawer.contains(ev.target) && !toggleBtn.contains(ev.target)) {
+          setOpen(false);
+        }
       });
       document.addEventListener('keydown', (ev) => {
         if (ev.key === 'Escape' && !drawer.hidden) setOpen(false);
       });
+      window.addEventListener('resize', () => {
+        if (!drawer.hidden && window.innerWidth >= 900) {
+          setOpen(false);
+        }
+      });
     }
   }
 
+  function initCornerBookmarks() {
+    const bookmarkLinks = Array.from(document.querySelectorAll('[data-bookmark-target]'));
+    const topBtn = document.querySelector('[data-scroll-top]');
+
+    if (topBtn) {
+      topBtn.addEventListener('click', () => {
+        window.scrollTo({ top: 0, behavior: REDUCED_MOTION ? 'auto' : 'smooth' });
+      });
+    }
+
+    if (!bookmarkLinks.length) return;
+
+    const sectionIds = bookmarkLinks.map((link) => link.getAttribute('data-bookmark-target')).filter(Boolean);
+    const sections = sectionIds.map((id) => document.getElementById(id)).filter(Boolean);
+    if (!sections.length) return;
+
+    const setActiveBookmark = (activeId) => {
+      bookmarkLinks.forEach((link) => {
+        const isCurrent = link.getAttribute('data-bookmark-target') === activeId;
+        link.classList.toggle('is-active', isCurrent);
+        if (isCurrent) {
+          link.setAttribute('aria-current', 'location');
+        } else {
+          link.removeAttribute('aria-current');
+        }
+      });
+    };
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      const visibleRatios = new Map();
+      const observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            visibleRatios.set(entry.target.id, entry.isIntersecting ? entry.intersectionRatio : 0);
+          });
+
+          let bestId = '';
+          let bestRatio = 0;
+          sections.forEach((sec) => {
+            const ratio = visibleRatios.get(sec.id) || 0;
+            if (ratio > bestRatio) {
+              bestRatio = ratio;
+              bestId = sec.id;
+            }
+          });
+          if (bestId) setActiveBookmark(bestId);
+        },
+        { rootMargin: '-18% 0px -42% 0px', threshold: [0, 0.15, 0.35, 0.6, 0.9] },
+      );
+
+      sections.forEach((sec) => observer.observe(sec));
+    }
+
+    // Ensure "Get" highlights reliably when scrolled to the very bottom
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40) {
+          setActiveBookmark('download');
+        }
+      },
+      { passive: true },
+    );
+  }
+
   function initShareCopy() {
-    const btn = document.querySelector('[data-copy-share]');
-    const label = document.querySelector('[data-copy-share-label]');
-    if (!btn || !label) return;
+    const buttons = Array.from(document.querySelectorAll('[data-copy-share]'));
+    if (!buttons.length) return;
 
-    const defaultText = label.textContent || 'Copy link for friends';
-    let timer = null;
+    buttons.forEach((btn) => {
+      const label = btn.querySelector('[data-copy-share-label]');
+      const defaultText = label ? label.textContent || 'Copy link for friends' : '';
+      const isCompact = btn.hasAttribute('data-copy-share-compact');
+      let timer = null;
 
-    btn.addEventListener('click', async () => {
-      const shareUrl = window.location.origin + window.location.pathname;
-      try {
-        await navigator.clipboard.writeText(shareUrl);
-      } catch {
-        const tmp = document.createElement('input');
-        tmp.value = shareUrl;
-        document.body.appendChild(tmp);
-        tmp.select();
-        document.execCommand('copy');
-        tmp.remove();
-      }
-      btn.classList.add('is-copied');
-      label.textContent = 'Link copied!';
-      pulseShader(0.55);
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        btn.classList.remove('is-copied');
-        label.textContent = defaultText;
-      }, 2200);
+      btn.addEventListener('click', async () => {
+        const shareUrl = window.location.origin + window.location.pathname;
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+        } catch {
+          const tmp = document.createElement('input');
+          tmp.value = shareUrl;
+          document.body.appendChild(tmp);
+          tmp.select();
+          document.execCommand('copy');
+          tmp.remove();
+        }
+        btn.classList.add('is-copied');
+        if (label) label.textContent = isCompact ? 'Copied' : 'Link copied!';
+        pulseShader(0.55);
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          btn.classList.remove('is-copied');
+          if (label) label.textContent = defaultText;
+        }, 2200);
+      });
     });
   }
 
   function formatBytes(bytes) {
     if (!bytes || typeof bytes !== 'number') return '';
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function isAllowedReleaseUrl(rawUrl) {
+    if (typeof rawUrl !== 'string' || !rawUrl) return false;
+    try {
+      const u = new URL(rawUrl);
+      if (u.protocol !== 'https:') return false;
+      if (u.hostname === 'github.com') {
+        return u.pathname.startsWith('/Banisher2005/Banix/');
+      }
+      return (
+        u.hostname === 'objects.githubusercontent.com' ||
+        u.hostname === 'release-assets.githubusercontent.com'
+      );
+    } catch {
+      return false;
+    }
   }
 
   async function hydrateLatestRelease() {
@@ -1303,26 +1586,30 @@
       const ctaLabel = document.querySelector('[data-portable-cta-label]');
       if (ctaLabel) ctaLabel.textContent = `Download Banix ${tag}`;
 
-      if (portable && portable.browser_download_url) {
+      if (portable && isAllowedReleaseUrl(portable.browser_download_url)) {
         document.querySelectorAll('[data-portable-link]').forEach((el) => {
           el.setAttribute('href', portable.browser_download_url);
         });
         const pLabel = document.querySelector('[data-portable-label]');
         if (pLabel) pLabel.textContent = `Download Portable ZIP (${tag})`;
+        const sz = formatBytes(portable.size);
         const pMeta = document.querySelector('[data-portable-meta]');
         if (pMeta) {
-          const sz = formatBytes(portable.size);
           pMeta.textContent = `${portable.name}${sz ? ` · ${sz}` : ''} · Windows 10/11 64-bit · portable build`;
+        }
+        const heroMeta = document.querySelector('[data-hero-build-meta]');
+        if (heroMeta) {
+          heroMeta.textContent = `${tag} Portable${sz ? ` · ${sz}` : ''} · ${portable.name}`;
         }
       }
 
-      if (sums && sums.browser_download_url) {
+      if (sums && isAllowedReleaseUrl(sums.browser_download_url)) {
         document.querySelectorAll('[data-sums-link]').forEach((el) => {
           el.setAttribute('href', sums.browser_download_url);
         });
       }
 
-      if (release.html_url) {
+      if (isAllowedReleaseUrl(release.html_url)) {
         document.querySelectorAll('[data-release-notes-link]').forEach((el) => {
           el.setAttribute('href', release.html_url);
         });
@@ -1334,6 +1621,7 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     initNavbar();
+    initCornerBookmarks();
     initMeters();
     initPhaseScope();
     initConsoleInteractions();

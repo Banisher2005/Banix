@@ -93,13 +93,13 @@
       float ribbonA = exp(-pow((p.y - 0.14 + (n1 - 0.5) * 0.46) * 3.1, 2.0));
       float ribbonB = exp(-pow((p.y + 0.22 + (n2 - 0.5) * 0.52) * 2.8, 2.0));
 
-      // Cursor-reactive luminous halo
+      // Cursor-reactive volumetric halo
       float mouseDist = length(p - m);
-      float cursorGlow = exp(-mouseDist * 2.35) * (0.28 + uEnergy * 0.16);
+      float cursorGlow = exp(-mouseDist * 2.1) * (0.58 + uEnergy * 0.28);
 
       // Corner ambient studio orbs
-      float topLeftOrb = exp(-length(p - vec2(-0.55 * aspect, 0.36)) * 1.55);
-      float bottomRightOrb = exp(-length(p - vec2(0.54 * aspect, -0.34)) * 1.65);
+      float topLeftOrb = exp(-length(p - vec2(-0.55 * aspect, 0.36)) * 1.5);
+      float bottomRightOrb = exp(-length(p - vec2(0.54 * aspect, -0.34)) * 1.6);
 
       // Banix palette: Linear Electric Indigo, Sky Cyan, Luminous Emerald
       vec3 cIndigo = vec3(0.388, 0.400, 0.945);
@@ -109,21 +109,21 @@
       // Dark Studio Obsidian Composition (#06060b base)
       vec3 darkBase = vec3(0.024, 0.025, 0.043);
       vec3 darkGlow = vec3(0.0);
-      darkGlow += cIndigo * (topLeftOrb * 0.24 + ribbonA * 0.17 + beams * 0.11);
-      darkGlow += cCyan * (cursorGlow * 0.48 + ribbonA * n2 * 0.16 + beams * 0.09);
-      darkGlow += cEmerald * (bottomRightOrb * 0.16 + ribbonB * 0.14);
+      darkGlow += cIndigo * (topLeftOrb * 0.28 + ribbonA * 0.20 + beams * 0.14 + cursorGlow * 0.26);
+      darkGlow += cCyan * (cursorGlow * 0.56 + ribbonA * n2 * 0.18 + beams * 0.11);
+      darkGlow += cEmerald * (bottomRightOrb * 0.19 + ribbonB * 0.16);
       darkGlow *= breath;
 
       // Soft radial vignette to keep cards grounded and readable
-      float vig = 1.0 - smoothstep(0.45, 1.45, length(p));
-      vec3 darkCol = aces(darkBase + darkGlow * 0.48 * (0.65 + 0.35 * vig));
+      float vig = 1.0 - smoothstep(0.48, 1.5, length(p));
+      vec3 darkCol = aces(darkBase + darkGlow * 0.68 * (0.68 + 0.32 * vig));
 
       // Light Studio Atmospheric Mesh (#f6f7fb base)
       vec3 lightBase = vec3(0.965, 0.969, 0.984);
       vec3 lightTint = vec3(0.0);
-      lightTint += (vec3(0.90, 0.91, 1.0) - lightBase) * (topLeftOrb * 0.85 + ribbonA * 0.55);
-      lightTint += (vec3(0.88, 0.96, 1.0) - lightBase) * (cursorGlow * 1.15 + beams * 0.42);
-      lightTint += (vec3(0.89, 0.98, 0.95) - lightBase) * (bottomRightOrb * 0.72 + ribbonB * 0.45);
+      lightTint += (vec3(0.88, 0.90, 1.0) - lightBase) * (topLeftOrb * 0.85 + ribbonA * 0.55 + cursorGlow * 0.35);
+      lightTint += (vec3(0.86, 0.96, 1.0) - lightBase) * (cursorGlow * 1.05 + beams * 0.42);
+      lightTint += (vec3(0.88, 0.98, 0.95) - lightBase) * (bottomRightOrb * 0.72 + ribbonB * 0.45);
       vec3 lightCol = clamp(lightBase + lightTint * breath, 0.0, 1.0);
 
       vec3 col = mix(darkCol, lightCol, uTheme);
@@ -149,8 +149,8 @@
   let uEnergy: WebGLUniformLocation | null = null;
   let uTheme: WebGLUniformLocation | null = null;
 
-  const DPR_CAP = 1.25;
-  const FRAME_INTERVAL_MS = 1000 / 34;
+  const DPR_CAP = 1.5;
+  const FRAME_INTERVAL_MS = 1000 / 60;
 
   let curMouseX = 0.5;
   let curMouseY = 0.5;
@@ -278,10 +278,10 @@
   function renderFrame(elapsedSec: number) {
     if (!canvasEl) return;
 
-    // Damped lerp (0.06 mouse smoothing)
-    curMouseX += (tgtMouseX - curMouseX) * 0.06;
-    curMouseY += (tgtMouseY - curMouseY) * 0.06;
-    curEnergy += (targetEnergy - curEnergy) * 0.08;
+    // Smooth damped mouse lerp (0.08 fluid studio response)
+    curMouseX += (tgtMouseX - curMouseX) * 0.08;
+    curMouseY += (tgtMouseY - curMouseY) * 0.08;
+    curEnergy += (targetEnergy - curEnergy) * 0.1;
     curTheme += (targetTheme - curTheme) * 0.1;
 
     if (gl && program) {
@@ -317,13 +317,14 @@
 
       const maxDim = Math.max(w, h);
       if (isLight) {
-        drawOrb(w * 0.18, h * 0.16, maxDim * 0.55, `rgba(99, 102, 241, ${(0.09 * boost).toFixed(3)})`);
-        drawOrb(mx, my, maxDim * 0.42, `rgba(56, 189, 248, ${(0.08 * boost).toFixed(3)})`);
-        drawOrb(w * 0.84, h * 0.84, maxDim * 0.5, `rgba(16, 185, 129, ${(0.07 * boost).toFixed(3)})`);
+        drawOrb(w * 0.18, h * 0.16, maxDim * 0.55, `rgba(99, 102, 241, ${(0.11 * boost).toFixed(3)})`);
+        drawOrb(mx, my, maxDim * 0.46, `rgba(56, 189, 248, ${(0.12 * boost).toFixed(3)})`);
+        drawOrb(w * 0.84, h * 0.84, maxDim * 0.5, `rgba(16, 185, 129, ${(0.09 * boost).toFixed(3)})`);
       } else {
-        drawOrb(w * 0.16, h * 0.18, maxDim * 0.56, `rgba(99, 102, 241, ${(0.17 * boost).toFixed(3)})`);
-        drawOrb(mx, my, maxDim * 0.42, `rgba(56, 189, 248, ${(0.12 * boost).toFixed(3)})`);
-        drawOrb(w * 0.85, h * 0.82, maxDim * 0.48, `rgba(16, 185, 129, ${(0.11 * boost).toFixed(3)})`);
+        drawOrb(w * 0.16, h * 0.18, maxDim * 0.58, `rgba(99, 102, 241, ${(0.24 * boost).toFixed(3)})`);
+        drawOrb(mx, my, maxDim * 0.46, `rgba(56, 189, 248, ${(0.22 * boost).toFixed(3)})`);
+        drawOrb(mx, my, maxDim * 0.34, `rgba(99, 102, 241, ${(0.14 * boost).toFixed(3)})`);
+        drawOrb(w * 0.85, h * 0.82, maxDim * 0.5, `rgba(16, 185, 129, ${(0.16 * boost).toFixed(3)})`);
       }
     }
   }
@@ -460,8 +461,81 @@
   });
 </script>
 
-<div class="interactive-bg" class:light={theme === 'light'} aria-hidden="true">
+<div
+  class="interactive-bg"
+  class:light={theme === 'light'}
+  class:paused={pageHidden || reducedMotion}
+  aria-hidden="true"
+>
   <canvas bind:this={canvasEl} class="bg-canvas"></canvas>
+
+  <!-- Lightweight Sweeping Acoustic Signal Beams -->
+  <svg
+    class="bg-beams"
+    viewBox="0 0 1440 900"
+    fill="none"
+    preserveAspectRatio="xMidYMid slice"
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="banix-beam-indigo" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#6366f1" stop-opacity="0" />
+        <stop offset="35%" stop-color="#6366f1" stop-opacity="0.85" />
+        <stop offset="70%" stop-color="#38bdf8" stop-opacity="0.95" />
+        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+      </linearGradient>
+      <linearGradient id="banix-beam-cyan" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0" />
+        <stop offset="45%" stop-color="#38bdf8" stop-opacity="0.9" />
+        <stop offset="80%" stop-color="#10b981" stop-opacity="0.8" />
+        <stop offset="100%" stop-color="#10b981" stop-opacity="0" />
+      </linearGradient>
+      <linearGradient id="banix-beam-emerald" x1="100%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#10b981" stop-opacity="0" />
+        <stop offset="45%" stop-color="#10b981" stop-opacity="0.82" />
+        <stop offset="78%" stop-color="#6366f1" stop-opacity="0.72" />
+        <stop offset="100%" stop-color="#6366f1" stop-opacity="0" />
+      </linearGradient>
+    </defs>
+
+    <!-- Faint static acoustic guide rails -->
+    <path
+      class="beam-track"
+      d="M-120 220 C 260 110, 560 410, 960 250 C 1180 162, 1340 240, 1560 175"
+      pathLength="1000"
+    />
+    <path
+      class="beam-track"
+      d="M-140 560 C 220 430, 580 680, 980 480 C 1220 360, 1360 440, 1580 390"
+      pathLength="1000"
+    />
+    <path
+      class="beam-track"
+      d="M-80 790 C 310 640, 680 820, 1080 645 C 1270 562, 1410 610, 1560 555"
+      pathLength="1000"
+    />
+
+    <!-- Gliding luminous signal pulses -->
+    <path
+      class="beam-pulse beam-pulse-1"
+      d="M-120 220 C 260 110, 560 410, 960 250 C 1180 162, 1340 240, 1560 175"
+      stroke="url(#banix-beam-indigo)"
+      pathLength="1000"
+    />
+    <path
+      class="beam-pulse beam-pulse-2"
+      d="M-140 560 C 220 430, 580 680, 980 480 C 1220 360, 1360 440, 1580 390"
+      stroke="url(#banix-beam-cyan)"
+      pathLength="1000"
+    />
+    <path
+      class="beam-pulse beam-pulse-3"
+      d="M-80 790 C 310 640, 680 820, 1080 645 C 1270 562, 1410 610, 1560 555"
+      stroke="url(#banix-beam-emerald)"
+      pathLength="1000"
+    />
+  </svg>
+
   <div class="bg-grid-overlay"></div>
 </div>
 
@@ -481,6 +555,78 @@
     display: block;
     width: 100%;
     height: 100%;
+  }
+
+  /* Translucent sweeping acoustic signal beams */
+  .bg-beams {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    opacity: 0.42;
+    transition: opacity 320ms ease;
+  }
+
+  .interactive-bg.light .bg-beams {
+    opacity: 0.18;
+  }
+
+  .beam-track {
+    stroke: rgba(148, 163, 255, 0.12);
+    stroke-width: 1;
+  }
+
+  .interactive-bg.light .beam-track {
+    stroke: rgba(79, 70, 229, 0.16);
+  }
+
+  .beam-pulse {
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-dasharray: 210 1000;
+    stroke-dashoffset: 1000;
+    will-change: stroke-dashoffset;
+    animation: banix-beam-glide 13s linear infinite;
+  }
+
+  .beam-pulse-1 {
+    animation-duration: 12.5s;
+    animation-delay: -2s;
+  }
+
+  .beam-pulse-2 {
+    stroke-dasharray: 250 1000;
+    animation-duration: 16s;
+    animation-delay: -7.5s;
+  }
+
+  .beam-pulse-3 {
+    stroke-dasharray: 185 1000;
+    animation-duration: 19s;
+    animation-delay: -11s;
+  }
+
+  .interactive-bg.paused .beam-pulse {
+    animation-play-state: paused;
+  }
+
+  @keyframes banix-beam-glide {
+    0% {
+      stroke-dashoffset: 1000;
+    }
+    100% {
+      stroke-dashoffset: -260;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .beam-pulse {
+      animation: none;
+      stroke-dasharray: none;
+      stroke-dashoffset: 0;
+      opacity: 0.25;
+    }
   }
 
   /* Subtle Raycast/Linear architectural micro-dot grid */

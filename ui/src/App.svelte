@@ -1429,7 +1429,7 @@
           data-testid="setup-guide-btn"
           on:click={() => (wizardOpen = true)}
         >
-          <Icon name="sparkles" size={13} />
+          <Icon name="plug" size={13} />
           <span>Setup</span>
         </button>
 
@@ -1935,7 +1935,7 @@
       data-testid="feedback-toast"
     >
       <Icon
-        name={toastTone === 'error' ? 'alert-triangle' : toastTone === 'success' ? 'check-circle' : 'sparkles'}
+        name={toastTone === 'error' ? 'alert-triangle' : toastTone === 'success' ? 'check-circle' : 'activity'}
         size={14}
       />
       <span>{toastMessage}</span>
@@ -1970,24 +1970,34 @@
   }
 
   /* =========================================================================
-   * Topbar — Pinned Frosted Glass 21st.dev Studio Transport Bar
+   * Topbar — Pinned Frosted Glass Studio Transport Bar
    * ========================================================================= */
   .topbar {
+    position: relative;
     flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     padding: 9px 20px;
-    background: var(--bg-panel);
-    backdrop-filter: blur(18px) saturate(145%);
-    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    background: rgba(9, 11, 20, 0.64);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
     border-bottom: 1px solid var(--border-subtle);
     box-shadow:
-      inset 0 -1px 0 rgba(255, 255, 255, 0.03),
-      0 6px 24px -14px rgba(0, 0, 0, 0.65);
+      inset 0 1px 0 var(--border-specular),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+      0 10px 28px -14px rgba(0, 0, 0, 0.7);
     min-width: 0;
     width: 100%;
+  }
+
+  :global(:root[data-theme='light']) .topbar {
+    background: rgba(255, 255, 255, 0.78);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      inset 0 -1px 0 rgba(12, 13, 20, 0.05),
+      0 8px 24px -14px rgba(15, 23, 42, 0.12);
   }
 
   .brand-group {
@@ -2240,11 +2250,13 @@
     flex-wrap: wrap;
     padding: 8px 12px;
     background: var(--bg-card-glass);
-    backdrop-filter: blur(16px) saturate(135%);
-    -webkit-backdrop-filter: blur(16px) saturate(135%);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-card);
+    box-shadow:
+      inset 0 1px 0 var(--border-specular),
+      var(--shadow-card);
   }
 
   .toolbar-right {
@@ -2319,11 +2331,13 @@
     overflow-x: auto;
     padding: 12px;
     background: var(--bg-card-glass);
-    backdrop-filter: blur(16px) saturate(135%);
-    -webkit-backdrop-filter: blur(16px) saturate(135%);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-panel);
-    box-shadow: var(--shadow-card);
+    box-shadow:
+      inset 0 1px 0 var(--border-specular),
+      var(--shadow-card);
   }
 
   .strips-row > :global(*) {
@@ -2418,8 +2432,8 @@
    * ========================================================================= */
   .state-card {
     background: var(--bg-card-glass);
-    backdrop-filter: blur(18px) saturate(140%);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-xl);
     box-shadow: var(--shadow-elevated);
@@ -2561,8 +2575,8 @@
     width: 100%;
     max-width: 700px;
     background: var(--bg-panel);
-    backdrop-filter: blur(20px) saturate(145%);
-    -webkit-backdrop-filter: blur(20px) saturate(145%);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-xl);
     box-shadow: var(--shadow-modal);

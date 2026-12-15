@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Banix v0.5.0 — Multi-Output Windows Audio &amp; App-to-Mic Console</title>
+    <title>Banix v0.5.0 | Multi-Output Audio &amp; App-to-Mic for Windows</title>
     <meta
       name="description"
       content="Play Windows audio on up to 14 speakers and Bluetooth earbuds at once with millisecond sync delay, and stream any app straight to your Valorant or Discord mic. Zero kernel drivers."
@@ -11,12 +11,13 @@
     <meta name="theme-color" content="#050508" />
 
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Banix v0.5.0 — Play audio on every device. Stream any app to your mic." />
+    <meta property="og:url" content="https://banix-psi.vercel.app/" />
+    <meta property="og:title" content="Banix v0.5.0 | Multi-Output Audio &amp; App-to-Mic for Windows" />
     <meta
       property="og:description"
       content="Simultaneous multi-output audio across up to 14 speakers and Bluetooth earbuds with 0–500 ms sync delay, plus one-click app-to-mic routing with auto-ducking."
     />
-    <meta property="og:image" content="/assets/ui-outputs.png" />
+    <meta property="og:image" content="https://banix-psi.vercel.app/assets/ui-outputs.png" />
     <meta name="twitter:card" content="summary_large_image" />
 
     <link rel="icon" type="image/png" href="/assets/banix-icon.png" />
@@ -188,74 +189,119 @@
     </header>
 
     <main>
-      <!-- Crisp Linear-Style Editorial Hero -->
+      <!-- Asymmetric Editorial Studio Hero -->
       <section class="hero-section">
-        <div class="container hero-inner">
-          <div class="hero-status-pill hero-stagger-1" aria-label="Platform compatibility">
-            <span class="status-pill-dot" aria-hidden="true"></span>
-            <span class="status-pill-item">Windows 10/11 x64</span>
-            <span class="status-pill-divider" aria-hidden="true"></span>
-            <span class="status-pill-item">Zero Kernel Drivers</span>
-            <span class="status-pill-divider" aria-hidden="true"></span>
-            <span class="status-pill-item status-pill-emerald">Vanguard Safe</span>
-          </div>
+        <div class="container">
+          <div class="hero-grid">
+            <div class="hero-copy-col">
+              <h1 class="hero-title hero-stagger-1">
+                Play audio on every device. Stream any app to your mic.
+              </h1>
 
-          <h1 class="hero-title hero-stagger-2">
-            Play audio on every device. Stream any app to your mic.
-          </h1>
+              <p class="hero-lead hero-stagger-2">
+                Send Windows audio to up to 14 speakers and Bluetooth earbuds at once with millisecond sync delay. Route
+                Spotify, YouTube, or Soundpad into Valorant or Discord with RNNoise and automatic ducking.
+              </p>
 
-          <p class="hero-lead hero-stagger-3">
-            Route Windows audio to up to 14 speakers and Bluetooth earbuds simultaneously with millisecond sync delay so
-            wireless headphones stay locked to your room. Send Spotify, YouTube, or Soundpad straight into Valorant or
-            Discord with RNNoise voice clarity and automatic ducking.
-          </p>
+              <div class="hero-actions hero-stagger-3">
+                <a
+                  href="https://github.com/Banisher2005/Banix/releases/latest"
+                  class="btn btn-primary btn-hero-primary"
+                  data-portable-link
+                  data-magnetic
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M8 2.5V10.5M8 10.5L4.75 7.25M8 10.5L11.25 7.25M2.75 13H13.25"
+                      stroke="currentColor"
+                      stroke-width="1.65"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  <span data-portable-cta-label>Download Banix v0.5.0</span>
+                </a>
 
-          <div class="hero-actions hero-stagger-4">
-            <a
-              href="https://github.com/Banisher2005/Banix/releases/latest"
-              class="btn btn-primary btn-hero-primary"
-              data-portable-link
-              data-magnetic
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path
-                  d="M8 2.5V10.5M8 10.5L4.75 7.25M8 10.5L11.25 7.25M2.75 13H13.25"
-                  stroke="currentColor"
-                  stroke-width="1.65"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-              <span data-portable-cta-label>Download Banix v0.5.0</span>
-            </a>
+                <a href="#console" class="btn btn-glass" data-magnetic>
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M3.5 5.5H12.5M3.5 10.5H12.5M6.5 3.5V7.5M10.5 8.5V12.5"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <span>Try Live Console</span>
+                </a>
+              </div>
+            </div>
 
-            <a href="#console" class="btn btn-glass" data-magnetic>
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path
-                  d="M3.5 5.5H12.5M3.5 10.5H12.5M6.5 3.5V7.5M10.5 8.5V12.5"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                />
-              </svg>
-              <span>Try Live Console</span>
-            </a>
+            <!-- Live Signal & Build Card -->
+            <aside class="hero-build-card glow-card hero-stagger-4" data-glow-card aria-label="Banix release summary">
+              <div class="glow-border-layer" aria-hidden="true"></div>
+              <div class="hero-build-inner">
+                <div class="hero-build-head">
+                  <div class="hero-build-title-group">
+                    <span class="led-dot led-green is-pulsing" aria-hidden="true"></span>
+                    <span class="hero-build-heading">Release &amp; Signal</span>
+                  </div>
+                  <span class="release-live-pill mono" data-release-tag>v0.5.0</span>
+                </div>
 
-            <a
-              href="https://github.com/Banisher2005/Banix"
-              class="btn btn-glass btn-glass-subtle"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-magnetic
-            >
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                <path
-                  fill-rule="evenodd"
-                  d="M8 1.33A6.67 6.67 0 0 0 5.89 14.32c.33.06.45-.14.45-.32v-1.15c-1.86.4-2.25-.79-2.25-.79-.3-.77-.74-.98-.74-.98-.61-.41.04-.4.04-.4.67.05 1.03.69 1.03.69.6 1.02 1.56.73 1.94.56.06-.43.23-.73.43-.9-1.48-.17-3.04-.74-3.04-3.3 0-.73.26-1.32.69-1.79-.07-.17-.3-.85.07-1.77 0 0 .56-.18 1.83.68a6.38 6.38 0 0 1 3.34 0c1.27-.86 1.83-.68 1.83-.68.37.92.14 1.6.07 1.77.43.47.69 1.06.69 1.79 0 2.57-1.56 3.13-3.05 3.29.24.21.45.62.45 1.24v1.84c0 .18.12.39.46.32A6.67 6.67 0 0 0 8 1.33Z"
-                />
-              </svg>
-              <span>GitHub</span>
-            </a>
+                <p class="hero-build-meta mono" data-hero-build-meta>
+                  v0.5.0 Portable · 4.1 MB · Banix-v0.5.0-portable.zip
+                </p>
+
+                <dl class="hero-build-specs">
+                  <div class="hero-build-row">
+                    <dt>Outputs</dt>
+                    <dd class="mono">14 simultaneous</dd>
+                  </div>
+                  <div class="hero-build-row">
+                    <dt>BT sync delay</dt>
+                    <dd class="mono">0–500 ms</dd>
+                  </div>
+                  <div class="hero-build-row">
+                    <dt>Driver model</dt>
+                    <dd class="mono hero-build-emerald">0 kernel · Vanguard-safe</dd>
+                  </div>
+                  <div class="hero-build-row">
+                    <dt>Audio engine</dt>
+                    <dd class="mono">C++20 WASAPI · 48 kHz</dd>
+                  </div>
+                </dl>
+
+                <div class="hero-build-actions">
+                  <button type="button" class="btn btn-glass btn-build-action" data-copy-share data-magnetic>
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.45" />
+                      <path
+                        d="M10.5 5.5V3.5C10.5 2.95 10.05 2.5 9.5 2.5H3.5C2.95 2.5 2.5 2.95 2.5 3.5V9.5C2.5 10.05 2.95 10.5 3.5 10.5H5.5"
+                        stroke="currentColor"
+                        stroke-width="1.45"
+                      />
+                    </svg>
+                    <span data-copy-share-label>Copy link for friends</span>
+                  </button>
+
+                  <a
+                    href="https://github.com/Banisher2005/Banix"
+                    class="btn btn-glass btn-glass-subtle btn-build-action"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-magnetic
+                  >
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                      <path
+                        fill-rule="evenodd"
+                        d="M8 1.33A6.67 6.67 0 0 0 5.89 14.32c.33.06.45-.14.45-.32v-1.15c-1.86.4-2.25-.79-2.25-.79-.3-.77-.74-.98-.74-.98-.61-.41.04-.4.04-.4.67.05 1.03.69 1.03.69.6 1.02 1.56.73 1.94.56.06-.43.23-.73.43-.9-1.48-.17-3.04-.74-3.04-3.3 0-.73.26-1.32.69-1.79-.07-.17-.3-.85.07-1.77 0 0 .56-.18 1.83.68a6.38 6.38 0 0 1 3.34 0c1.27-.86 1.83-.68 1.83-.68.37.92.14 1.6.07 1.77.43.47.69 1.06.69 1.79 0 2.57-1.56 3.13-3.05 3.29.24.21.45.62.45 1.24v1.84c0 .18.12.39.46.32A6.67 6.67 0 0 0 8 1.33Z"
+                      />
+                    </svg>
+                    <span>GitHub</span>
+                  </a>
+                </div>
+              </div>
+            </aside>
           </div>
         </div>
       </section>
@@ -342,6 +388,14 @@
                     <span data-audio-label>Listen to demo</span>
                   </button>
                   <span class="master-db-readout mono" data-master-db>-14.2 dB</span>
+                </div>
+
+                <!-- Live tactile status toast pill inside the bezel -->
+                <div class="console-feedback-row">
+                  <div class="console-feedback-pill" data-console-feedback role="status" aria-live="polite">
+                    <span class="feedback-dot" aria-hidden="true"></span>
+                    <span data-console-feedback-text>Live interactive console · drag any fader, switch, or sync slider</span>
+                  </div>
                 </div>
               </div>
 
@@ -534,7 +588,7 @@
                           />
                           <path d="M8 6.5V9.5M8 11.5V11.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
                         </svg>
-                        Windows volume is <span class="mono">2%</span> — you will barely hear this speaker.
+                        Windows volume is <span class="mono">2%</span>, so you will barely hear this speaker.
                       </span>
                       <button type="button" class="warning-fix-btn" data-fix-win-vol>Set to 80%</button>
                     </div>
@@ -817,7 +871,7 @@
                       <span class="led-dot" data-app-led aria-hidden="true"></span>
                       <div class="app-names">
                         <span class="app-title">Discord</span>
-                        <span class="app-sub echo-caution-text">Voice chat app — routing back into Mic causes teammate echo</span>
+                        <span class="app-sub echo-caution-text">Voice chat app. Routing back into Mic causes teammate echo.</span>
                       </div>
                     </div>
                     <div class="app-meters">
@@ -1065,10 +1119,11 @@
       <section id="specs" class="specs-section reveal-item">
         <div class="container">
           <div class="section-intro">
-            <h2 class="section-heading">Engineered for zero drift and zero kernel risk.</h2>
+            <h2 class="section-heading">Built directly on Windows WASAPI.</h2>
             <p class="section-copy">
-              Written in native Rust directly on Windows WASAPI loopback and per-process capture. No virtual audio kernel
-              drivers to break Windows updates, require reboots, or trip Riot Vanguard.
+              Powered by a C++20 WASAPI engine with a Tauri v2 + Svelte desktop shell. Direct loopback and per-process
+              capture with no virtual audio kernel drivers to break Windows updates, require reboots, or trip Riot
+              Vanguard.
             </p>
           </div>
 
@@ -1127,7 +1182,7 @@
               <div class="spec-column spec-column-bench" id="benchmarks">
                 <div class="column-head">
                   <h3 class="column-title">Measured Engine Specs</h3>
-                  <span class="column-tag mono">Verified Rust DSP</span>
+                  <span class="column-tag mono">Measured C++20 Engine</span>
                 </div>
                 <table class="bench-table">
                   <tbody>
@@ -1171,39 +1226,39 @@
       <section id="quickstart" class="download-section reveal-item">
         <div class="container">
           <div class="section-intro">
-            <h2 class="section-heading">Up and running in under a minute.</h2>
+            <h2 class="section-heading">Unzip, pick your devices, play.</h2>
             <p class="section-copy">
-              Send the portable ZIP to a friend before a Valorant match or movie night. Everything runs cleanly from one
-              folder with zero background installers.
+              Send the portable ZIP to a friend before a Valorant match or movie night. Everything runs from one folder
+              with zero installers.
             </p>
           </div>
 
-          <ol class="steps-sequence">
-            <li class="step-card glow-card" data-glow-card>
-              <div class="glow-border-layer" aria-hidden="true"></div>
-              <span class="step-num mono">01</span>
-              <div class="step-body">
-                <h3>Extract &amp; run <span class="mono">banix-ui.exe</span></h3>
-                <p>Unzip <span class="mono">Banix-v0.5.0-portable.zip</span> anywhere. No installer, no reboot, and no kernel driver prompt.</p>
-              </div>
-            </li>
-            <li class="step-card glow-card" data-glow-card>
-              <div class="glow-border-layer" aria-hidden="true"></div>
-              <span class="step-num mono">02</span>
-              <div class="step-body">
-                <h3>Toggle your speakers &amp; earbuds</h3>
-                <p>Switch on two or more playback devices and slide Sync Delay if mixing Bluetooth earbuds with wired speakers.</p>
-              </div>
-            </li>
-            <li class="step-card glow-card" data-glow-card>
-              <div class="glow-border-layer" aria-hidden="true"></div>
-              <span class="step-num mono">03</span>
-              <div class="step-body">
-                <h3>Enable one-click App-to-Mic with VB-Cable</h3>
-                <p>Pick free VB-Cable as your input in Valorant or Discord to stream Spotify, YouTube, or Soundpad cleanly.</p>
-              </div>
-            </li>
-          </ol>
+          <div class="steps-rail glow-card" data-glow-card>
+            <div class="glow-border-layer" aria-hidden="true"></div>
+            <ol class="steps-rail-list">
+              <li class="step-rail-item">
+                <span class="step-label mono">Step 1</span>
+                <div class="step-body">
+                  <h3>Extract &amp; run <span class="mono">banix-ui.exe</span></h3>
+                  <p>Unzip <span class="mono">Banix-v0.5.0-portable.zip</span> anywhere. No installer, no reboot, and no kernel driver prompt.</p>
+                </div>
+              </li>
+              <li class="step-rail-item">
+                <span class="step-label mono">Step 2</span>
+                <div class="step-body">
+                  <h3>Toggle your speakers &amp; earbuds</h3>
+                  <p>Switch on two or more playback devices and slide Sync Delay if mixing Bluetooth earbuds with wired speakers.</p>
+                </div>
+              </li>
+              <li class="step-rail-item">
+                <span class="step-label mono">Step 3</span>
+                <div class="step-body">
+                  <h3>Enable App-to-Mic with VB-Cable</h3>
+                  <p>Pick free VB-Cable as your input in Valorant or Discord to stream Spotify, YouTube, or Soundpad cleanly.</p>
+                </div>
+              </li>
+            </ol>
+          </div>
 
           <!-- Glowing 21st.dev Download Hub Card -->
           <div id="download" class="download-hub glow-card" data-glow-card>
@@ -1299,6 +1354,79 @@
         </div>
       </div>
     </footer>
+
+    <!-- Viewport Corner Studio HUD (Desktop >= 1200px) -->
+    <div class="corner-mark corner-mark-tl mono" aria-hidden="true">
+      <span class="corner-tick"></span>
+      <span>48 kHz · WASAPI</span>
+    </div>
+    <div class="corner-mark corner-mark-tr mono" aria-hidden="true">
+      <span>WIN10/11 · X64</span>
+      <span class="corner-tick"></span>
+    </div>
+
+    <div id="corner-audio-dock" class="corner-hud corner-audio-dock" aria-label="Quick demo audio toggle">
+      <div class="corner-spectrum" aria-hidden="true">
+        <span class="corner-bar" data-corner-bar></span>
+        <span class="corner-bar" data-corner-bar></span>
+        <span class="corner-bar" data-corner-bar></span>
+        <span class="corner-bar" data-corner-bar></span>
+        <span class="corner-bar" data-corner-bar></span>
+      </div>
+      <button type="button" class="corner-audio-btn" data-audio-toggle aria-pressed="false">
+        <span data-corner-audio-label>Demo Sound</span>
+      </button>
+    </div>
+
+    <nav id="corner-bookmark-dock" class="corner-hud corner-bookmark-dock" aria-label="Section bookmarks">
+      <a href="#console" class="bookmark-item is-active" data-bookmark-target="console">
+        <span class="bookmark-dot" aria-hidden="true"></span>
+        <span>Console</span>
+      </a>
+      <a href="#specs" class="bookmark-item" data-bookmark-target="specs">
+        <span class="bookmark-dot" aria-hidden="true"></span>
+        <span>Specs</span>
+      </a>
+      <a href="#quickstart" class="bookmark-item" data-bookmark-target="quickstart">
+        <span class="bookmark-dot" aria-hidden="true"></span>
+        <span>Setup</span>
+      </a>
+      <a href="#download" class="bookmark-item" data-bookmark-target="download">
+        <span class="bookmark-dot" aria-hidden="true"></span>
+        <span>Get</span>
+      </a>
+      <span class="bookmark-divider" aria-hidden="true"></span>
+      <button
+        type="button"
+        class="bookmark-action-btn"
+        data-copy-share
+        data-copy-share-compact
+        aria-label="Copy page URL"
+        title="Copy page URL"
+      >
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.45" />
+          <path
+            d="M10.5 5.5V3.5C10.5 2.95 10.05 2.5 9.5 2.5H3.5C2.95 2.5 2.5 2.95 2.5 3.5V9.5C2.5 10.05 2.95 10.5 3.5 10.5H5.5"
+            stroke="currentColor"
+            stroke-width="1.45"
+          />
+        </svg>
+        <span data-copy-share-label>Copy URL</span>
+      </button>
+      <button type="button" class="bookmark-action-btn" data-scroll-top aria-label="Back to top" title="Back to top">
+        <span>Top</span>
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path
+            d="M8 12.5V3.5M8 3.5L4.5 7M8 3.5L11.5 7"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+    </nav>
 
     <script src="/shader-bg.js"></script>
     <script src="/preloader.js"></script>

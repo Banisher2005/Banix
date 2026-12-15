@@ -1,4 +1,75 @@
+<script context="module" lang="ts">
+  type PointerSubscriber = (x: number, y: number, active: boolean) => void;
+
+  const subscribers = new Set<PointerSubscriber>();
+  let listening = false;
+  let rafPending: number | null = null;
+  let pointerX = -9999;
+  let pointerY = -9999;
+  let pointerActive = false;
+
+  function flushPointer() {
+    rafPending = null;
+    for (const notify of subscribers) {
+      notify(pointerX, pointerY, pointerActive);
+    }
+  }
+
+  function scheduleFlush() {
+    if (rafPending !== null) return;
+    if (typeof requestAnimationFrame === 'function') {
+      rafPending = requestAnimationFrame(flushPointer);
+    } else {
+      flushPointer();
+    }
+  }
+
+  function handleWindowPointerMove(e: PointerEvent) {
+    pointerX = e.clientX;
+    pointerY = e.clientY;
+    pointerActive = true;
+    scheduleFlush();
+  }
+
+  function handleWindowPointerLeave() {
+    pointerActive = false;
+    scheduleFlush();
+  }
+
+  function subscribePointer(fn: PointerSubscriber): () => void {
+    subscribers.add(fn);
+    if (!listening && typeof window !== 'undefined') {
+      listening = true;
+      window.addEventListener('pointermove', handleWindowPointerMove, { passive: true });
+      window.addEventListener('blur', handleWindowPointerLeave, { passive: true });
+      if (typeof document !== 'undefined') {
+        document.addEventListener('mouseleave', handleWindowPointerLeave, { passive: true });
+      }
+    }
+    if (pointerActive) {
+      fn(pointerX, pointerY, true);
+    }
+    return () => {
+      subscribers.delete(fn);
+      if (subscribers.size === 0 && listening && typeof window !== 'undefined') {
+        listening = false;
+        window.removeEventListener('pointermove', handleWindowPointerMove);
+        window.removeEventListener('blur', handleWindowPointerLeave);
+        if (typeof document !== 'undefined') {
+          document.removeEventListener('mouseleave', handleWindowPointerLeave);
+        }
+        if (rafPending !== null && typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(rafPending);
+          rafPending = null;
+        }
+      }
+    };
+  }
+</script>
+
 <script lang="ts">
+  import { onMount } from 'svelte';
+
   export let active = false;
   export let accent: 'indigo' | 'emerald' | 'amber' | 'rose' | 'neutral' = 'indigo';
   export let interactive = true;
@@ -6,17 +77,40 @@
   export let testId = '';
   export let className = '';
 
+  const PROXIMITY_RADIUS = 260;
+
   let cardEl: HTMLDivElement | null = null;
   let mx = 0;
   let my = 0;
+  let proximity = 0;
   let hovering = false;
 
-  function onPointerMove(e: PointerEvent) {
-    if (!interactive || !cardEl) return;
+  function updateFromGlobalPointer(winX: number, winY: number, isPointerActive: boolean) {
+    if (!interactive || !cardEl || !isPointerActive) {
+      if (proximity !== 0) proximity = 0;
+      if (hovering) hovering = false;
+      return;
+    }
+
     const rect = cardEl.getBoundingClientRect();
-    mx = e.clientX - rect.left;
-    my = e.clientY - rect.top;
-    hovering = true;
+    if (rect.width === 0 && rect.height === 0) return;
+
+    mx = winX - rect.left;
+    my = winY - rect.top;
+
+    const dx = Math.max(rect.left - winX, 0, winX - rect.right);
+    const dy = Math.max(rect.top - winY, 0, winY - rect.bottom);
+    const dist = Math.hypot(dx, dy);
+
+    if (dist <= PROXIMITY_RADIUS) {
+      const t = 1 - dist / PROXIMITY_RADIUS;
+      // Smooth cubic falloff so neighboring cards softly catch light
+      proximity = t * t * (3 - 2 * t);
+    } else {
+      proximity = 0;
+    }
+
+    hovering = dist === 0;
   }
 
   function onPointerEnter(e: PointerEvent) {
@@ -24,12 +118,18 @@
     const rect = cardEl.getBoundingClientRect();
     mx = e.clientX - rect.left;
     my = e.clientY - rect.top;
+    proximity = 1;
     hovering = true;
   }
 
   function onPointerLeave() {
     hovering = false;
   }
+
+  onMount(() => {
+    if (!interactive) return;
+    return subscribePointer(updateFromGlobalPointer);
+  });
 </script>
 
 <div
@@ -38,9 +138,8 @@
   class:active
   class:interactive
   class:hovering
-  style={`--mx:${mx}px;--my:${my}px;`}
+  style={`--mx:${mx}px;--my:${my}px;--prox:${proximity.toFixed(3)};`}
   data-testid={testId || undefined}
-  on:pointermove={onPointerMove}
   on:pointerenter={onPointerEnter}
   on:pointerleave={onPointerLeave}
 >
@@ -57,18 +156,18 @@
     --deck-border: var(--accent-indigo-border);
     --deck-accent: var(--accent-indigo);
     --deck-glow-shadow: var(--shadow-glow-indigo);
-    --glow-primary: rgba(99, 102, 241, 0.92);
-    --glow-secondary: rgba(56, 189, 248, 0.78);
-    --glow-tertiary: rgba(16, 185, 129, 0.55);
-    --wash-color: rgba(99, 102, 241, 0.11);
+    --glow-primary: rgba(99, 102, 241, 0.96);
+    --glow-secondary: rgba(56, 189, 248, 0.86);
+    --glow-tertiary: rgba(16, 185, 129, 0.62);
+    --wash-color: rgba(99, 102, 241, 0.14);
 
     position: relative;
     overflow: hidden;
     border-radius: var(--radius-lg);
     background: var(--bg-card);
     background: var(--bg-card-glass);
-    backdrop-filter: blur(16px) saturate(135%);
-    -webkit-backdrop-filter: blur(16px) saturate(135%);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
     border: 1px solid var(--border-subtle);
     box-shadow:
       inset 0 1px 0 var(--border-specular),
@@ -76,27 +175,28 @@
     transition:
       border-color var(--dur-med) var(--ease-out),
       box-shadow var(--dur-med) var(--ease-out),
-      background-color var(--dur-med) var(--ease-out);
+      background-color var(--dur-med) var(--ease-out),
+      transform var(--dur-med) var(--ease-out);
   }
 
   .spotlight-card.accent-indigo {
     --deck-border: var(--accent-indigo-border);
     --deck-accent: var(--accent-indigo);
     --deck-glow-shadow: var(--shadow-glow-indigo);
-    --glow-primary: rgba(99, 102, 241, 0.95);
-    --glow-secondary: rgba(56, 189, 248, 0.8);
-    --glow-tertiary: rgba(16, 185, 129, 0.52);
-    --wash-color: rgba(99, 102, 241, 0.11);
+    --glow-primary: rgba(99, 102, 241, 0.96);
+    --glow-secondary: rgba(56, 189, 248, 0.86);
+    --glow-tertiary: rgba(16, 185, 129, 0.62);
+    --wash-color: rgba(99, 102, 241, 0.14);
   }
 
   .spotlight-card.accent-emerald {
     --deck-border: var(--accent-emerald-border);
     --deck-accent: var(--accent-emerald);
     --deck-glow-shadow: var(--shadow-glow-emerald);
-    --glow-primary: rgba(16, 185, 129, 0.95);
-    --glow-secondary: rgba(56, 189, 248, 0.78);
-    --glow-tertiary: rgba(99, 102, 241, 0.5);
-    --wash-color: rgba(16, 185, 129, 0.1);
+    --glow-primary: rgba(16, 185, 129, 0.96);
+    --glow-secondary: rgba(56, 189, 248, 0.84);
+    --glow-tertiary: rgba(99, 102, 241, 0.58);
+    --wash-color: rgba(16, 185, 129, 0.14);
   }
 
   .spotlight-card.accent-amber {
@@ -104,9 +204,9 @@
     --deck-accent: var(--accent-amber);
     --deck-glow-shadow: var(--shadow-glow-amber);
     --glow-primary: rgba(245, 158, 11, 0.95);
-    --glow-secondary: rgba(251, 191, 36, 0.72);
-    --glow-tertiary: rgba(99, 102, 241, 0.42);
-    --wash-color: rgba(245, 158, 11, 0.09);
+    --glow-secondary: rgba(251, 191, 36, 0.78);
+    --glow-tertiary: rgba(56, 189, 248, 0.48);
+    --wash-color: rgba(245, 158, 11, 0.12);
   }
 
   .spotlight-card.accent-rose {
@@ -114,19 +214,19 @@
     --deck-accent: var(--accent-rose);
     --deck-glow-shadow: var(--shadow-glow-rose);
     --glow-primary: rgba(244, 63, 94, 0.95);
-    --glow-secondary: rgba(251, 113, 133, 0.72);
-    --glow-tertiary: rgba(99, 102, 241, 0.45);
-    --wash-color: rgba(244, 63, 94, 0.09);
+    --glow-secondary: rgba(251, 113, 133, 0.76);
+    --glow-tertiary: rgba(99, 102, 241, 0.5);
+    --wash-color: rgba(244, 63, 94, 0.12);
   }
 
   .spotlight-card.accent-neutral {
     --deck-border: var(--border-strong);
     --deck-accent: var(--text-secondary);
     --deck-glow-shadow: var(--shadow-card);
-    --glow-primary: rgba(147, 160, 255, 0.65);
-    --glow-secondary: rgba(56, 189, 248, 0.48);
-    --glow-tertiary: rgba(255, 255, 255, 0.35);
-    --wash-color: rgba(255, 255, 255, 0.04);
+    --glow-primary: rgba(147, 160, 255, 0.72);
+    --glow-secondary: rgba(56, 189, 248, 0.56);
+    --glow-tertiary: rgba(16, 185, 129, 0.42);
+    --wash-color: rgba(255, 255, 255, 0.06);
   }
 
   .spotlight-card.pad-none {
@@ -149,6 +249,10 @@
     border-color: var(--border-strong);
   }
 
+  .spotlight-card.interactive.hovering {
+    transform: translateY(-1px);
+  }
+
   .spotlight-card.active {
     border-color: var(--deck-border);
     box-shadow:
@@ -160,19 +264,19 @@
     border-color: var(--deck-accent);
   }
 
-  /* 21st.dev GlowingEffect pointer-tracked border highlight */
+  /* Window-wide proximity pointer-tracked rim highlight */
   .glow-border {
     pointer-events: none;
     position: absolute;
     inset: -1px;
     border-radius: inherit;
-    padding: 1.25px;
+    padding: 1.4px;
     background: radial-gradient(
-      260px circle at var(--mx, 50%) var(--my, 50%),
+      320px circle at var(--mx, 50%) var(--my, 50%),
       var(--glow-primary) 0%,
-      var(--glow-secondary) 38%,
-      var(--glow-tertiary) 64%,
-      transparent 82%
+      var(--glow-secondary) 40%,
+      var(--glow-tertiary) 68%,
+      transparent 86%
     );
     -webkit-mask:
       linear-gradient(#fff 0 0) content-box,
@@ -182,32 +286,32 @@
       linear-gradient(#fff 0 0) content-box,
       linear-gradient(#fff 0 0);
     mask-composite: exclude;
-    opacity: 0;
-    transition: opacity 220ms var(--ease-out);
+    opacity: calc(var(--prox, 0) * 0.96);
+    transition: opacity 90ms var(--ease-out);
     z-index: 1;
   }
 
-  .spotlight-card.interactive.hovering .glow-border {
-    opacity: 0.95;
+  .spotlight-card:not(.interactive) .glow-border {
+    opacity: 0;
   }
 
-  :global(:root[data-theme='light']) .spotlight-card.interactive.hovering .glow-border {
-    opacity: 0.65;
+  :global(:root[data-theme='light']) .spotlight-card.interactive .glow-border {
+    opacity: calc(var(--prox, 0) * 0.68);
   }
 
-  /* Subtle interior pointer spotlight wash */
+  /* Silky frosted-glass specular surface bloom on direct hover */
   .glow-wash {
     pointer-events: none;
     position: absolute;
     inset: 0;
     border-radius: inherit;
     background: radial-gradient(
-      340px circle at var(--mx, 50%) var(--my, 50%),
+      360px circle at var(--mx, 50%) var(--my, 50%),
       var(--wash-color) 0%,
-      transparent 72%
+      transparent 74%
     );
     opacity: 0;
-    transition: opacity 240ms var(--ease-out);
+    transition: opacity 220ms var(--ease-out);
     z-index: 1;
   }
 
@@ -255,6 +359,9 @@
     .glow-wash,
     .deck-specular {
       transition: none;
+    }
+    .spotlight-card.interactive.hovering {
+      transform: none;
     }
     .glow-border,
     .glow-wash {

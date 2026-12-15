@@ -479,7 +479,7 @@
             {#if signalQualityMode === 'hfp-warn'}
               <span class="quality-pill warn mono">{selectedMicRateKhz} kHz BT Hands-Free</span>
               <span class="quality-note warn-copy">
-                Bluetooth headset mic forces telephone quality — switch to a USB or built-in mic to keep stereo audio crisp.
+                Bluetooth headset mics force telephone quality. Switch to a USB or built-in mic to keep stereo audio crisp.
               </span>
             {:else if signalQualityMode === 'format-warn'}
               <span class="quality-pill warn mono">{cableRateKhz} kHz {cableChannelLabel}</span>
@@ -535,7 +535,7 @@
                 <p>
                   Set Valorant's Voice Input to <code class="inline-code">CABLE Output</code> and disable
                   extra noise filtering. If you wear Bluetooth earbuds, avoid their Hands-Free
-                  (<code class="inline-code">16 kHz</code>) mic — pick a USB or laptop mic above so
+                  (<code class="inline-code">16 kHz</code>) mic. Pick a USB or laptop mic above so
                   Bluetooth stays in stereo A2DP.
                 </p>
               </div>
@@ -568,7 +568,7 @@
             {#if b1Clipping}
               <span class="clip-pill" data-testid="simple-clip-warning">
                 <Icon name="alert-triangle" size={12} />
-                <span>Limiter active — lower app volume</span>
+                <span>Limiter active: lower app volume</span>
               </span>
             {/if}
           </div>
@@ -604,70 +604,72 @@
         </div>
       </div>
 
-      <!-- Quick Mix Controls Strip -->
-      <div class="mix-strip">
-        <div class="mix-duck">
-          <div class="duck-top">
-            <Switch
-              checked={autoDuckEnabled}
-              disabled={busy}
-              accent="amber"
-              size="sm"
-              label="Auto-Duck when I talk"
-              ariaLabel="Auto-Duck apps when I talk"
-              testId="simple-duck-toggle"
-              on:change={(e) =>
-                dispatch('ducking', { enabled: e.detail.checked, depthDb: autoDuckDb })}
-            />
-            {#if duckingNow}
-              <span class="ducking-live-pill" data-testid="ducking-active-pill">
-                <Icon name="activity" size={11} />
-                <span>Ducking active</span>
-              </span>
-            {/if}
-          </div>
-
-          <div class="duck-chips" role="group" aria-label="Auto-duck depth">
-            {#each DUCK_PRESETS as depth}
-              <button
-                type="button"
-                class="depth-chip mono"
-                class:selected={autoDuckEnabled && autoDuckDb === depth}
+      <!-- Frosted Glass Quick Mix Controls Strip -->
+      <SpotlightCard active={duckingNow || liveAppsCount > 0} accent="emerald" padding="sm">
+        <div class="mix-strip">
+          <div class="mix-duck">
+            <div class="duck-top">
+              <Switch
+                checked={autoDuckEnabled}
                 disabled={busy}
-                on:click={() => dispatch('ducking', { enabled: true, depthDb: depth })}
-              >
-                {depth} dB
-              </button>
-            {/each}
+                accent="amber"
+                size="sm"
+                label="Auto-Duck when I talk"
+                ariaLabel="Auto-Duck apps when I talk"
+                testId="simple-duck-toggle"
+                on:change={(e) =>
+                  dispatch('ducking', { enabled: e.detail.checked, depthDb: autoDuckDb })}
+              />
+              {#if duckingNow}
+                <span class="ducking-live-pill" data-testid="ducking-active-pill">
+                  <Icon name="activity" size={11} />
+                  <span>Ducking active</span>
+                </span>
+              {/if}
+            </div>
+
+            <div class="duck-chips" role="group" aria-label="Auto-duck depth">
+              {#each DUCK_PRESETS as depth}
+                <button
+                  type="button"
+                  class="depth-chip mono"
+                  class:selected={autoDuckEnabled && autoDuckDb === depth}
+                  disabled={busy}
+                  on:click={() => dispatch('ducking', { enabled: true, depthDb: depth })}
+                >
+                  {depth} dB
+                </button>
+              {/each}
+            </div>
+          </div>
+
+          <div class="mix-divider" aria-hidden="true"></div>
+
+          <div class="mix-balance">
+            <Slider
+              value={musicBalancePct}
+              min={0}
+              max={100}
+              step={1}
+              zeroValue={50}
+              accent="emerald"
+              label="Voice vs Apps Balance"
+              valueText={balanceLabel}
+              ariaLabel="Voice vs apps balance"
+              disabled={busy}
+              on:input={(e) =>
+                dispatch('musicBalance', {
+                  balance: Math.max(0, Math.min(1, e.detail.value / 100)),
+                })}
+            />
+            <div class="balance-scale" aria-hidden="true">
+              <span>More voice</span>
+              <span>Balanced</span>
+              <span>More apps</span>
+            </div>
           </div>
         </div>
-
-        <div class="mix-divider" aria-hidden="true"></div>
-
-        <div class="mix-balance">
-          <Slider
-            value={musicBalancePct}
-            min={0}
-            max={100}
-            step={1}
-            zeroValue={50}
-            accent="emerald"
-            label="Voice vs Apps Balance"
-            valueText={balanceLabel}
-            ariaLabel="Voice vs apps balance"
-            disabled={busy}
-            on:input={(e) =>
-              dispatch('musicBalance', {
-                balance: Math.max(0, Math.min(1, e.detail.value / 100)),
-              })}
-          />
-          <div class="balance-scale" aria-hidden="true">
-            <span>More voice</span>
-            <span>Balanced</span>
-            <span>More apps</span>
-          </div>
-        </div>
-      </div>
+      </SpotlightCard>
 
       <!-- Running Apps Grid or Empty State -->
       {#if appItems.length === 0}
@@ -679,7 +681,7 @@
             <div>
               <h3>No audio apps playing right now</h3>
               <p>
-                Start Spotify, YouTube, or a soundboard and click Refresh — it will appear here for one-click mic routing.
+                Start Spotify, YouTube, or a soundboard and click Refresh. It will appear here for one-click mic routing.
               </p>
             </div>
           </div>
@@ -1424,10 +1426,7 @@
     align-items: center;
     gap: 16px;
     flex-wrap: wrap;
-    padding: 12px 16px;
-    border-radius: var(--radius-lg);
-    background: var(--bg-panel);
-    border: 1px solid var(--border-subtle);
+    padding: 2px 4px;
   }
 
   .mix-duck {
@@ -1680,6 +1679,8 @@
     padding: 18px 16px;
     border-radius: var(--radius-md);
     background: var(--bg-well);
+    backdrop-filter: blur(20px) saturate(145%);
+    -webkit-backdrop-filter: blur(20px) saturate(145%);
     border: 1px dashed var(--border-strong);
   }
 

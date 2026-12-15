@@ -41,7 +41,8 @@ export type IconName =
   | 'sun'
   | 'maximize'
   | 'minimize'
-  | 'chevron-down';
+  | 'chevron-down'
+  | 'audio-split';
 
 export interface IconShape {
   paths: readonly string[];
@@ -323,5 +324,16 @@ export const ICONS: Record<IconName, IconShape> = {
   },
   'chevron-down': {
     paths: ['M6 9l6 6 6-6'],
+  },
+  'audio-split': {
+    circles: [
+      { cx: 19, cy: 7, r: 2 },
+      { cx: 19, cy: 17, r: 2 },
+    ],
+    paths: [
+      'M8.5 7.5L5.5 10H3v4h2.5l3 2.5V7.5z',
+      'M10.8 12h1.7c1.8 0 2.2-5 4.5-5',
+      'M10.8 12h1.7c1.8 0 2.2 5 4.5 5',
+    ],
   },
 };
