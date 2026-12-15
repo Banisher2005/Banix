@@ -528,7 +528,7 @@ int main(int argc, char** argv) {
   while (!gQuit.load(std::memory_order_acquire) &&
          WaitForSingleObject(gStopEvent, 16) == WAIT_TIMEOUT) {
     const auto m = engine.readMeters();
-    shmWriter.writeSnapshot(m, engine.micVadProbability(), 1.0f, 0.0f,
+    shmWriter.writeSnapshot(m, engine.micVadProbability(), engine.micGateGain(), engine.micGrDb(),
                             cachedStateGen.load(std::memory_order_acquire));
   }
 

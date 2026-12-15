@@ -128,6 +128,8 @@ bool PresetStore::save(const std::filesystem::path& dir, const std::string& name
         {"active", snap.buses[b].active},
         {"delay_ms", snap.buses[b].delayMs},
         {"device_id", state.busDevices[b]},
+        {"mirror_source_bus", static_cast<int>(snap.buses[b].mirrorSourceBus)},
+        {"linked_to_master", snap.buses[b].linkedToMaster},
     });
   }
 
@@ -150,6 +152,11 @@ bool PresetStore::save(const std::filesystem::path& dir, const std::string& name
       {"auto_duck_enabled", snap.autoDuckEnabled},
       {"auto_duck_db", snap.autoDuckDb},
       {"music_balance", snap.musicBalance},
+      {"physical_master",
+       {
+           {"gain_db", snap.physicalMasterGainDb},
+           {"muted", snap.physicalMasterMuted},
+       }},
       {"sources", std::move(sourcesJson)},
       {"buses", std::move(busesJson)},
       {"routes", std::move(routesJson)},
@@ -216,12 +223,22 @@ bool PresetStore::load(const std::filesystem::path& dir, const std::string& name
     bool corrupted = false;
     EngineStateModel candidate = outState;
     candidate.policy = graph::RoutingPolicy();
+    candidate.busDevices.fill(std::string{});
 
     const bool duckEn = readBool(root, "auto_duck_enabled", true, corrupted);
     const float duckDb = readFloat(root, "auto_duck_db", -10.0f, corrupted);
     const float musicBal = readFloat(root, "music_balance", 0.5f, corrupted);
     candidate.policy.setAutoDucking(duckEn, duckDb);
     candidate.policy.setMusicBalance(musicBal);
+
+    if (const auto pmIt = root.find("physical_master"); pmIt != root.end()) {
+      if (!pmIt->is_object()) {
+        corrupted = true;
+      } else {
+        candidate.policy.setPhysicalMasterGainDb(readFloat(*pmIt, "gain_db", 0.0f, corrupted));
+        candidate.policy.setPhysicalMasterMuted(readBool(*pmIt, "muted", false, corrupted));
+      }
+    }
 
     if (const auto it = root.find("sources"); it != root.end()) {
       if (!it->is_array()) {
@@ -265,6 +282,20 @@ bool PresetStore::load(const std::filesystem::path& dir, const std::string& name
             candidate.policy.setBusActive(idx, readBool(item, "active", idx == 0 || idx == 2, corrupted));
             candidate.policy.setBusDelayMs(idx, readFloat(item, "delay_ms", 0.0f, corrupted));
             candidate.busDevices[idx] = readString(item, "device_id", std::string{}, corrupted);
+            if (const auto msbIt = item.find("mirror_source_bus"); msbIt != item.end()) {
+              if (!msbIt->is_number_integer()) {
+                corrupted = true;
+              } else {
+                const int msb = msbIt->get<int>();
+                if (msb < -1 || msb >= static_cast<int>(graph::kMaxBuses) ||
+                    candidate.policy.setBusMirrorSource(idx, static_cast<std::int8_t>(msb)) !=
+                        graph::RouteError::Ok) {
+                  corrupted = true;
+                }
+              }
+            }
+            candidate.policy.setBusLinkedToMaster(
+                idx, readBool(item, "linked_to_master", graph::isPhysicalBus(idx), corrupted));
             if (corrupted) break;
           }
         }

@@ -3,7 +3,9 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
+#include <memory>
 #include <vector>
 
 namespace {
@@ -391,6 +393,146 @@ TEST(MatrixMixerTest, AutoDuckingLowersMusicWhenTalkingAndPreservesBalance) {
     b1Ring.read(b1.data(), 480);
   }
   EXPECT_NEAR(mixer.readMeters().autoDuckGain, 1.0f, 0.01f);
+}
+
+TEST(MatrixMixerTest, EightSimultaneousPhysicalOutputsWithDelaysMirroringAndMasterLink) {
+  constexpr double rate = 48000.0;
+  constexpr std::size_t kBlock = 480;
+
+  banix::rt::SpscFrameRing gameRing(2, 65536);
+  std::vector<float> gameFill(kBlock * 80 * 2, 0.4f);
+  ASSERT_EQ(gameRing.write(gameFill.data(), kBlock * 80), kBlock * 80);
+
+  // 8 physical buses (0, 1, 4, 5, 6, 7, 8, 9) + B1 (2)
+  const std::vector<std::size_t> physBuses{0, 1, 4, 5, 6, 7, 8, 9};
+  std::array<std::unique_ptr<banix::rt::SpscFrameRing>, kMaxBuses> outRings;
+  std::vector<MatrixBusConfig> busCfgs;
+  for (std::size_t b : physBuses) {
+    if (b != 0) {
+      outRings[b] = std::make_unique<banix::rt::SpscFrameRing>(2, 65536);
+    }
+    busCfgs.push_back({b, static_cast<BusRole>(b), outRings[b].get(), true});
+  }
+  outRings[2] = std::make_unique<banix::rt::SpscFrameRing>(2, 65536);
+  busCfgs.push_back({2, BusRole::B1, outRings[2].get(), true});
+
+  std::vector<MatrixSourceConfig> srcCfgs{
+      {static_cast<std::size_t>(SourceRole::Game), SourceRole::Game, &gameRing, rate, 2, 960.0, true},
+  };
+
+  MatrixMixer mixer(rate, 2, kBlock, srcCfgs, busCfgs);
+
+  RoutingPolicy policy;
+  ASSERT_EQ(policy.setSourceActive(static_cast<std::size_t>(SourceRole::Game), true), RouteError::Ok);
+  ASSERT_EQ(policy.setRoute(static_cast<std::size_t>(SourceRole::Game), 0, 0.0f, true), RouteError::Ok);
+  ASSERT_EQ(policy.setRoute(static_cast<std::size_t>(SourceRole::Game), 2, 0.0f, true), RouteError::Ok);
+  ASSERT_EQ(policy.setRoute(static_cast<std::size_t>(SourceRole::Game), 9, 0.0f, true), RouteError::Ok);
+
+  // Validation checks: self-mirror, B1 mirror (P1), mirror cycle, and 500 ms delay clamp
+  EXPECT_EQ(policy.setBusMirrorSource(1, 1), RouteError::InvalidBus);
+  EXPECT_EQ(policy.setBusMirrorSource(2, 0), RouteError::MixMinusViolation);
+  EXPECT_EQ(policy.setBusMirrorSource(4, 1), RouteError::Ok);
+  EXPECT_EQ(policy.setBusMirrorSource(1, 4), RouteError::CycleDetected);
+  EXPECT_EQ(policy.setBusMirrorSource(4, -1), RouteError::Ok);
+  ASSERT_EQ(policy.setBusDelayMs(5, 650.0f), RouteError::Ok);
+  EXPECT_FLOAT_EQ(policy.snapshot().buses[5].delayMs, 500.0f);
+
+  // Configure 8 active physical outputs with independent gains, delays (up to 500 ms), mutes, mirror & master link
+  for (std::size_t b : physBuses) {
+    ASSERT_EQ(policy.setBusActive(b, true), RouteError::Ok);
+  }
+  ASSERT_EQ(policy.setBusMirrorSource(1, 0), RouteError::Ok);
+  ASSERT_EQ(policy.setBusGainDb(1, -6.0206f), RouteError::Ok);  // 0.5x
+
+  ASSERT_EQ(policy.setBusMirrorSource(4, 0), RouteError::Ok);
+  ASSERT_EQ(policy.setBusDelayMs(4, 300.0f), RouteError::Ok);  // 300 ms (>250 ms)
+
+  ASSERT_EQ(policy.setBusMirrorSource(5, 0), RouteError::Ok);
+  ASSERT_EQ(policy.setBusDelayMs(5, 500.0f), RouteError::Ok);  // 500 ms max
+
+  ASSERT_EQ(policy.setBusMirrorSource(6, 0), RouteError::Ok);
+  ASSERT_EQ(policy.setBusMuted(6, true), RouteError::Ok);
+
+  ASSERT_EQ(policy.setBusMirrorSource(7, 0), RouteError::Ok);
+  ASSERT_EQ(policy.setBusLinkedToMaster(7, false), RouteError::Ok);  // Unlinked from master
+
+  ASSERT_EQ(policy.setBusMirrorSource(8, 0), RouteError::Ok);
+  ASSERT_EQ(policy.setBusGainDb(8, 3.0103f), RouteError::Ok);  // ~1.414x
+  ASSERT_EQ(policy.setBusDelayMs(8, 10.0f), RouteError::Ok);
+
+  ASSERT_EQ(policy.setBusGainDb(9, -12.0412f), RouteError::Ok);  // 0.25x (direct route, not mirrored)
+
+  mixer.publishRouting(policy.snapshot());
+
+  std::vector<float> a1(kBlock * 2, 0.0f);
+  std::vector<float> tmp(kBlock * 2, 0.0f);
+  auto readLastSample = [&](std::size_t b) {
+    const std::size_t avail = outRings[b]->sizeFrames();
+    if (avail > kBlock) outRings[b]->discard(avail - kBlock);
+    const std::size_t got = outRings[b]->read(tmp.data(), kBlock);
+    return got > 0 ? tmp[(got - 1) * 2] : 0.0f;
+  };
+
+  // Phase 1a: Run 5 blocks (50 ms)
+  for (int i = 0; i < 5; ++i) {
+    mixer.processBlock(kBlock, a1.data(), 0);
+  }
+  EXPECT_NEAR(a1[(kBlock - 1) * 2], 0.4f, 0.02f);
+  EXPECT_NEAR(readLastSample(1), 0.2f, 0.02f);
+  EXPECT_FLOAT_EQ(readLastSample(4), 0.0f);  // 300 ms delay still zero
+  EXPECT_FLOAT_EQ(readLastSample(5), 0.0f);  // 500 ms delay still zero
+  EXPECT_FLOAT_EQ(readLastSample(6), 0.0f);  // Muted
+  EXPECT_NEAR(readLastSample(7), 0.4f, 0.02f);
+  EXPECT_NEAR(readLastSample(8), 0.565f, 0.03f);
+  EXPECT_NEAR(readLastSample(9), 0.1f, 0.015f);
+  EXPECT_NEAR(readLastSample(2), 0.4f, 0.02f);
+
+  // Phase 1b: Run 30 more blocks (total 350 ms) -> 300 ms delay arrives, 500 ms still zero
+  for (int i = 0; i < 30; ++i) {
+    mixer.processBlock(kBlock, a1.data(), 0);
+  }
+  EXPECT_NEAR(readLastSample(4), 0.4f, 0.02f);
+  EXPECT_FLOAT_EQ(readLastSample(5), 0.0f);
+
+  // Phase 1c: Run 20 more blocks (total 550 ms) -> 500 ms delay arrives
+  for (int i = 0; i < 20; ++i) {
+    mixer.processBlock(kBlock, a1.data(), 0);
+  }
+  EXPECT_NEAR(readLastSample(5), 0.4f, 0.02f);
+
+  // Phase 2: Muting A1 (bus 0) must NOT silence buses mirroring A1's pre-gain/pre-delay mix
+  ASSERT_EQ(policy.setBusMuted(0, true), RouteError::Ok);
+  mixer.publishRouting(policy.snapshot());
+  for (int i = 0; i < 2; ++i) {
+    mixer.processBlock(kBlock, a1.data(), 0);
+  }
+  EXPECT_FLOAT_EQ(a1[(kBlock - 1) * 2], 0.0f);
+  EXPECT_NEAR(readLastSample(1), 0.2f, 0.02f);
+  EXPECT_NEAR(readLastSample(7), 0.4f, 0.02f);
+  ASSERT_EQ(policy.setBusMuted(0, false), RouteError::Ok);
+
+  // Phase 3: Linked physical master gain (-6 dB) scales linked physical buses only (not unlinked bus 7 or B1)
+  policy.setPhysicalMasterGainDb(-6.0206f);
+  mixer.publishRouting(policy.snapshot());
+  for (int i = 0; i < 2; ++i) {
+    mixer.processBlock(kBlock, a1.data(), 0);
+  }
+  EXPECT_NEAR(a1[(kBlock - 1) * 2], 0.2f, 0.02f);
+  EXPECT_NEAR(readLastSample(1), 0.1f, 0.015f);
+  EXPECT_NEAR(readLastSample(7), 0.4f, 0.02f);  // Unlinked physical stays 0.4
+  EXPECT_NEAR(readLastSample(2), 0.4f, 0.02f);  // Virtual mic B1 unaffected
+
+  // Phase 4: Linked physical master mute silences linked physical buses only
+  policy.setPhysicalMasterMuted(true);
+  mixer.publishRouting(policy.snapshot());
+  for (int i = 0; i < 2; ++i) {
+    mixer.processBlock(kBlock, a1.data(), 0);
+  }
+  EXPECT_FLOAT_EQ(a1[(kBlock - 1) * 2], 0.0f);
+  EXPECT_FLOAT_EQ(readLastSample(1), 0.0f);
+  EXPECT_FLOAT_EQ(readLastSample(9), 0.0f);
+  EXPECT_NEAR(readLastSample(7), 0.4f, 0.02f);  // Unlinked physical stays live
+  EXPECT_NEAR(readLastSample(2), 0.4f, 0.02f);  // B1 stays live
 }
 
 }  // namespace

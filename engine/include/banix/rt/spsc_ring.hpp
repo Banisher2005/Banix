@@ -105,6 +105,16 @@ public:
     return n;
   }
 
+  // Resets indices and stats. Call ONLY when neither producer nor consumer is active.
+  void reset() noexcept {
+    head_.store(0, std::memory_order_relaxed);
+    tail_.store(0, std::memory_order_relaxed);
+    cachedTail_ = 0;
+    cachedHead_ = 0;
+    underruns_.store(0, std::memory_order_relaxed);
+    overruns_.store(0, std::memory_order_relaxed);
+  }
+
   // Approximate fill level; safe from either thread. Feeds the drift controller.
   // Load tail before head so concurrent advance cannot underflow (h - t).
   std::size_t sizeFrames() const noexcept {

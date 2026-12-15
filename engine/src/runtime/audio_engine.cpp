@@ -293,8 +293,8 @@ struct AudioEngine::Impl {
   void stopBusLocked(std::size_t b) {
     if (b >= graph::kMaxBuses) return;
     auto& slot = buses[b];
-    if (!slot.directMaster) {
-      mixer->bindBusOutRing(b, nullptr);
+    if (mixer) {
+      mixer->setBusOutRingEnabled(b, false);
     }
     if (slot.stopEvent) {
       SetEvent(slot.stopEvent);
@@ -328,12 +328,16 @@ struct AudioEngine::Impl {
   }
 
   std::pair<bool, std::string> startBusLocked(std::size_t b, const std::string& deviceId) {
-    if (b == 2 && isVirtualCableEndpoint(deviceId, wasapi::EndpointFlow::Render)) {
+    if (isVirtualCableEndpoint(deviceId, wasapi::EndpointFlow::Render)) {
       for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
-        if (sources[s].binding.kind == SourceBindingKind::CaptureDevice &&
+        const bool routedToBus =
+            (b == graph::kBusB1) || (state && state->policy.snapshot().matrix[s][b].enabled);
+        if (routedToBus && sources[s].binding.kind == SourceBindingKind::CaptureDevice &&
             sources[s].running &&
             isVirtualCableEndpoint(sources[s].binding.deviceId, wasapi::EndpointFlow::Capture)) {
-          ipc::FileLogger::instance().warn("engine", "Blocked B1 virtual cable feedback loop on bus 2");
+          ipc::FileLogger::instance().warn("engine",
+                                           "Blocked virtual cable feedback loop on bus " +
+                                               std::to_string(b));
           return {false, "loop_detected"};
         }
       }
@@ -441,7 +445,12 @@ struct AudioEngine::Impl {
     slot.directMaster = useDirectMaster;
 
     if (!useDirectMaster) {
-      slot.ring = std::make_unique<rt::SpscFrameRing>(kEngineChannels, kRingCapacityFrames);
+      // Ring is pre-allocated once in start() and permanently bound; outRingEnabled is already false
+      // and quiesced by stopBusLocked(b), so resetting and pre-filling here is race-free.
+      if (mixer) {
+        mixer->setBusOutRingEnabled(b, false);
+      }
+      slot.ring->reset();
       // 30 ms (3x 10 ms) buffer headroom prevents beat-phase underruns when master runs 512f (10.67 ms) vs 480f slave.
       const double targetFill = std::max(1440.0, static_cast<double>(periodFrames) * 3.0);
       slot.drift = std::make_unique<rt::DriftController>(targetFill, 500.0);
@@ -450,9 +459,8 @@ struct AudioEngine::Impl {
           std::max<std::size_t>(2048, bufFrames + 256), 500.0);
       slot.resampOut.assign(std::max<std::size_t>(4096, bufFrames + 512) * kEngineChannels, 0.0f);
       slot.ring->writeSilence(static_cast<std::size_t>(targetFill));
-      mixer->bindBusOutRing(b, slot.ring.get());
-    } else {
-      mixer->bindBusOutRing(b, nullptr);
+    } else if (mixer) {
+      mixer->setBusOutRingEnabled(b, false);
     }
 
     if (state) {
@@ -478,6 +486,10 @@ struct AudioEngine::Impl {
           client.Reset();
           renderClient.Reset();
         });
+
+    if (!useDirectMaster && mixer) {
+      mixer->setBusOutRingEnabled(b, true);
+    }
 
     ipc::FileLogger::instance().info(
         "engine", "Started bus " + std::to_string(b) + " dev=" + slot.deviceId + " rate=" +
@@ -582,12 +594,21 @@ struct AudioEngine::Impl {
         return {false, "no_endpoint_found"};
       }
 
-      // Guard against VB-Cable / Banix virtual mic feedback loops onto B1
+      // Guard against VB-Cable / Banix virtual mic feedback loops onto any virtual-cable output bus
       if (!loopback && isVirtualCableEndpoint(resolvedId, wasapi::EndpointFlow::Capture)) {
-        const bool b1IsCable =
-            buses[2].active && isVirtualCableEndpoint(buses[2].deviceId, wasapi::EndpointFlow::Render);
-        const bool routedToB1 = state && state->policy.snapshot().matrix[s][2].enabled;
-        if (b1IsCable && (s == 0 || routedToB1)) {
+        bool wouldLoop = false;
+        for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+          if (!buses[b].active ||
+              !isVirtualCableEndpoint(buses[b].deviceId, wasapi::EndpointFlow::Render)) {
+            continue;
+          }
+          const bool routed = state && state->policy.snapshot().matrix[s][b].enabled;
+          if ((b == graph::kBusB1 && (s == 0 || routed)) || routed) {
+            wouldLoop = true;
+            break;
+          }
+        }
+        if (wouldLoop) {
           CloseHandle(ev);
           CloseHandle(stopEv);
           slot.binding.diagnostic = "loop_detected";
@@ -747,14 +768,19 @@ bool AudioEngine::start(ipc::EngineStateModel& state, const Options& opts) {
       {1, graph::SourceRole::System, impl_->sources[1].ring.get(), kEngineRate, 2, 960.0, false},
       {2, graph::SourceRole::Game, impl_->sources[2].ring.get(), kEngineRate, 2, 960.0, opts.synthetic},
   };
-  std::vector<graph::MatrixBusConfig> busCfg{
-      {0, graph::BusRole::A1, nullptr, true},
-      {1, graph::BusRole::A2, nullptr, false},
-      {2, graph::BusRole::B1, opts.synthetic ? impl_->buses[2].ring.get() : nullptr, true},
-  };
+  std::vector<graph::MatrixBusConfig> busCfg;
+  busCfg.reserve(graph::kMaxBuses);
+  for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+    busCfg.push_back(graph::MatrixBusConfig{
+        b, static_cast<graph::BusRole>(b), impl_->buses[b].ring.get(),
+        b == 0 || b == graph::kBusB1});
+  }
 
   impl_->mixer = std::make_unique<graph::MatrixMixer>(kEngineRate, kEngineChannels,
                                                       kEngineBlockFrames, srcCfg, busCfg);
+  for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+    impl_->mixer->setBusOutRingEnabled(b, opts.synthetic && b == graph::kBusB1);
+  }
 
   if (opts.synthetic) {
     state.policy.setSourceActive(0, true);
@@ -832,20 +858,13 @@ bool AudioEngine::start(ipc::EngineStateModel& state, const Options& opts) {
       }
     });
   } else if (!opts.noDefaultAutoBind) {
-    // Wire real WASAPI endpoints safely using current configuration / non-destructive defaults
+    // Wire real WASAPI endpoints safely across all configured buses 0..kMaxBuses-1
     std::string a1Dev = state.busDevices[0];
     if (a1Dev.empty()) {
       a1Dev = findDefaultEndpointUtf8(wasapi::EndpointFlow::Render);
     }
-    if (!a1Dev.empty()) {
-      impl_->startBusLocked(0, a1Dev);
-    }
 
-    if (!state.busDevices[1].empty() && state.busDevices[1] != "none") {
-      impl_->startBusLocked(1, state.busDevices[1]);
-    }
-
-    std::string b1Dev = state.busDevices[2];
+    std::string b1Dev = state.busDevices[graph::kBusB1];
     if (b1Dev.empty()) {
       const auto cables = wasapi::discoverSystemDriverCables();
       if (!cables.micFeedRenderId.empty()) {
@@ -854,8 +873,19 @@ bool AudioEngine::start(ipc::EngineStateModel& state, const Options& opts) {
         b1Dev = wideToUtf8(cables.compatibleCableRenderId);
       }
     }
-    if (!b1Dev.empty()) {
-      impl_->startBusLocked(2, b1Dev);
+
+    for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+      std::string dev;
+      if (b == 0) {
+        dev = a1Dev;
+      } else if (b == graph::kBusB1) {
+        dev = b1Dev;
+      } else {
+        dev = state.busDevices[b];
+      }
+      if (!dev.empty() && dev != "none") {
+        impl_->startBusLocked(b, dev);
+      }
     }
 
     // Bind Source 0 (Mic) to default console capture (checks E_ACCESSDENIED gracefully)
@@ -919,6 +949,35 @@ void AudioEngine::applyState(const graph::RoutingSnapshot& snap, const dsp::MicC
   if (!impl_->mixer) return;
   impl_->mixer->publishRouting(snap);
   impl_->mixer->setMicChainParams(mic);
+
+  // Ensure System (1) ProcessExclude(banixd) capture is running whenever any active bus routes it.
+  if (!impl_->opts.synthetic && !impl_->standbyMode.load(std::memory_order_acquire) &&
+      impl_->started.load(std::memory_order_acquire)) {
+    constexpr std::size_t kSysIdx = static_cast<std::size_t>(graph::SourceRole::System);
+    bool needsSystem = false;
+    for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+      if (!snap.buses[b].active) continue;
+      if (snap.matrix[kSysIdx][b].enabled) {
+        needsSystem = true;
+        break;
+      }
+      const std::int8_t m = snap.buses[b].mirrorSourceBus;
+      if (m >= 0 && static_cast<std::size_t>(m) < graph::kMaxBuses &&
+          snap.matrix[kSysIdx][static_cast<std::size_t>(m)].enabled) {
+        needsSystem = true;
+        break;
+      }
+    }
+    if (needsSystem) {
+      std::lock_guard<std::mutex> lock(impl_->mutex);
+      if (!impl_->sources[kSysIdx].running && wasapi::isProcessLoopbackOsSupported()) {
+        SourceBinding sysBind{};
+        sysBind.kind = SourceBindingKind::ProcessExclude;
+        sysBind.pid = 0;
+        impl_->startSourceLocked(kSysIdx, sysBind);
+      }
+    }
+  }
 }
 
 std::pair<bool, std::string> AudioEngine::setBusDevice(std::size_t busIdx,
@@ -1369,6 +1428,14 @@ graph::MatrixMetersSnapshot AudioEngine::readMeters() const noexcept {
 
 float AudioEngine::micVadProbability() const noexcept {
   return impl_->mixer ? impl_->mixer->micVadProbability() : 0.0f;
+}
+
+float AudioEngine::micGateGain() const noexcept {
+  return impl_->mixer ? impl_->mixer->micGateGain() : 1.0f;
+}
+
+float AudioEngine::micGrDb() const noexcept {
+  return impl_->mixer ? impl_->mixer->micGrDb() : 0.0f;
 }
 
 bool AudioEngine::micPrivacyDenied() const noexcept {

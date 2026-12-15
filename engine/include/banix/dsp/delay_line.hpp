@@ -11,7 +11,7 @@ namespace banix::dsp {
 // Pre-allocated per-bus circular delay line (0..maxDelayMs). RT-safe, zero allocations.
 class DelayLine {
 public:
-  DelayLine(double sampleRate, std::uint32_t channels, float maxDelayMs = 250.0f)
+  DelayLine(double sampleRate, std::uint32_t channels, float maxDelayMs = 500.0f)
       : sampleRate_(std::max(1000.0, sampleRate)),
         channels_(std::max<std::uint32_t>(1, channels)),
         maxDelayFrames_(static_cast<std::size_t>(

@@ -12,9 +12,9 @@ extern "C" {
 #define BANIX_PIPE_DEFAULT_NAME L"\\\\.\\pipe\\banix-control"
 
 #define BANIX_SHM_MAGIC 0x424E584Du  /* 'BNXM' */
-#define BANIX_SHM_VERSION 2u
-#define BANIX_SHM_MAX_SOURCES 8u
-#define BANIX_SHM_MAX_BUSES 4u
+#define BANIX_SHM_VERSION 3u
+#define BANIX_SHM_MAX_SOURCES 12u
+#define BANIX_SHM_MAX_BUSES 16u
 #define BANIX_SHM_MIC_BANDS 32u
 
 #ifdef _MSC_VER
@@ -62,20 +62,20 @@ typedef struct BanixShmMeters {
 #ifdef __cplusplus
 }
 
-static_assert(sizeof(BanixShmMeters) == 448, "BanixShmMeters size must match Rust layout");
+static_assert(sizeof(BanixShmMeters) == 640, "BanixShmMeters size must match Rust layout");
 static_assert(offsetof(BanixShmMeters, magic) == 0);
 static_assert(offsetof(BanixShmMeters, seq) == 8);
 static_assert(offsetof(BanixShmMeters, callbacks) == 24);
 static_assert(offsetof(BanixShmMeters, vadProb) == 48);
 static_assert(offsetof(BanixShmMeters, sourcePeak) == 64);
-static_assert(offsetof(BanixShmMeters, sourceRms) == 96);
-static_assert(offsetof(BanixShmMeters, sourceDriftPpm) == 128);
-static_assert(offsetof(BanixShmMeters, sourceUnderruns) == 192);
-static_assert(offsetof(BanixShmMeters, busPeak) == 256);
-static_assert(offsetof(BanixShmMeters, busRms) == 272);
-static_assert(offsetof(BanixShmMeters, updatedUnixMs) == 288);
-static_assert(offsetof(BanixShmMeters, stateGen) == 296);
-static_assert(offsetof(BanixShmMeters, micRawLevel) == 304);
-static_assert(offsetof(BanixShmMeters, micBands) == 312);
+static_assert(offsetof(BanixShmMeters, sourceRms) == 112);
+static_assert(offsetof(BanixShmMeters, sourceDriftPpm) == 160);
+static_assert(offsetof(BanixShmMeters, sourceUnderruns) == 256);
+static_assert(offsetof(BanixShmMeters, busPeak) == 352);
+static_assert(offsetof(BanixShmMeters, busRms) == 416);
+static_assert(offsetof(BanixShmMeters, updatedUnixMs) == 480);
+static_assert(offsetof(BanixShmMeters, stateGen) == 488);
+static_assert(offsetof(BanixShmMeters, micRawLevel) == 496);
+static_assert(offsetof(BanixShmMeters, micBands) == 504);
 static_assert(std::is_standard_layout_v<BanixShmMeters>, "BanixShmMeters must be standard layout");
 #endif

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <thread>
 
 namespace banix::graph {
 
@@ -16,12 +17,14 @@ RoutingPolicy::RoutingPolicy() {
   }
   for (std::size_t b = 0; b < kMaxBuses; ++b) {
     current_.buses[b].role = static_cast<BusRole>(b);
+    current_.buses[b].mirrorSourceBus = -1;
+    current_.buses[b].linkedToMaster = isPhysicalBus(b);
   }
   // Safe defaults: Mic + System + Game + Aux -> A1; Mic + Game + Media + Soundboard -> B1 (no Chat!).
   // Leave Media (4) -> A1 (0) disabled by default so ProcessLoopback music apps do not echo over
   // Windows default headphone playback.
   current_.buses[0].active = true;
-  current_.buses[2].active = true;
+  current_.buses[kBusB1].active = true;
   for (std::size_t s = 0; s < kMaxSources; ++s) {
     if (s == static_cast<std::size_t>(SourceRole::Media)) continue;
     current_.matrix[s][0] = CrosspointState{true, 0.0f, 1.0f};
@@ -147,8 +150,51 @@ RouteError RoutingPolicy::setBusActive(std::size_t bus, bool active) {
 
 RouteError RoutingPolicy::setBusDelayMs(std::size_t bus, float delayMs) {
   if (bus >= kMaxBuses) return RouteError::InvalidBus;
-  current_.buses[bus].delayMs = std::clamp(delayMs, 0.0f, 250.0f);
+  current_.buses[bus].delayMs = std::clamp(delayMs, 0.0f, 500.0f);
   return RouteError::Ok;
+}
+
+RouteError RoutingPolicy::setBusMirrorSource(std::size_t bus, std::int8_t mirrorSourceBus) {
+  if (bus >= kMaxBuses) return RouteError::InvalidBus;
+  if (mirrorSourceBus < 0) {
+    current_.buses[bus].mirrorSourceBus = -1;
+    return RouteError::Ok;
+  }
+  const auto srcBus = static_cast<std::size_t>(mirrorSourceBus);
+  if (srcBus >= kMaxBuses || srcBus == bus) {
+    return RouteError::InvalidBus;
+  }
+  if (current_.buses[bus].role == BusRole::B1) {
+    return RouteError::MixMinusViolation;
+  }
+  // Reject mirror cycles (e.g. A mirrors B while B mirrors A).
+  std::size_t cur = srcBus;
+  for (std::size_t hops = 0; hops < kMaxBuses; ++hops) {
+    const std::int8_t next = current_.buses[cur].mirrorSourceBus;
+    if (next < 0 || static_cast<std::size_t>(next) >= kMaxBuses) break;
+    if (static_cast<std::size_t>(next) == bus) {
+      return RouteError::CycleDetected;
+    }
+    cur = static_cast<std::size_t>(next);
+  }
+  current_.buses[bus].mirrorSourceBus = mirrorSourceBus;
+  return RouteError::Ok;
+}
+
+RouteError RoutingPolicy::setBusLinkedToMaster(std::size_t bus, bool linked) {
+  if (bus >= kMaxBuses) return RouteError::InvalidBus;
+  current_.buses[bus].linkedToMaster = linked;
+  return RouteError::Ok;
+}
+
+void RoutingPolicy::setPhysicalMasterGainDb(float db) noexcept {
+  const float clamped = std::clamp(db, -60.0f, 12.0f);
+  current_.physicalMasterGainDb = clamped;
+  current_.physicalMasterGainLinear = dbToLinear(clamped);
+}
+
+void RoutingPolicy::setPhysicalMasterMuted(bool muted) noexcept {
+  current_.physicalMasterMuted = muted;
 }
 
 void RoutingPolicy::setAutoDucking(bool enabled, float depthDb) noexcept {
@@ -176,8 +222,9 @@ RouteError RoutingPolicy::setExternalFeedbackLink(std::size_t bus, std::size_t s
 
 MatrixMixer::BusRuntime::BusRuntime(double sampleRate, std::uint32_t channels,
                                     std::size_t maxBlockFrames)
-    : delay(sampleRate, channels, 250.0f),
+    : delay(sampleRate, channels, 500.0f),
       limiter(sampleRate, channels),
+      preMixScratch(maxBlockFrames * channels, 0.0f),
       scratch(maxBlockFrames * channels, 0.0f) {
   dsp::LimiterParams lp{};
   lp.enabled = true;
@@ -251,7 +298,24 @@ void MatrixMixer::bindSourceRing(std::size_t srcIdx, rt::SpscFrameRing* ring, do
 
 void MatrixMixer::bindBusOutRing(std::size_t busIdx, rt::SpscFrameRing* outRing) {
   if (busIdx < buses_.size() && buses_[busIdx]) {
+    setBusOutRingEnabled(busIdx, false);
     buses_[busIdx]->outRing = outRing;
+    if (outRing != nullptr) {
+      buses_[busIdx]->outRingEnabled.store(true, std::memory_order_release);
+    }
+  }
+}
+
+void MatrixMixer::setBusOutRingEnabled(std::size_t busIdx, bool enabled) noexcept {
+  if (busIdx >= buses_.size() || !buses_[busIdx]) return;
+  auto& bus = *buses_[busIdx];
+  if (enabled) {
+    bus.outRingEnabled.store(true, std::memory_order_release);
+  } else {
+    bus.outRingEnabled.store(false, std::memory_order_seq_cst);
+    while (bus.outRingWriting.load(std::memory_order_seq_cst)) {
+      std::this_thread::yield();
+    }
   }
 }
 
@@ -314,6 +378,8 @@ void MatrixMixer::processBlock(std::size_t frames, float* directOutBus0,
         src.rms.store(0.0f, std::memory_order_relaxed);
         if (sc.role == SourceRole::Mic) {
           micRawLevel_.store(0.0f, std::memory_order_relaxed);
+          micGateGain_.store(1.0f, std::memory_order_relaxed);
+          micGrDb_.store(0.0f, std::memory_order_relaxed);
           for (std::size_t k = 0; k < kMicSpectrumBands; ++k) {
             micBands_[k].store(0.0f, std::memory_order_relaxed);
           }
@@ -359,6 +425,8 @@ void MatrixMixer::processBlock(std::size_t frames, float* directOutBus0,
       // Run Mic DSP chain once on the Mic role source at its channel count
       if (sc.role == SourceRole::Mic && micChain_) {
         micChain_->process(src.scratch.data(), block);
+        micGateGain_.store(micChain_->gateGain(), std::memory_order_relaxed);
+        micGrDb_.store(micChain_->compressorGainReductionDb(), std::memory_order_relaxed);
       }
 
       // Compute source post-DSP / post-fader meter
@@ -413,56 +481,104 @@ void MatrixMixer::processBlock(std::size_t frames, float* directOutBus0,
     }
     autoDuckGain_.store(duckGain_, std::memory_order_relaxed);
 
-    // 2. Mix N sources into each active bus M
+    // 2. Mix N sources into each active bus M (with optional bus mirroring + linked physical master)
+    const std::size_t nOut = block * engineChannels_;
+    std::array<bool, kMaxBuses> busWriteDirect{};
+    std::array<bool, kMaxBuses> busRingActive{};
+    std::array<bool, kMaxBuses> busNeeded{};
+    std::array<bool, kMaxBuses> busEffMuted{};
+    std::array<std::size_t, kMaxBuses> busMirrorRoot{};
+    std::array<bool, kMaxBuses> busNeedsPreMix{};
+
     for (std::size_t b = 0; b < kMaxBuses; ++b) {
       auto& bus = *buses_[b];
       const auto& bc = snap.buses[b];
-      const bool writeDirect = (directOutBus0 != nullptr && b == directBusIdx);
-      if (!bc.active && !writeDirect && !bus.outRing) {
+      busWriteDirect[b] = (directOutBus0 != nullptr && b == directBusIdx);
+      busRingActive[b] =
+          (bus.outRing != nullptr && bus.outRingEnabled.load(std::memory_order_acquire));
+      busNeeded[b] = bc.active || busWriteDirect[b] || busRingActive[b];
+      busEffMuted[b] =
+          bc.muted || (isPhysicalBus(b) && bc.linkedToMaster && snap.physicalMasterMuted);
+
+      std::size_t root = b;
+      if (bc.role != BusRole::B1) {
+        for (std::size_t hops = 0; hops < kMaxBuses; ++hops) {
+          const std::int8_t m = snap.buses[root].mirrorSourceBus;
+          if (m < 0 || static_cast<std::size_t>(m) >= kMaxBuses ||
+              static_cast<std::size_t>(m) == root) {
+            break;
+          }
+          root = static_cast<std::size_t>(m);
+        }
+      }
+      busMirrorRoot[b] = root;
+      if (busNeeded[b] && bc.active && !busEffMuted[b]) {
+        busNeedsPreMix[root] = true;
+      }
+    }
+
+    // 2a. Compute pre-gain/pre-delay source sum for every bus that needs one (own or mirrored target)
+    for (std::size_t b = 0; b < kMaxBuses; ++b) {
+      if (!busNeedsPreMix[b]) continue;
+      auto& bus = *buses_[b];
+      const auto& bc = snap.buses[b];
+      std::memset(bus.preMixScratch.data(), 0, nOut * sizeof(float));
+
+      for (std::size_t s = 0; s < kMaxSources; ++s) {
+        if (!srcReady[s] || snap.sources[s].muted) continue;
+        const auto& cp = snap.matrix[s][b];
+        if (!cp.enabled) continue;
+
+        // Defense in depth for P1 mix-minus even at RT stage
+        if (bc.role == BusRole::B1 && snap.sources[s].role == SourceRole::Chat) continue;
+
+        float g = snap.sources[s].gainLinear * cp.gainLinear;
+        if (bc.role == BusRole::B1) {
+          g *= (s == 0) ? voiceBalanceTrim : musicBalanceTrim;
+        }
+        if (g == 0.0f) continue;
+
+        const bool applyDuck = (bc.role == BusRole::B1 && s != 0);
+        const float* sBuf = sources_[s].scratch.data();
+        const std::uint32_t sCh = sources_[s].channels;
+        for (std::size_t f = 0; f < block; ++f) {
+          const float gf = applyDuck ? (g * duckGainBuf_[f]) : g;
+          for (std::uint32_t c = 0; c < engineChannels_; ++c) {
+            bus.preMixScratch[f * engineChannels_ + c] += gf * sampleForChannel(sBuf, f, sCh, c);
+          }
+        }
+      }
+    }
+
+    // 2b. Apply per-bus mirror copy, gain + physical master link, delay line (0..500 ms), limiter, & output
+    for (std::size_t b = 0; b < kMaxBuses; ++b) {
+      auto& bus = *buses_[b];
+      const auto& bc = snap.buses[b];
+      if (!busNeeded[b]) {
         bus.peak.store(0.0f, std::memory_order_relaxed);
         bus.rms.store(0.0f, std::memory_order_relaxed);
         bus.clipped.store(false, std::memory_order_relaxed);
         continue;
       }
 
-      std::memset(bus.scratch.data(), 0, block * engineChannels_ * sizeof(float));
+      if (bc.active && !busEffMuted[b]) {
+        const std::size_t root = busMirrorRoot[b];
+        std::memcpy(bus.scratch.data(), buses_[root]->preMixScratch.data(), nOut * sizeof(float));
 
-      if (bc.active && !bc.muted) {
-        for (std::size_t s = 0; s < kMaxSources; ++s) {
-          if (!srcReady[s] || snap.sources[s].muted) continue;
-          const auto& cp = snap.matrix[s][b];
-          if (!cp.enabled) continue;
-
-          // Defense in depth for P1 mix-minus even at RT stage
-          if (bc.role == BusRole::B1 && snap.sources[s].role == SourceRole::Chat) continue;
-
-          float g = snap.sources[s].gainLinear * cp.gainLinear;
-          if (bc.role == BusRole::B1) {
-            g *= (s == 0) ? voiceBalanceTrim : musicBalanceTrim;
-          }
-          if (g == 0.0f) continue;
-
-          const bool applyDuck = (bc.role == BusRole::B1 && s != 0);
-          const float* sBuf = sources_[s].scratch.data();
-          const std::uint32_t sCh = sources_[s].channels;
-          for (std::size_t f = 0; f < block; ++f) {
-            const float gf = applyDuck ? (g * duckGainBuf_[f]) : g;
-            for (std::uint32_t c = 0; c < engineChannels_; ++c) {
-              bus.scratch[f * engineChannels_ + c] += gf * sampleForChannel(sBuf, f, sCh, c);
-            }
-          }
+        // Apply bus gain + linked physical master gain
+        float bg = bc.gainLinear;
+        if (isPhysicalBus(b) && bc.linkedToMaster) {
+          bg *= snap.physicalMasterGainLinear;
         }
-
-        // Apply bus master gain and delay line
-        const float bg = bc.gainLinear;
         if (bg != 1.0f) {
-          const std::size_t nSamp = block * engineChannels_;
-          for (std::size_t i = 0; i < nSamp; ++i) {
+          for (std::size_t i = 0; i < nOut; ++i) {
             bus.scratch[i] *= bg;
           }
         }
         bus.delay.setDelayMs(bc.delayMs);
         bus.delay.process(bus.scratch.data(), block);
+      } else {
+        std::memset(bus.scratch.data(), 0, nOut * sizeof(float));
       }
 
       // Setup Wizard built-in stereo test tones (injected pre-limiter)
@@ -484,7 +600,7 @@ void MatrixMixer::processBlock(std::size_t frames, float* directOutBus0,
           }
           hpToneRemaining_.fetch_sub(todo, std::memory_order_release);
         }
-      } else if (b == 2) {
+      } else if (b == kBusB1) {
         std::uint64_t rem = musicClipRemaining_.load(std::memory_order_acquire);
         if (rem > 0) {
           const std::size_t todo = static_cast<std::size_t>(std::min<std::uint64_t>(rem, block));
@@ -504,7 +620,6 @@ void MatrixMixer::processBlock(std::size_t frames, float* directOutBus0,
 
       // Check pre-limiter sum peak for clip warning indicator, then enforce -1.0 dBFS limiter
       float prePeak = 0.0f;
-      const std::size_t nOut = block * engineChannels_;
       for (std::size_t i = 0; i < nOut; ++i) {
         prePeak = std::max(prePeak, std::abs(bus.scratch[i]));
       }
@@ -530,12 +645,16 @@ void MatrixMixer::processBlock(std::size_t frames, float* directOutBus0,
       bus.rms.store(static_cast<float>(std::sqrt(bSumSq / static_cast<double>(std::max<std::size_t>(1, nOut)))),
                     std::memory_order_relaxed);
 
-      if (writeDirect) {
+      if (busWriteDirect[b]) {
         std::memcpy(directOutBus0 + offset * engineChannels_, bus.scratch.data(),
                     nOut * sizeof(float));
       }
-      if (bus.outRing && bus.outRing->channels() == engineChannels_) {
-        bus.outRing->write(bus.scratch.data(), block);
+      if (busRingActive[b] && bus.outRing->channels() == engineChannels_) {
+        bus.outRingWriting.store(true, std::memory_order_seq_cst);
+        if (bus.outRingEnabled.load(std::memory_order_seq_cst)) {
+          bus.outRing->write(bus.scratch.data(), block);
+        }
+        bus.outRingWriting.store(false, std::memory_order_release);
       }
     }
 

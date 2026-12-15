@@ -16,9 +16,14 @@
 
 namespace banix::graph {
 
-inline constexpr std::size_t kMaxSources = 8;
-inline constexpr std::size_t kMaxBuses = 4;  // A1, A2, B1 (Virtual Mic), B2 (Stream)
+inline constexpr std::size_t kMaxSources = 12;
+inline constexpr std::size_t kMaxBuses = 16;  // 0=A1, 1=A2, 2=B1 (Virtual Mic), 3=B2 (Stream), 4..15=A3..A14
+inline constexpr std::size_t kBusB1 = 2;
 inline constexpr std::size_t kMicSpectrumBands = 32;
+
+inline constexpr bool isPhysicalBus(std::size_t bus) noexcept {
+  return bus < kMaxBuses && bus != 2 && bus != 3;
+}
 
 enum class SourceRole : std::uint8_t {
   Mic = 0,
@@ -29,13 +34,29 @@ enum class SourceRole : std::uint8_t {
   Aux = 5,
   PinnedApp = 6,
   Soundboard = 7,
+  App5 = 8,
+  App6 = 9,
+  App7 = 10,
+  App8 = 11,
 };
 
 enum class BusRole : std::uint8_t {
-  A1 = 0,  // Primary Headphones
-  A2 = 1,  // Secondary Speakers
-  B1 = 2,  // Virtual Mic (mix-minus: NEVER includes Chat)
-  B2 = 3,  // Stream Mix
+  A1 = 0,   // Primary Headphones
+  A2 = 1,   // Secondary Speakers
+  B1 = 2,   // Virtual Mic (mix-minus: NEVER includes Chat)
+  B2 = 3,   // Stream Mix
+  A3 = 4,
+  A4 = 5,
+  A5 = 6,
+  A6 = 7,
+  A7 = 8,
+  A8 = 9,
+  A9 = 10,
+  A10 = 11,
+  A11 = 12,
+  A12 = 13,
+  A13 = 14,
+  A14 = 15,
 };
 
 enum class RouteError : std::uint8_t {
@@ -67,6 +88,8 @@ struct BusControl {
   bool muted{false};
   bool active{false};
   float delayMs{0.0f};
+  std::int8_t mirrorSourceBus{-1};
+  bool linkedToMaster{true};
 };
 
 // Immutable routing/parameter snapshot swapped atomically into the RT thread.
@@ -79,6 +102,9 @@ struct RoutingSnapshot {
   bool autoDuckEnabled{true};
   float autoDuckDb{-10.0f};
   float musicBalance{0.5f};  // 0.0 = more voice, 0.5 = balanced (0dB/0dB), 1.0 = more music
+  float physicalMasterGainDb{0.0f};
+  float physicalMasterGainLinear{1.0f};
+  bool physicalMasterMuted{false};
 };
 
 // Command-layer validator and manager for RoutingSnapshot (non-RT).
@@ -96,6 +122,11 @@ public:
   RouteError setBusMuted(std::size_t bus, bool muted);
   RouteError setBusActive(std::size_t bus, bool active);
   RouteError setBusDelayMs(std::size_t bus, float delayMs);
+  RouteError setBusMirrorSource(std::size_t bus, std::int8_t mirrorSourceBus);
+  RouteError setBusLinkedToMaster(std::size_t bus, bool linked);
+
+  void setPhysicalMasterGainDb(float db) noexcept;
+  void setPhysicalMasterMuted(bool muted) noexcept;
 
   void setAutoDucking(bool enabled, float depthDb = -10.0f) noexcept;
   void setMusicBalance(float balance) noexcept;
@@ -162,6 +193,9 @@ public:
   void bindSourceRing(std::size_t srcIdx, rt::SpscFrameRing* ring, double sampleRate,
                       std::uint32_t channels, double targetFillFrames);
   void bindBusOutRing(std::size_t busIdx, rt::SpscFrameRing* outRing);
+  // Non-RT lock-free toggle for safely enabling/disabling RT writes into a pre-allocated bus outRing.
+  // When disabling, waits for any in-flight RT write on that bus to finish before returning.
+  void setBusOutRingEnabled(std::size_t busIdx, bool enabled) noexcept;
 
   // RT-safe: pulls all active sources, runs MicChain on Mic source, mixes N x M crosspoints,
   // applies per-bus DelayLine + master gain + PeakLimiter, updates meters, and writes any
@@ -178,6 +212,8 @@ public:
   float micVadProbability() const noexcept {
     return micChain_ ? micChain_->vadProbability() : 0.0f;
   }
+  float micGateGain() const noexcept { return micGateGain_.load(std::memory_order_relaxed); }
+  float micGrDb() const noexcept { return micGrDb_.load(std::memory_order_relaxed); }
 
 private:
   struct SourceRuntime {
@@ -194,8 +230,11 @@ private:
 
   struct BusRuntime {
     rt::SpscFrameRing* outRing{nullptr};
+    std::atomic<bool> outRingEnabled{false};
+    std::atomic<bool> outRingWriting{false};
     dsp::DelayLine delay;
     dsp::PeakLimiter limiter;
+    std::vector<float> preMixScratch;
     std::vector<float> scratch;
     std::atomic<float> peak{0.0f};
     std::atomic<float> rms{0.0f};
@@ -226,6 +265,8 @@ private:
   // Precomputed 32-band Goertzel resonators for real pre-DSP mic spectrum (RT-safe, 0 alloc).
   std::array<float, kMicSpectrumBands> goertzelCoeff_{};
   std::atomic<float> micRawLevel_{0.0f};
+  std::atomic<float> micGateGain_{1.0f};
+  std::atomic<float> micGrDb_{0.0f};
   std::array<std::atomic<float>, kMicSpectrumBands> micBands_{};
 
   // Auto-ducking ("Lower music when I talk") & built-in setup test tone generators (RT-safe, 0 alloc).

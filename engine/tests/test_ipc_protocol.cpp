@@ -297,4 +297,163 @@ TEST(IpcProtocolTest, HandlesDuckingMusicBalanceAndSetupTestCommands) {
   std::filesystem::remove_all(tmpDir);
 }
 
+TEST(IpcProtocolTest, MultiOutputCommandsPhysicalMasterAndV1PresetBackwardCompatibility) {
+  const auto tmpDir = std::filesystem::temp_directory_path() / "banix_ipc_multi_out_test";
+  std::filesystem::remove_all(tmpDir);
+  std::filesystem::create_directories(tmpDir);
+
+  banix::ipc::EngineStateModel state;
+  std::vector<std::pair<std::size_t, std::string>> boundDevices;
+  banix::ipc::RuntimeCallbacks cbs;
+  cbs.setBusDevice = [&](std::size_t bus, const std::string& dev) -> std::pair<bool, std::string> {
+    boundDevices.emplace_back(bus, dev);
+    return {true, ""};
+  };
+
+  banix::ipc::CommandRouter router(state, tmpDir, cbs);
+  auto send = [&](const nlohmann::json& obj) {
+    const auto frame = banix::ipc::encodeFrame(obj);
+    return router.handleRawPayload(frame.data() + 4, frame.size() - 4);
+  };
+
+  // 1. AddPhysicalOutput fills slot 0 when empty, then 1, then 4..15
+  const auto rAdd0 = send({{"v", 1}, {"id", "a0"}, {"cmd", "AddPhysicalOutput"}, {"device_id", "hp-a1"}});
+  ASSERT_TRUE(rAdd0.value("ok", false));
+  EXPECT_EQ(rAdd0["data"]["bus"].get<std::size_t>(), 0u);
+
+  const auto rAdd1 = send({
+      {"v", 1},
+      {"id", "a1"},
+      {"cmd", "AddPhysicalOutput"},
+      {"device_id", "bt-buds"},
+      {"gain_db", -3.5},
+      {"delay_ms", 350.0},
+      {"linked_to_master", true},
+      {"mirror_system", true},
+  });
+  ASSERT_TRUE(rAdd1.value("ok", false));
+  EXPECT_EQ(rAdd1["data"]["bus"].get<std::size_t>(), 1u);
+  EXPECT_TRUE(state.policy.snapshot().matrix[1][1].enabled);  // System -> bus 1
+  EXPECT_NEAR(state.policy.snapshot().buses[1].delayMs, 350.0f, 0.01f);
+
+  const auto rAdd2 = send({
+      {"v", 1},
+      {"id", "a2"},
+      {"cmd", "AddPhysicalOutput"},
+      {"device_id", "desk-speakers"},
+      {"mirror_source_bus", 0},
+      {"linked_to_master", false},
+  });
+  ASSERT_TRUE(rAdd2.value("ok", false));
+  EXPECT_EQ(rAdd2["data"]["bus"].get<std::size_t>(), 4u);  // Skips B1 (2) and B2 (3)
+
+  // Re-adding an already active device updates in-place and returns the same bus
+  const auto rAdd1Dup = send({
+      {"v", 1},
+      {"id", "a1d"},
+      {"cmd", "AddPhysicalOutput"},
+      {"device_id", "bt-buds"},
+      {"delay_ms", 420.0},
+  });
+  ASSERT_TRUE(rAdd1Dup.value("ok", false));
+  EXPECT_EQ(rAdd1Dup["data"]["bus"].get<std::size_t>(), 1u);
+  EXPECT_NEAR(state.policy.snapshot().buses[1].delayMs, 420.0f, 0.01f);
+
+  // 2. SetBusGain, SetBusConfig, SetPhysicalMaster
+  EXPECT_TRUE(send({{"v", 1}, {"id", "bg"}, {"cmd", "SetBusGain"}, {"bus", 4}, {"db", -6.0}}).value("ok", false));
+  EXPECT_NEAR(state.policy.snapshot().buses[4].gainDb, -6.0f, 0.01f);
+  EXPECT_FALSE(send({{"v", 1}, {"id", "bgbad"}, {"cmd", "SetBusGain"}, {"bus", 99}, {"db", 0.0}}).value("ok", true));
+
+  EXPECT_TRUE(send({{"v", 1}, {"id", "bc"}, {"cmd", "SetBusConfig"}, {"bus", 4}, {"mirror_source_bus", 0}, {"linked_to_master", true}, {"active", true}}).value("ok", false));
+  EXPECT_EQ(state.policy.snapshot().buses[4].mirrorSourceBus, 0);
+  EXPECT_TRUE(state.policy.snapshot().buses[4].linkedToMaster);
+  // Mirror into B1 must be rejected for P1 mix-minus
+  EXPECT_EQ(send({{"v", 1}, {"id", "bcb1"}, {"cmd", "SetBusConfig"}, {"bus", 2}, {"mirror_source_bus", 0}}).value("error", ""), "mix_minus_violation");
+
+  const auto rPm = send({{"v", 1}, {"id", "pm"}, {"cmd", "SetPhysicalMaster"}, {"db", -9.0}, {"muted", true}});
+  ASSERT_TRUE(rPm.value("ok", false));
+  EXPECT_NEAR(rPm["data"]["gain_db"].get<double>(), -9.0, 0.01);
+  EXPECT_TRUE(rPm["data"]["muted"].get<bool>());
+
+  // Clamp check on SetPhysicalMaster
+  const auto rPmClamp = send({{"v", 1}, {"id", "pmc"}, {"cmd", "SetPhysicalMaster"}, {"db", 40.0}, {"muted", false}});
+  ASSERT_TRUE(rPmClamp.value("ok", false));
+  EXPECT_NEAR(rPmClamp["data"]["gain_db"].get<double>(), 12.0, 0.01);
+
+  // 3. GetState exposes physical_master + 16 buses with role/mirror_source_bus/linked_to_master/is_physical
+  const auto rState = send({{"v", 1}, {"id", "gs"}, {"cmd", "GetState"}});
+  ASSERT_TRUE(rState.value("ok", false));
+  ASSERT_EQ(rState["data"]["buses"].size(), 16u);
+  EXPECT_NEAR(rState["data"]["physical_master"]["gain_db"].get<double>(), 12.0, 0.01);
+  EXPECT_FALSE(rState["data"]["physical_master"]["muted"].get<bool>());
+  EXPECT_EQ(rState["data"]["buses"][4]["role"].get<int>(), 4);
+  EXPECT_EQ(rState["data"]["buses"][4]["mirror_source_bus"].get<int>(), 0);
+  EXPECT_TRUE(rState["data"]["buses"][4]["linked_to_master"].get<bool>());
+  EXPECT_TRUE(rState["data"]["buses"][4]["is_physical"].get<bool>());
+  EXPECT_FALSE(rState["data"]["buses"][2]["is_physical"].get<bool>());
+  EXPECT_FALSE(rState["data"]["buses"][3]["is_physical"].get<bool>());
+
+  // 4. SavePreset round-trips new fields and LoadPreset invokes setBusDevice on device changes
+  EXPECT_TRUE(send({{"v", 1}, {"id", "sv"}, {"cmd", "SavePreset"}, {"name", "multi"}}).value("ok", false));
+
+  // RemovePhysicalOutput by device_id and by bus
+  const auto rRem1 = send({{"v", 1}, {"id", "rm1"}, {"cmd", "RemovePhysicalOutput"}, {"device_id", "bt-buds"}});
+  ASSERT_TRUE(rRem1.value("ok", false));
+  EXPECT_EQ(rRem1["data"]["bus"].get<std::size_t>(), 1u);
+  EXPECT_FALSE(state.policy.snapshot().buses[1].active);
+  EXPECT_TRUE(state.busDevices[1].empty());
+  EXPECT_FALSE(state.policy.snapshot().matrix[1][1].enabled);
+
+  const auto rRem4 = send({{"v", 1}, {"id", "rm4"}, {"cmd", "RemovePhysicalOutput"}, {"bus", 4}});
+  ASSERT_TRUE(rRem4.value("ok", false));
+  EXPECT_FALSE(state.policy.snapshot().buses[4].active);
+  EXPECT_EQ(state.policy.snapshot().buses[4].mirrorSourceBus, -1);
+
+  boundDevices.clear();
+  const auto rReload = send({{"v", 1}, {"id", "ld"}, {"cmd", "LoadPreset"}, {"name", "multi"}});
+  ASSERT_TRUE(rReload.value("ok", false));
+  EXPECT_EQ(state.busDevices[1], "bt-buds");
+  EXPECT_EQ(state.busDevices[4], "desk-speakers");
+  EXPECT_EQ(state.policy.snapshot().buses[4].mirrorSourceBus, 0);
+  EXPECT_NEAR(state.policy.snapshot().physicalMasterGainDb, 12.0f, 0.01f);
+  EXPECT_GE(boundDevices.size(), 2u);
+
+  // 5. Legacy v1 preset (only 8 sources, 4 buses, no mirror/link/physical_master) loads cleanly
+  {
+    std::ofstream ofs(tmpDir / "legacy_v1.json", std::ios::binary | std::ios::trunc);
+    ofs << R"({
+      "version": 1,
+      "name": "legacy_v1",
+      "auto_duck_enabled": true,
+      "auto_duck_db": -10.0,
+      "music_balance": 0.5,
+      "sources": [
+        {"index": 0, "role": 0, "gain_db": 0.0, "muted": false, "active": true},
+        {"index": 1, "role": 1, "gain_db": 0.0, "muted": false, "active": false}
+      ],
+      "buses": [
+        {"index": 0, "gain_db": -2.0, "muted": false, "active": true, "delay_ms": 15.0, "device_id": "legacy-hp"},
+        {"index": 1, "gain_db": 0.0, "muted": false, "active": false, "delay_ms": 0.0, "device_id": ""},
+        {"index": 2, "gain_db": 0.0, "muted": false, "active": true, "delay_ms": 0.0, "device_id": "legacy-cable"},
+        {"index": 3, "gain_db": 0.0, "muted": false, "active": false, "delay_ms": 0.0, "device_id": ""}
+      ],
+      "routes": [
+        {"src": 0, "bus": 2, "gain_db": 0.0, "enabled": true}
+      ]
+    })";
+  }
+  const auto rLegacy = send({{"v", 1}, {"id", "leg"}, {"cmd", "LoadPreset"}, {"name", "legacy_v1"}});
+  ASSERT_TRUE(rLegacy.value("ok", false));
+  EXPECT_EQ(state.busDevices[0], "legacy-hp");
+  EXPECT_TRUE(state.busDevices[4].empty());
+  EXPECT_FALSE(state.policy.snapshot().buses[4].active);
+  EXPECT_EQ(state.policy.snapshot().buses[4].mirrorSourceBus, -1);
+  EXPECT_TRUE(state.policy.snapshot().buses[4].linkedToMaster);
+  EXPECT_FALSE(state.policy.snapshot().buses[2].linkedToMaster);
+  EXPECT_NEAR(state.policy.snapshot().physicalMasterGainDb, 0.0f, 0.01f);
+  EXPECT_FALSE(state.policy.snapshot().physicalMasterMuted);
+
+  std::filesystem::remove_all(tmpDir);
+}
+
 }  // namespace

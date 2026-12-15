@@ -10,11 +10,15 @@ export interface SourceState {
 export interface BusState {
   index: number;
   name: string;
+  role?: number;
   gain_db: number;
   muted: boolean;
   active: boolean;
   delay_ms: number;
   device_id: string;
+  mirror_source_bus?: number;
+  linked_to_master?: boolean;
+  is_physical?: boolean;
 }
 
 export interface RouteEntry {
@@ -46,6 +50,8 @@ export interface MetersSnapshot {
   callbacks: number;
   xruns: number;
   vad_prob: number;
+  mic_gate_gain?: number;
+  mic_gr_db?: number;
   mic_raw_level?: number;
   mic_bands?: number[];
   source_peak: number[];
@@ -234,12 +240,14 @@ export function createDefaultMeters(): MetersSnapshot {
     callbacks: 0,
     xruns: 0,
     vad_prob: 0,
+    mic_gate_gain: 1,
+    mic_gr_db: 0,
     mic_raw_level: 0,
     mic_bands: Array(32).fill(0),
-    source_peak: Array(8).fill(0),
-    source_rms: Array(8).fill(0),
-    bus_peak: Array(4).fill(0),
-    bus_rms: Array(4).fill(0),
+    source_peak: Array(12).fill(0),
+    source_rms: Array(12).fill(0),
+    bus_peak: Array(16).fill(0),
+    bus_rms: Array(16).fill(0),
     bus_clip_mask: 0,
     auto_duck_gain: 1,
   };

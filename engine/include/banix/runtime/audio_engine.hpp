@@ -61,10 +61,10 @@ public:
 
   void applyState(const graph::RoutingSnapshot& snap, const dsp::MicChainParams& mic);
 
-  // Rebinds output bus b (0..3) to UTF-8 endpoint ID ("" or "none" detaches output stream).
+  // Rebinds output bus b (0..15) to UTF-8 endpoint ID ("" or "none" detaches output stream).
   std::pair<bool, std::string> setBusDevice(std::size_t busIdx, const std::string& deviceIdUtf8);
 
-  // Rebinds input source s (0..7) to a real WASAPI capture, render loopback, or process loopback stream.
+  // Rebinds input source s (0..11) to a real WASAPI capture, render loopback, or process loopback stream.
   std::pair<bool, std::string> setSourceBinding(std::size_t srcIdx, const SourceBinding& binding);
 
   // Assigns running process PID to source channel (process loopback IncludeTree) and/or PolicyConfig.
@@ -84,6 +84,8 @@ public:
 
   graph::MatrixMetersSnapshot readMeters() const noexcept;
   float micVadProbability() const noexcept;
+  float micGateGain() const noexcept;
+  float micGrDb() const noexcept;
   bool micPrivacyDenied() const noexcept;
   std::uint64_t busRenderCallbacks(std::size_t busIdx) const noexcept;
 

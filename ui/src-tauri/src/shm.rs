@@ -2,9 +2,9 @@ use serde::Serialize;
 
 pub const BANIX_SHM_DEFAULT_NAME: &str = "Local\\banix-meters";
 pub const BANIX_SHM_MAGIC: u32 = 0x424E_584D;
-pub const BANIX_SHM_VERSION: u32 = 2;
-pub const BANIX_SHM_MAX_SOURCES: usize = 8;
-pub const BANIX_SHM_MAX_BUSES: usize = 4;
+pub const BANIX_SHM_VERSION: u32 = 3;
+pub const BANIX_SHM_MAX_SOURCES: usize = 12;
+pub const BANIX_SHM_MAX_BUSES: usize = 16;
 pub const BANIX_SHM_MIC_BANDS: usize = 32;
 
 #[repr(C)]
@@ -38,21 +38,21 @@ pub struct BanixShmMeters {
 }
 
 const _: () = {
-    assert!(std::mem::size_of::<BanixShmMeters>() == 448);
+    assert!(std::mem::size_of::<BanixShmMeters>() == 640);
     assert!(std::mem::offset_of!(BanixShmMeters, magic) == 0);
     assert!(std::mem::offset_of!(BanixShmMeters, seq) == 8);
     assert!(std::mem::offset_of!(BanixShmMeters, callbacks) == 24);
     assert!(std::mem::offset_of!(BanixShmMeters, vad_prob) == 48);
     assert!(std::mem::offset_of!(BanixShmMeters, source_peak) == 64);
-    assert!(std::mem::offset_of!(BanixShmMeters, source_rms) == 96);
-    assert!(std::mem::offset_of!(BanixShmMeters, source_drift_ppm) == 128);
-    assert!(std::mem::offset_of!(BanixShmMeters, source_underruns) == 192);
-    assert!(std::mem::offset_of!(BanixShmMeters, bus_peak) == 256);
-    assert!(std::mem::offset_of!(BanixShmMeters, bus_rms) == 272);
-    assert!(std::mem::offset_of!(BanixShmMeters, updated_unix_ms) == 288);
-    assert!(std::mem::offset_of!(BanixShmMeters, state_gen) == 296);
-    assert!(std::mem::offset_of!(BanixShmMeters, mic_raw_level) == 304);
-    assert!(std::mem::offset_of!(BanixShmMeters, mic_bands) == 312);
+    assert!(std::mem::offset_of!(BanixShmMeters, source_rms) == 112);
+    assert!(std::mem::offset_of!(BanixShmMeters, source_drift_ppm) == 160);
+    assert!(std::mem::offset_of!(BanixShmMeters, source_underruns) == 256);
+    assert!(std::mem::offset_of!(BanixShmMeters, bus_peak) == 352);
+    assert!(std::mem::offset_of!(BanixShmMeters, bus_rms) == 416);
+    assert!(std::mem::offset_of!(BanixShmMeters, updated_unix_ms) == 480);
+    assert!(std::mem::offset_of!(BanixShmMeters, state_gen) == 488);
+    assert!(std::mem::offset_of!(BanixShmMeters, mic_raw_level) == 496);
+    assert!(std::mem::offset_of!(BanixShmMeters, mic_bands) == 504);
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -63,6 +63,8 @@ pub struct MetersEventPayload {
     pub callbacks: u64,
     pub xruns: u64,
     pub vad_prob: f32,
+    pub mic_gate_gain: f32,
+    pub mic_gr_db: f32,
     pub mic_raw_level: f32,
     pub mic_bands: Vec<f32>,
     pub source_peak: Vec<f32>,
@@ -82,6 +84,8 @@ impl MetersEventPayload {
             callbacks: 0,
             xruns: 0,
             vad_prob: 0.0,
+            mic_gate_gain: 1.0,
+            mic_gr_db: 0.0,
             mic_raw_level: 0.0,
             mic_bands: vec![0.0; BANIX_SHM_MIC_BANDS],
             source_peak: vec![0.0; BANIX_SHM_MAX_SOURCES],
@@ -132,6 +136,8 @@ pub fn read_shm_snapshot(shm_name: &str) -> MetersEventPayload {
             callbacks: raw.callbacks,
             xruns: raw.xruns,
             vad_prob: raw.vad_prob,
+            mic_gate_gain: raw.mic_gate_gain,
+            mic_gr_db: raw.mic_gr_db,
             mic_raw_level: raw.mic_raw_level,
             mic_bands: raw.mic_bands.to_vec(),
             source_peak: raw.source_peak.to_vec(),
@@ -147,4 +153,25 @@ pub fn read_shm_snapshot(shm_name: &str) -> MetersEventPayload {
 #[cfg(not(windows))]
 pub fn read_shm_snapshot(_shm_name: &str) -> MetersEventPayload {
     MetersEventPayload::disconnected()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shm_v3_layout_and_default_payload_match_spec() {
+        assert_eq!(BANIX_SHM_VERSION, 3);
+        assert_eq!(BANIX_SHM_MAX_SOURCES, 12);
+        assert_eq!(BANIX_SHM_MAX_BUSES, 16);
+        assert_eq!(std::mem::size_of::<BanixShmMeters>(), 640);
+        let d = MetersEventPayload::disconnected();
+        assert_eq!(d.source_peak.len(), 12);
+        assert_eq!(d.source_rms.len(), 12);
+        assert_eq!(d.bus_peak.len(), 16);
+        assert_eq!(d.bus_rms.len(), 16);
+        assert_eq!(d.mic_bands.len(), 32);
+        assert_eq!(d.mic_gate_gain, 1.0);
+        assert_eq!(d.mic_gr_db, 0.0);
+    }
 }

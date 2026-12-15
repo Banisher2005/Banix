@@ -112,11 +112,15 @@ nlohmann::json CommandRouter::exportStateJson() const {
   for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
     buses.push_back({
         {"index", b},
+        {"role", static_cast<int>(snap.buses[b].role)},
         {"gain_db", snap.buses[b].gainDb},
         {"muted", snap.buses[b].muted},
         {"active", snap.buses[b].active},
         {"delay_ms", snap.buses[b].delayMs},
         {"device_id", state_.busDevices[b]},
+        {"mirror_source_bus", static_cast<int>(snap.buses[b].mirrorSourceBus)},
+        {"linked_to_master", snap.buses[b].linkedToMaster},
+        {"is_physical", graph::isPhysicalBus(b)},
     });
   }
   nlohmann::json routes = nlohmann::json::array();
@@ -138,6 +142,11 @@ nlohmann::json CommandRouter::exportStateJson() const {
       {"auto_duck_enabled", snap.autoDuckEnabled},
       {"auto_duck_db", snap.autoDuckDb},
       {"music_balance", snap.musicBalance},
+      {"physical_master",
+       {
+           {"gain_db", snap.physicalMasterGainDb},
+           {"muted", snap.physicalMasterMuted},
+       }},
       {"source_devices", state_.sourceDevices},
       {"sources", std::move(sources)},
       {"buses", std::move(buses)},
@@ -182,6 +191,13 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
     ++state_.stateGen;
     if (callbacks_.applyEngineState) {
       callbacks_.applyEngineState(state_.policy.snapshot(), state_.micChain);
+    }
+  };
+
+  auto saveActivePreset = [&]() {
+    if (!presetsDir_.empty()) {
+      std::string ignoredErr;
+      PresetStore::save(presetsDir_, "default", state_, ignoredErr);
     }
   };
 
@@ -300,6 +316,237 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
     return makeResponse(true, reqId);
   }
 
+  if (cmd == "SetBusGain") {
+    if (!p.contains("bus") || !p["bus"].is_number_unsigned() || !p.contains("db") ||
+        !p["db"].is_number()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    const auto bus = p["bus"].get<std::size_t>();
+    const auto db = p["db"].get<float>();
+    const auto err = state_.policy.setBusGainDb(bus, db);
+    if (err != graph::RouteError::Ok) return makeResponse(false, reqId, routeErrorStr(err));
+    publish();
+    return makeResponse(true, reqId);
+  }
+
+  if (cmd == "SetBusConfig") {
+    if (!p.contains("bus") || !p["bus"].is_number_unsigned()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    const auto bus = p["bus"].get<std::size_t>();
+    if (bus >= graph::kMaxBuses) return makeResponse(false, reqId, "invalid_bus");
+
+    if (p.contains("mirror_source_bus")) {
+      if (!p["mirror_source_bus"].is_number_integer()) {
+        return makeResponse(false, reqId, "invalid_args");
+      }
+      const int msb = p["mirror_source_bus"].get<int>();
+      if (msb < -1 || msb >= static_cast<int>(graph::kMaxBuses)) {
+        return makeResponse(false, reqId, "invalid_bus");
+      }
+      const auto err = state_.policy.setBusMirrorSource(bus, static_cast<std::int8_t>(msb));
+      if (err != graph::RouteError::Ok) return makeResponse(false, reqId, routeErrorStr(err));
+    }
+    if (p.contains("linked_to_master")) {
+      if (!p["linked_to_master"].is_boolean()) {
+        return makeResponse(false, reqId, "invalid_args");
+      }
+      const auto err = state_.policy.setBusLinkedToMaster(bus, p["linked_to_master"].get<bool>());
+      if (err != graph::RouteError::Ok) return makeResponse(false, reqId, routeErrorStr(err));
+    }
+    if (p.contains("active")) {
+      if (!p["active"].is_boolean()) {
+        return makeResponse(false, reqId, "invalid_args");
+      }
+      const auto err = state_.policy.setBusActive(bus, p["active"].get<bool>());
+      if (err != graph::RouteError::Ok) return makeResponse(false, reqId, routeErrorStr(err));
+    }
+    publish();
+    return makeResponse(true, reqId);
+  }
+
+  if (cmd == "SetPhysicalMaster") {
+    const bool hasDb = p.contains("db");
+    const bool hasMuted = p.contains("muted");
+    if ((!hasDb && !hasMuted) || (hasDb && !p["db"].is_number()) ||
+        (hasMuted && !p["muted"].is_boolean())) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    if (hasDb) {
+      state_.policy.setPhysicalMasterGainDb(p["db"].get<float>());
+    }
+    if (hasMuted) {
+      state_.policy.setPhysicalMasterMuted(p["muted"].get<bool>());
+    }
+    publish();
+    const auto& snap = state_.policy.snapshot();
+    return makeResponse(true, reqId, {},
+                        {{"gain_db", snap.physicalMasterGainDb},
+                         {"muted", snap.physicalMasterMuted}});
+  }
+
+  if (cmd == "AddPhysicalOutput") {
+    if (!p.contains("device_id") || !p["device_id"].is_string()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    const std::string devId = p["device_id"].get<std::string>();
+    if (devId.empty() || devId == "none") {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    if (p.contains("gain_db") && !p["gain_db"].is_number()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    if (p.contains("delay_ms") && !p["delay_ms"].is_number()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    if (p.contains("linked_to_master") && !p["linked_to_master"].is_boolean()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    if (p.contains("mirror_system") && !p["mirror_system"].is_boolean()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    if (p.contains("mirror_source_bus") && !p["mirror_source_bus"].is_number_integer()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+
+    const auto& snap = state_.policy.snapshot();
+    std::size_t targetBus = graph::kMaxBuses;
+    bool reused = false;
+    for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+      if (!graph::isPhysicalBus(b)) continue;
+      if (snap.buses[b].active && state_.busDevices[b] == devId) {
+        targetBus = b;
+        reused = true;
+        break;
+      }
+    }
+
+    if (targetBus >= graph::kMaxBuses) {
+      auto isSlotEmpty = [&](std::size_t b) {
+        return state_.busDevices[b].empty() || state_.busDevices[b] == "none";
+      };
+      if (isSlotEmpty(0)) {
+        targetBus = 0;
+      } else {
+        for (std::size_t b = 1; b < graph::kMaxBuses; ++b) {
+          if (!graph::isPhysicalBus(b)) continue;
+          if (isSlotEmpty(b)) {
+            targetBus = b;
+            break;
+          }
+        }
+      }
+      if (targetBus >= graph::kMaxBuses) {
+        for (std::size_t b = 1; b < graph::kMaxBuses; ++b) {
+          if (!graph::isPhysicalBus(b)) continue;
+          if (!snap.buses[b].active) {
+            targetBus = b;
+            break;
+          }
+        }
+      }
+    }
+
+    if (targetBus >= graph::kMaxBuses) {
+      return makeResponse(false, reqId, "no_free_output_slot");
+    }
+
+    if (p.contains("mirror_source_bus")) {
+      const int msb = p["mirror_source_bus"].get<int>();
+      if (msb < -1 || msb >= static_cast<int>(graph::kMaxBuses) ||
+          msb == static_cast<int>(targetBus)) {
+        return makeResponse(false, reqId, "invalid_bus");
+      }
+    }
+
+    const std::string prevDev = state_.busDevices[targetBus];
+    state_.busDevices[targetBus] = devId;
+    if (!reused && callbacks_.setBusDevice) {
+      const auto [ok, err] = callbacks_.setBusDevice(targetBus, devId);
+      if (!ok) {
+        state_.busDevices[targetBus] = prevDev;
+        return makeResponse(false, reqId, err);
+      }
+    }
+
+    state_.policy.setBusActive(targetBus, true);
+    if (p.contains("gain_db")) {
+      state_.policy.setBusGainDb(targetBus, p["gain_db"].get<float>());
+    }
+    if (p.contains("delay_ms")) {
+      state_.policy.setBusDelayMs(targetBus, p["delay_ms"].get<float>());
+    }
+    if (p.contains("linked_to_master")) {
+      state_.policy.setBusLinkedToMaster(targetBus, p["linked_to_master"].get<bool>());
+    } else if (!reused) {
+      state_.policy.setBusLinkedToMaster(targetBus, true);
+    }
+    if (p.contains("mirror_source_bus")) {
+      const int msb = p["mirror_source_bus"].get<int>();
+      const auto err = state_.policy.setBusMirrorSource(targetBus, static_cast<std::int8_t>(msb));
+      if (err != graph::RouteError::Ok) {
+        return makeResponse(false, reqId, routeErrorStr(err));
+      }
+    }
+    if (p.contains("mirror_system") && p["mirror_system"].get<bool>()) {
+      constexpr std::size_t kSysIdx = static_cast<std::size_t>(graph::SourceRole::System);
+      if (!state_.policy.snapshot().matrix[kSysIdx][targetBus].enabled) {
+        const auto err = state_.policy.setRoute(kSysIdx, targetBus, 0.0f, true);
+        if (err != graph::RouteError::Ok) {
+          return makeResponse(false, reqId, routeErrorStr(err));
+        }
+      }
+    }
+
+    publish();
+    saveActivePreset();
+    return makeResponse(true, reqId, {},
+                        {{"bus", targetBus}, {"device_id", state_.busDevices[targetBus]}});
+  }
+
+  if (cmd == "RemovePhysicalOutput") {
+    std::size_t targetBus = graph::kMaxBuses;
+    if (p.contains("bus")) {
+      if (!p["bus"].is_number_unsigned()) {
+        return makeResponse(false, reqId, "invalid_args");
+      }
+      targetBus = p["bus"].get<std::size_t>();
+      if (!graph::isPhysicalBus(targetBus)) {
+        return makeResponse(false, reqId, "invalid_bus");
+      }
+    } else if (p.contains("device_id")) {
+      if (!p["device_id"].is_string()) {
+        return makeResponse(false, reqId, "invalid_args");
+      }
+      const std::string devId = p["device_id"].get<std::string>();
+      for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+        if (graph::isPhysicalBus(b) && state_.busDevices[b] == devId) {
+          targetBus = b;
+          break;
+        }
+      }
+      if (targetBus >= graph::kMaxBuses) {
+        return makeResponse(false, reqId, "output_not_found");
+      }
+    } else {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+
+    if (callbacks_.setBusDevice) {
+      callbacks_.setBusDevice(targetBus, "");
+    }
+    state_.busDevices[targetBus].clear();
+    state_.policy.setBusActive(targetBus, false);
+    state_.policy.setBusMirrorSource(targetBus, -1);
+    if (targetBus != 0) {
+      state_.policy.setRoute(static_cast<std::size_t>(graph::SourceRole::System), targetBus, 0.0f,
+                             false);
+    }
+    publish();
+    saveActivePreset();
+    return makeResponse(true, reqId, {}, {{"bus", targetBus}});
+  }
+
   if (cmd == "SetBusDevice") {
     if (!p.contains("bus") || !p["bus"].is_number_unsigned() || !p.contains("device_id") ||
         !p["device_id"].is_string()) {
@@ -317,7 +564,17 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
         return makeResponse(false, reqId, err);
       }
     }
-    ++state_.stateGen;
+    if (p.contains("mirror_system") && p["mirror_system"].is_boolean() &&
+        p["mirror_system"].get<bool>() && graph::isPhysicalBus(bus) && !devId.empty() &&
+        devId != "none") {
+      constexpr std::size_t kSysIdx = static_cast<std::size_t>(graph::SourceRole::System);
+      if (!state_.policy.snapshot().matrix[kSysIdx][bus].enabled) {
+        state_.policy.setRoute(kSysIdx, bus, 0.0f, true);
+      }
+      publish();
+    } else {
+      ++state_.stateGen;
+    }
     return makeResponse(true, reqId);
   }
 
@@ -410,9 +667,17 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
     if (!p.contains("name") || !p["name"].is_string()) {
       return makeResponse(false, reqId, "invalid_args");
     }
+    const auto prevBusDevices = state_.busDevices;
     std::string err;
     if (!PresetStore::load(presetsDir_, p["name"].get<std::string>(), state_, err)) {
       return makeResponse(false, reqId, err);
+    }
+    if (callbacks_.setBusDevice) {
+      for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+        if (state_.busDevices[b] != prevBusDevices[b]) {
+          callbacks_.setBusDevice(b, state_.busDevices[b]);
+        }
+      }
     }
     publish();
     return makeResponse(true, reqId, {}, exportStateJson());
@@ -465,7 +730,12 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
         state_.policy.setBusMuted(b, state_.savedSnapshot.buses[b].muted);
         state_.policy.setBusGainDb(b, state_.savedSnapshot.buses[b].gainDb);
         state_.policy.setBusDelayMs(b, state_.savedSnapshot.buses[b].delayMs);
+        state_.policy.setBusActive(b, state_.savedSnapshot.buses[b].active);
+        state_.policy.setBusMirrorSource(b, state_.savedSnapshot.buses[b].mirrorSourceBus);
+        state_.policy.setBusLinkedToMaster(b, state_.savedSnapshot.buses[b].linkedToMaster);
       }
+      state_.policy.setPhysicalMasterGainDb(state_.savedSnapshot.physicalMasterGainDb);
+      state_.policy.setPhysicalMasterMuted(state_.savedSnapshot.physicalMasterMuted);
       state_.busDevices = state_.savedBusDevices;
       state_.sourceDevices = state_.savedSourceDevices;
     }

@@ -18,6 +18,13 @@
 
 namespace banix::ipc {
 
+static_assert(BANIX_SHM_MAX_SOURCES == graph::kMaxSources,
+              "BANIX_SHM_MAX_SOURCES must match graph::kMaxSources");
+static_assert(BANIX_SHM_MAX_BUSES == graph::kMaxBuses,
+              "BANIX_SHM_MAX_BUSES must match graph::kMaxBuses");
+static_assert(BANIX_SHM_MIC_BANDS == graph::kMicSpectrumBands,
+              "BANIX_SHM_MIC_BANDS must match graph::kMicSpectrumBands");
+
 ShmMetersWriter::ShmMetersWriter(std::wstring shmName) : name_(std::move(shmName)) {}
 
 ShmMetersWriter::~ShmMetersWriter() { close(); }
