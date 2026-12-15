@@ -290,6 +290,49 @@ struct AudioEngine::Impl {
     slot.running = false;
   }
 
+  std::size_t pruneDeadAppPidsLocked() {
+    if (opts.synthetic) return 0;
+    std::size_t pruned = 0;
+    for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
+      const std::uint32_t pid = appPids[s];
+      if (pid == 0) continue;
+
+      bool dead = false;
+      HANDLE hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+      if (!hProc) {
+        const DWORD err = GetLastError();
+        if (err == ERROR_INVALID_PARAMETER || err == ERROR_NOT_FOUND) {
+          dead = true;
+        }
+      } else {
+        DWORD exitCode = 0;
+        if (GetExitCodeProcess(hProc, &exitCode) && exitCode != STILL_ACTIVE) {
+          dead = true;
+        }
+        CloseHandle(hProc);
+      }
+
+      if (dead) {
+        ipc::FileLogger::instance().info(
+            "engine", "Pruned dead app pid=" + std::to_string(pid) + " from source " +
+                          std::to_string(s));
+        stopSourceLocked(s);
+        sources[s].binding = SourceBinding{};
+        appPids[s] = 0;
+        if (state) {
+          state->policy.setRoute(s, graph::kBusB1, 0.0f, false);
+          state->assignedApps[s] = {};
+          ++state->stateGen;
+          if (mixer) {
+            mixer->publishRouting(state->policy.snapshot());
+          }
+        }
+        ++pruned;
+      }
+    }
+    return pruned;
+  }
+
   void stopBusLocked(std::size_t b) {
     if (b >= graph::kMaxBuses) return;
     auto& slot = buses[b];
@@ -1008,14 +1051,44 @@ std::pair<bool, std::string> AudioEngine::assignApp(std::uint32_t pid, std::size
     if (!impl_->policyConfig.available()) {
       return {false, impl_->policyConfig.status().reason};
     }
-    const std::string& devUtf8 =
-        (impl_->state && channel < graph::kMaxBuses) ? impl_->state->busDevices[channel] : "";
+    std::string devUtf8;
+    if (impl_->state) {
+      const auto& snap = impl_->state->policy.snapshot();
+      for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+        if (snap.matrix[channel][b].enabled && !impl_->state->busDevices[b].empty() &&
+            impl_->state->busDevices[b] != "none") {
+          devUtf8 = impl_->state->busDevices[b];
+          break;
+        }
+      }
+      if (devUtf8.empty() && !impl_->state->busDevices[0].empty() &&
+          impl_->state->busDevices[0] != "none") {
+        devUtf8 = impl_->state->busDevices[0];
+      }
+    }
+    if (devUtf8.empty()) {
+      devUtf8 = findDefaultEndpointUtf8(wasapi::EndpointFlow::Render);
+    }
+    if (devUtf8.empty()) {
+      return {false, "no_render_endpoint"};
+    }
     const HRESULT hr = impl_->policyConfig.setPersistedRenderEndpoint(pid, utf8ToWide(devUtf8));
     if (SUCCEEDED(hr)) {
       impl_->appPids[channel] = pid;
       return {true, ""};
     }
     return {false, "policy_config_failed_" + formatHex(hr)};
+  }
+
+  if (impl_->opts.synthetic) {
+    impl_->appPids[channel] = pid;
+    if (impl_->state) {
+      impl_->state->policy.setSourceActive(channel, true);
+      if (impl_->mixer) {
+        impl_->mixer->publishRouting(impl_->state->policy.snapshot());
+      }
+    }
+    return {true, ""};
   }
 
   // Default: capture that process tree cleanly onto Banix mixer strip `channel`
@@ -1027,6 +1100,48 @@ std::pair<bool, std::string> AudioEngine::assignApp(std::uint32_t pid, std::size
     impl_->appPids[channel] = pid;
   }
   return res;
+}
+
+bool AudioEngine::unassignApp(std::size_t channel) {
+  if (channel >= graph::kMaxSources) return false;
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->stopSourceLocked(channel);
+  impl_->sources[channel].binding = SourceBinding{};
+  impl_->appPids[channel] = 0;
+  if (impl_->state) {
+    impl_->state->assignedApps[channel] = {};
+  }
+  return true;
+}
+
+bool AudioEngine::ensureVirtualMicReady() {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  if (impl_->opts.synthetic) {
+    if (impl_->state) {
+      impl_->state->policy.setBusActive(graph::kBusB1, true);
+    }
+    return true;
+  }
+  if (impl_->buses[graph::kBusB1].active && !impl_->buses[graph::kBusB1].deviceId.empty() &&
+      impl_->buses[graph::kBusB1].deviceId != "none") {
+    return true;
+  }
+  const auto cables = wasapi::discoverSystemDriverCables();
+  std::string b1Dev;
+  if (!cables.micFeedRenderId.empty()) {
+    b1Dev = wideToUtf8(cables.micFeedRenderId);
+  } else if (!cables.compatibleCableRenderId.empty()) {
+    b1Dev = wideToUtf8(cables.compatibleCableRenderId);
+  }
+  if (b1Dev.empty()) {
+    return false;
+  }
+  return impl_->startBusLocked(graph::kBusB1, b1Dev).first;
+}
+
+std::size_t AudioEngine::pruneDeadAppPids() {
+  std::lock_guard<std::mutex> lock(impl_->mutex);
+  return impl_->pruneDeadAppPidsLocked();
 }
 
 nlohmann::json AudioEngine::listDevicesJson() const {
@@ -1055,6 +1170,7 @@ nlohmann::json AudioEngine::listSessionsJson() const {
   nlohmann::json arr = nlohmann::json::array();
   const auto sessions = wasapi::enumerateAudioSessions();
   std::lock_guard<std::mutex> lock(impl_->mutex);
+  impl_->pruneDeadAppPidsLocked();
   for (const auto& s : sessions) {
     int assignedCh = -1;
     for (std::size_t c = 0; c < graph::kMaxSources; ++c) {

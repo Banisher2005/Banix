@@ -15,7 +15,8 @@ struct AudioSessionInfo {
 };
 
 // Enumerates active/inactive WASAPI audio render sessions via IAudioSessionManager2.
-// Excludes the current process (banixd) and deduplicates by PID + endpointId.
+// Excludes the current process (banixd) and deduplicates by PID across render endpoints,
+// merging active state (active || isActive) and keeping the best non-empty names.
 std::vector<AudioSessionInfo> enumerateAudioSessions();
 
 }  // namespace banix::wasapi

@@ -134,6 +134,21 @@ nlohmann::json CommandRouter::exportStateJson() const {
       });
     }
   }
+  nlohmann::json appToMic = nlohmann::json::array();
+  for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
+    const auto& app = state_.assignedApps[s];
+    if (app.pid != 0) {
+      appToMic.push_back({
+          {"slot", s},
+          {"pid", app.pid},
+          {"exe", app.exe},
+          {"display_name", app.displayName},
+          {"gain_db", snap.sources[s].gainDb},
+          {"muted", snap.sources[s].muted},
+          {"to_mic", app.toMic && snap.matrix[s][graph::kBusB1].enabled},
+      });
+    }
+  }
   const auto& mc = state_.micChain;
   return {
       {"active_preset", state_.activePreset},
@@ -148,6 +163,7 @@ nlohmann::json CommandRouter::exportStateJson() const {
            {"muted", snap.physicalMasterMuted},
        }},
       {"source_devices", state_.sourceDevices},
+      {"app_to_mic", std::move(appToMic)},
       {"sources", std::move(sources)},
       {"buses", std::move(buses)},
       {"routes", std::move(routes)},
@@ -290,6 +306,9 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
     }
     const auto err = state_.policy.setRoute(src, bus, gainDb, enabled);
     if (err != graph::RouteError::Ok) return makeResponse(false, reqId, routeErrorStr(err));
+    if (bus == graph::kBusB1 && src < graph::kMaxSources && state_.assignedApps[src].pid != 0) {
+      state_.assignedApps[src].toMic = enabled;
+    }
     publish();
     return makeResponse(true, reqId);
   }
@@ -607,18 +626,233 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
     }
     const auto pid = p["pid"].get<std::uint32_t>();
     const auto ch = p["channel"].get<std::size_t>();
+    if (ch >= graph::kMaxSources) {
+      return makeResponse(false, reqId, "invalid_source");
+    }
     const std::string mode = (p.contains("mode") && p["mode"].is_string())
                                  ? p["mode"].get<std::string>()
                                  : "process_loopback";
+    std::pair<bool, std::string> res{false, "feature_unavailable"};
     if (callbacks_.assignAppWithMode) {
-      const auto [ok, err] = callbacks_.assignAppWithMode(pid, ch, mode);
-      if (ok) ++state_.stateGen;
-      return makeResponse(ok, reqId, err);
+      res = callbacks_.assignAppWithMode(pid, ch, mode);
+    } else if (callbacks_.assignApp) {
+      res = callbacks_.assignApp(pid, ch);
+    } else {
+      return makeResponse(false, reqId, "feature_unavailable");
     }
-    if (!callbacks_.assignApp) return makeResponse(false, reqId, "feature_unavailable");
-    const auto [ok, err] = callbacks_.assignApp(pid, ch);
-    if (ok) ++state_.stateGen;
-    return makeResponse(ok, reqId, err);
+    if (res.first) {
+      auto& app = state_.assignedApps[ch];
+      app.pid = pid;
+      if (p.contains("exe") && p["exe"].is_string()) {
+        app.exe = p["exe"].get<std::string>();
+      }
+      if (p.contains("display_name") && p["display_name"].is_string()) {
+        app.displayName = p["display_name"].get<std::string>();
+      }
+      app.toMic = state_.policy.snapshot().matrix[ch][graph::kBusB1].enabled;
+      ++state_.stateGen;
+    }
+    return makeResponse(res.first, reqId, res.second);
+  }
+
+  if (cmd == "SendAppToMic") {
+    if (!p.contains("enabled") || !p["enabled"].is_boolean()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    const bool enabled = p["enabled"].get<bool>();
+    if (p.contains("pid") && !p["pid"].is_number_unsigned()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    if (p.contains("gain_db") && !p["gain_db"].is_number()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    if (p.contains("exe") && !p["exe"].is_string()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    if (p.contains("display_name") && !p["display_name"].is_string()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    if (p.contains("slot") && !p["slot"].is_number_unsigned()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+
+    constexpr std::size_t kFirstAppSlot = 4;
+    const std::uint32_t pid = p.contains("pid") ? p["pid"].get<std::uint32_t>() : 0u;
+
+    if (enabled) {
+      if (pid == 0) {
+        return makeResponse(false, reqId, "invalid_args");
+      }
+
+      std::size_t slot = graph::kMaxSources;
+      bool reused = false;
+      for (std::size_t s = kFirstAppSlot; s < graph::kMaxSources; ++s) {
+        if (state_.assignedApps[s].pid == pid) {
+          slot = s;
+          reused = true;
+          break;
+        }
+      }
+      if (slot >= graph::kMaxSources) {
+        for (std::size_t s = kFirstAppSlot; s < graph::kMaxSources; ++s) {
+          if (state_.assignedApps[s].pid == 0) {
+            slot = s;
+            break;
+          }
+        }
+      }
+      if (slot >= graph::kMaxSources) {
+        return makeResponse(false, reqId, "all app-to-mic slots in use");
+      }
+
+      if (callbacks_.assignAppWithMode) {
+        const auto [ok, err] = callbacks_.assignAppWithMode(pid, slot, "process_loopback");
+        if (!ok) {
+          return makeResponse(false, reqId, err.empty() ? "assign_app_failed" : err);
+        }
+      } else if (callbacks_.assignApp) {
+        const auto [ok, err] = callbacks_.assignApp(pid, slot);
+        if (!ok) {
+          return makeResponse(false, reqId, err.empty() ? "assign_app_failed" : err);
+        }
+      }
+
+      const auto routeErr = state_.policy.setRoute(slot, graph::kBusB1, 0.0f, true);
+      if (routeErr != graph::RouteError::Ok) {
+        return makeResponse(false, reqId, routeErrorStr(routeErr));
+      }
+      state_.policy.setSourceMuted(slot, false);
+      if (p.contains("gain_db")) {
+        state_.policy.setSourceGainDb(slot, p["gain_db"].get<float>());
+      }
+      // Explicitly keep A1 route OFF so process-loopback audio never double-plays into headphones.
+      state_.policy.setRoute(slot, 0, 0.0f, false);
+      state_.policy.setBusActive(graph::kBusB1, true);
+      if (callbacks_.ensureVirtualMicReady &&
+          (state_.busDevices[graph::kBusB1].empty() ||
+           state_.busDevices[graph::kBusB1] == "none")) {
+        callbacks_.ensureVirtualMicReady();
+      }
+
+      AssignedApp nextApp = reused ? state_.assignedApps[slot] : AssignedApp{};
+      nextApp.pid = pid;
+      if (p.contains("exe")) {
+        nextApp.exe = p["exe"].get<std::string>();
+      }
+      if (p.contains("display_name")) {
+        nextApp.displayName = p["display_name"].get<std::string>();
+      }
+      nextApp.toMic = true;
+      state_.assignedApps[slot] = std::move(nextApp);
+
+      publish();
+      saveActivePreset();
+      return makeResponse(true, reqId, {},
+                          {{"slot", slot}, {"pid", pid}, {"enabled", true}, {"bus", graph::kBusB1}});
+    }
+
+    // enabled == false: idempotent release
+    std::size_t slot = graph::kMaxSources;
+    if (pid > 0) {
+      for (std::size_t s = kFirstAppSlot; s < graph::kMaxSources; ++s) {
+        if (state_.assignedApps[s].pid == pid) {
+          slot = s;
+          break;
+        }
+      }
+    }
+    if (slot >= graph::kMaxSources && p.contains("slot")) {
+      const auto cand = p["slot"].get<std::size_t>();
+      if (cand >= kFirstAppSlot && cand < graph::kMaxSources &&
+          state_.assignedApps[cand].pid != 0) {
+        slot = cand;
+      }
+    }
+    if (slot >= graph::kMaxSources) {
+      return makeResponse(true, reqId, {}, {{"enabled", false}, {"pid", pid}, {"slot", -1}});
+    }
+
+    const std::uint32_t clearedPid = pid > 0 ? pid : state_.assignedApps[slot].pid;
+    state_.policy.setRoute(slot, graph::kBusB1, 0.0f, false);
+    if (callbacks_.unassignApp) {
+      callbacks_.unassignApp(slot);
+    }
+    state_.assignedApps[slot] = {};
+    publish();
+    saveActivePreset();
+    return makeResponse(true, reqId, {},
+                        {{"slot", slot}, {"pid", clearedPid}, {"enabled", false}});
+  }
+
+  if (cmd == "UnassignApp") {
+    const bool hasPid = p.contains("pid");
+    const bool hasChannel = p.contains("channel");
+    if ((!hasPid && !hasChannel) || (hasPid && !p["pid"].is_number_unsigned()) ||
+        (hasChannel && !p["channel"].is_number_unsigned())) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    if (hasChannel) {
+      const auto ch = p["channel"].get<std::size_t>();
+      if (ch == 0 || ch >= graph::kMaxSources) {
+        return makeResponse(false, reqId, "invalid_source");
+      }
+      const std::uint32_t oldPid = state_.assignedApps[ch].pid;
+      state_.policy.setRoute(ch, graph::kBusB1, 0.0f, false);
+      if (callbacks_.unassignApp) {
+        callbacks_.unassignApp(ch);
+      }
+      state_.assignedApps[ch] = {};
+      publish();
+      saveActivePreset();
+      return makeResponse(true, reqId, {},
+                          {{"channel", ch}, {"pid", oldPid}, {"unassigned", true}});
+    }
+
+    const auto pid = p["pid"].get<std::uint32_t>();
+    int firstSlot = -1;
+    std::size_t count = 0;
+    if (pid != 0) {
+      for (std::size_t s = 1; s < graph::kMaxSources; ++s) {
+        if (state_.assignedApps[s].pid == pid) {
+          state_.policy.setRoute(s, graph::kBusB1, 0.0f, false);
+          if (callbacks_.unassignApp) {
+            callbacks_.unassignApp(s);
+          }
+          state_.assignedApps[s] = {};
+          if (firstSlot < 0) firstSlot = static_cast<int>(s);
+          ++count;
+        }
+      }
+    }
+    if (count > 0) {
+      publish();
+      saveActivePreset();
+    }
+    return makeResponse(
+        true, reqId, {},
+        {{"pid", pid}, {"channel", firstSlot}, {"unassigned", count > 0}, {"unassigned_count", count}});
+  }
+
+  if (cmd == "StopAllAppToMic") {
+    constexpr std::size_t kFirstAppSlot = 4;
+    std::size_t stoppedCount = 0;
+    const auto snap = state_.policy.snapshot();
+    for (std::size_t s = kFirstAppSlot; s < graph::kMaxSources; ++s) {
+      if (state_.assignedApps[s].toMic ||
+          (state_.assignedApps[s].pid != 0 && snap.matrix[s][graph::kBusB1].enabled)) {
+        state_.policy.setRoute(s, graph::kBusB1, 0.0f, false);
+        if (callbacks_.unassignApp) {
+          callbacks_.unassignApp(s);
+        }
+        state_.assignedApps[s] = {};
+        ++stoppedCount;
+      }
+    }
+    if (stoppedCount > 0) {
+      publish();
+      saveActivePreset();
+    }
+    return makeResponse(true, reqId, {}, {{"stopped_count", stoppedCount}});
   }
 
   if (cmd == "SetMicChain") {

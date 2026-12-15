@@ -13,7 +13,7 @@
 #include <wrl/client.h>
 
 #include <filesystem>
-#include <unordered_set>
+#include <unordered_map>
 
 namespace banix::wasapi {
 namespace {
@@ -69,7 +69,7 @@ std::vector<AudioSessionInfo> enumerateAudioSessions() {
     return out;
   }
 
-  std::unordered_set<std::uint64_t> seenPids;
+  std::unordered_map<std::uint32_t, std::size_t> pidToIndex;
   for (const auto& ep : renderEps) {
     ComPtr<IMMDevice> dev;
     if (FAILED(enumerator->GetDevice(ep.id.c_str(), &dev)) || !dev) continue;
@@ -87,6 +87,8 @@ std::vector<AudioSessionInfo> enumerateAudioSessions() {
     int count = 0;
     if (FAILED(sessionEnum->GetCount(&count))) continue;
 
+    const std::string epIdUtf8 = wideToUtf8(ep.id);
+
     for (int i = 0; i < count; ++i) {
       ComPtr<IAudioSessionControl> ctrl;
       if (FAILED(sessionEnum->GetSession(i, &ctrl)) || !ctrl) continue;
@@ -103,29 +105,52 @@ std::vector<AudioSessionInfo> enumerateAudioSessions() {
       if (st == AudioSessionStateExpired) continue;
       if (pid == 0 && st != AudioSessionStateActive) continue;
 
-      const std::uint64_t dedupKey = (static_cast<std::uint64_t>(pid) << 1) |
-                                     (st == AudioSessionStateActive ? 1ull : 0ull);
-      if (seenPids.count(static_cast<std::uint64_t>(pid)) != 0) {
+      const bool isActive = (st == AudioSessionStateActive);
+
+      std::string rawDisp;
+      LPWSTR disp = nullptr;
+      if (SUCCEEDED(ctrl->GetDisplayName(&disp)) && disp) {
+        std::string candidate = wideToUtf8(disp);
+        CoTaskMemFree(disp);
+        if (!candidate.empty() && candidate[0] != '@') {
+          rawDisp = std::move(candidate);
+        }
+      }
+
+      const auto it = pidToIndex.find(pid);
+      if (it != pidToIndex.end()) {
+        auto& existing = out[it->second];
+        const bool wasActive = existing.active;
+        existing.active = existing.active || isActive;
+        if (!wasActive && isActive && !epIdUtf8.empty()) {
+          existing.endpointId = epIdUtf8;
+        }
+        if (existing.processName.empty() || existing.processName.rfind("pid-", 0) == 0) {
+          std::string queried = queryProcessExeName(pid);
+          if (!queried.empty() && queried.rfind("pid-", 0) != 0) {
+            existing.processName = std::move(queried);
+          }
+        }
+        if (!rawDisp.empty() &&
+            (existing.displayName.empty() || existing.displayName[0] == '@' ||
+             existing.displayName == existing.processName ||
+             existing.displayName.rfind("pid-", 0) == 0)) {
+          existing.displayName = std::move(rawDisp);
+        }
+        if (existing.displayName.empty()) {
+          existing.displayName = existing.processName;
+        }
         continue;
       }
-      seenPids.insert(static_cast<std::uint64_t>(pid));
-      (void)dedupKey;
 
       AudioSessionInfo info;
       info.pid = pid;
-      info.active = (st == AudioSessionStateActive);
-      info.endpointId = wideToUtf8(ep.id);
+      info.active = isActive;
+      info.endpointId = epIdUtf8;
       info.processName = queryProcessExeName(pid);
+      info.displayName = !rawDisp.empty() ? std::move(rawDisp) : info.processName;
 
-      LPWSTR disp = nullptr;
-      if (SUCCEEDED(ctrl->GetDisplayName(&disp)) && disp) {
-        info.displayName = wideToUtf8(disp);
-        CoTaskMemFree(disp);
-      }
-      if (info.displayName.empty() || info.displayName[0] == '@') {
-        info.displayName = info.processName;
-      }
-
+      pidToIndex.emplace(pid, out.size());
       out.push_back(std::move(info));
     }
   }

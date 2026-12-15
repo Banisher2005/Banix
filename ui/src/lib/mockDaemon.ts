@@ -1,4 +1,11 @@
-import type { BanixIpcTransport, MetersSnapshot } from './ipc';
+import type {
+  AppToMicEntry,
+  BanixIpcTransport,
+  HotkeyBinding,
+  MetersSnapshot,
+  SendAppToMicArgs,
+  UnassignAppArgs,
+} from './ipc';
 
 export interface MockDaemonController {
   transport: BanixIpcTransport;
@@ -34,6 +41,18 @@ export function createMockDaemonTransport(): MockDaemonController {
   let autoDuckDb = -10;
   let musicBalance = 0.5;
   const appChannels: Record<number, number> = { 4242: 4 };
+  const assignedApps: Record<number, AppToMicEntry> = {
+    4: {
+      slot: 4,
+      pid: 4242,
+      exe: 'Spotify.exe',
+      display_name: 'Spotify',
+      gain_db: -6,
+      muted: false,
+      to_mic: true,
+    },
+  };
+  const registeredHotkeys = new Map<string, HotkeyBinding>();
   let activePreset = 'default';
   let selectedMicId = '{mock-mic-1}';
   let a1DeviceId = unpluggedMode
@@ -191,9 +210,22 @@ export function createMockDaemonTransport(): MockDaemonController {
               { index: 1, role: 1, gain_db: 0, muted: false, active: false },
               { index: 2, role: 2, gain_db: 0, muted: false, active: false },
               { index: 3, role: 3, gain_db: 0, muted: false, active: false },
-              { index: 4, role: 4, gain_db: musicGainDb, muted: musicMuted, active: !standby },
-              { index: 5, role: 5, gain_db: 0, muted: false, active: false },
+              {
+                index: 4,
+                role: 4,
+                gain_db: assignedApps[4]?.gain_db ?? musicGainDb,
+                muted: assignedApps[4]?.muted ?? musicMuted,
+                active: !standby && Boolean(assignedApps[4]),
+              },
+              ...[5, 6, 7, 8, 9, 10, 11].map((idx) => ({
+                index: idx,
+                role: idx,
+                gain_db: assignedApps[idx]?.gain_db ?? 0,
+                muted: assignedApps[idx]?.muted ?? false,
+                active: !standby && Boolean(assignedApps[idx]),
+              })),
             ],
+            app_to_mic: Object.values(assignedApps).sort((a, b) => a.slot - b.slot),
             buses: [
               { index: 0, gain_db: 0, muted: false, active: !standby, delay_ms: 0, device_id: a1DeviceId },
               { index: 1, gain_db: 0, muted: false, active: false, delay_ms: 0, device_id: '' },
@@ -203,7 +235,10 @@ export function createMockDaemonTransport(): MockDaemonController {
             routes: [
               { src: 0, bus: 0, gain_db: 0, enabled: micToHeadphones },
               { src: 0, bus: 2, gain_db: 0, enabled: true },
-              { src: 4, bus: 2, gain_db: 0, enabled: musicToB1 },
+              { src: 4, bus: 2, gain_db: 0, enabled: assignedApps[4]?.to_mic ?? musicToB1 },
+              ...Object.values(assignedApps)
+                .filter((a) => a.slot !== 4)
+                .map((a) => ({ src: a.slot, bus: 2, gain_db: 0, enabled: a.to_mic })),
             ],
             source_bindings: [
               {
@@ -258,12 +293,18 @@ export function createMockDaemonTransport(): MockDaemonController {
       if (cmd === 'SetMute') {
         if (args.target === 'source' && args.index === 0) micMuted = Boolean(args.muted);
         if (args.target === 'source' && args.index === 4) musicMuted = Boolean(args.muted);
+        if (args.target === 'source' && typeof args.index === 'number' && assignedApps[args.index]) {
+          assignedApps[args.index].muted = Boolean(args.muted);
+        }
         stateGen++;
         return { ok: true, data: {} };
       }
 
       if (cmd === 'SetChannelGain') {
         if (args.ch === 4 && typeof args.db === 'number') musicGainDb = args.db;
+        if (typeof args.ch === 'number' && typeof args.db === 'number' && assignedApps[args.ch]) {
+          assignedApps[args.ch].gain_db = args.db;
+        }
         stateGen++;
         return { ok: true, data: {} };
       }
@@ -271,6 +312,9 @@ export function createMockDaemonTransport(): MockDaemonController {
       if (cmd === 'SetRoute') {
         if (args.src === 0 && args.bus === 0) micToHeadphones = Boolean(args.enabled);
         if (args.src === 4 && args.bus === 2) musicToB1 = Boolean(args.enabled);
+        if (typeof args.src === 'number' && args.bus === 2 && assignedApps[args.src]) {
+          assignedApps[args.src].to_mic = Boolean(args.enabled);
+        }
         if (args.src === 3 && args.bus === 2 && args.enabled) {
           return { ok: false, error: 'mix_minus_violation' };
         }
@@ -352,9 +396,120 @@ export function createMockDaemonTransport(): MockDaemonController {
       if (cmd === 'AssignApp') {
         if (typeof args.pid === 'number' && typeof args.channel === 'number') {
           appChannels[args.pid] = args.channel;
+          const sess = sessions.find((s) => s.pid === args.pid);
+          assignedApps[args.channel] = {
+            slot: args.channel,
+            pid: args.pid,
+            exe: typeof args.exe === 'string' ? args.exe : (sess?.name ?? ''),
+            display_name: typeof args.display_name === 'string' ? args.display_name : (sess?.display_name ?? ''),
+            gain_db: args.channel === 4 ? musicGainDb : 0,
+            muted: false,
+            to_mic: args.channel === 4 ? musicToB1 : false,
+          };
         }
         stateGen++;
         return { ok: true, data: {} };
+      }
+
+      if (cmd === 'SendAppToMic') {
+        const enabled = Boolean(args.enabled);
+        const pid = typeof args.pid === 'number' ? args.pid : 0;
+        if (enabled) {
+          if (pid <= 0) return { ok: false, error: 'invalid_args' };
+          let slot = Object.values(assignedApps).find((a) => a.slot >= 4 && a.pid === pid)?.slot ?? -1;
+          if (slot < 0) {
+            for (let s = 4; s < 12; s++) {
+              if (!assignedApps[s]) {
+                slot = s;
+                break;
+              }
+            }
+          }
+          if (slot < 0) return { ok: false, error: 'all app-to-mic slots in use' };
+          const sess = sessions.find((s) => s.pid === pid);
+          const prev = assignedApps[slot];
+          const gainDb = typeof args.gain_db === 'number' ? args.gain_db : (prev?.gain_db ?? 0);
+          assignedApps[slot] = {
+            slot,
+            pid,
+            exe: typeof args.exe === 'string' ? args.exe : (prev?.exe || sess?.name || ''),
+            display_name:
+              typeof args.display_name === 'string'
+                ? args.display_name
+                : (prev?.display_name || sess?.display_name || ''),
+            gain_db: gainDb,
+            muted: false,
+            to_mic: true,
+          };
+          appChannels[pid] = slot;
+          if (slot === 4) {
+            musicToB1 = true;
+            musicGainDb = gainDb;
+          }
+          stateGen++;
+          return { ok: true, data: { slot, pid, enabled: true, bus: 2 } };
+        }
+
+        let slot = Object.values(assignedApps).find((a) => a.slot >= 4 && pid > 0 && a.pid === pid)?.slot ?? -1;
+        if (slot < 0 && typeof args.slot === 'number' && args.slot >= 4 && assignedApps[args.slot]) {
+          slot = args.slot;
+        }
+        if (slot < 0) {
+          return { ok: true, data: { enabled: false, pid, slot: -1 } };
+        }
+        const clearedPid = pid > 0 ? pid : assignedApps[slot].pid;
+        delete appChannels[assignedApps[slot].pid];
+        delete assignedApps[slot];
+        if (slot === 4) musicToB1 = false;
+        stateGen++;
+        return { ok: true, data: { slot, pid: clearedPid, enabled: false } };
+      }
+
+      if (cmd === 'UnassignApp') {
+        if (typeof args.channel === 'number') {
+          if (args.channel < 1 || args.channel >= 12) return { ok: false, error: 'invalid_source' };
+          const prev = assignedApps[args.channel];
+          if (prev) {
+            delete appChannels[prev.pid];
+            delete assignedApps[args.channel];
+          }
+          if (args.channel === 4) musicToB1 = false;
+          stateGen++;
+          return { ok: true, data: { channel: args.channel, pid: prev?.pid ?? 0, unassigned: true } };
+        }
+        if (typeof args.pid === 'number') {
+          let firstSlot = -1;
+          let count = 0;
+          for (const entry of Object.values(assignedApps)) {
+            if (entry.slot >= 1 && entry.pid === args.pid) {
+              if (firstSlot < 0) firstSlot = entry.slot;
+              delete appChannels[entry.pid];
+              delete assignedApps[entry.slot];
+              if (entry.slot === 4) musicToB1 = false;
+              count++;
+            }
+          }
+          if (count > 0) stateGen++;
+          return {
+            ok: true,
+            data: { pid: args.pid, channel: firstSlot, unassigned: count > 0, unassigned_count: count },
+          };
+        }
+        return { ok: false, error: 'invalid_args' };
+      }
+
+      if (cmd === 'StopAllAppToMic') {
+        let stoppedCount = 0;
+        for (let s = 4; s < 12; s++) {
+          if (assignedApps[s]?.to_mic) {
+            delete appChannels[assignedApps[s].pid];
+            delete assignedApps[s];
+            if (s === 4) musicToB1 = false;
+            stoppedCount++;
+          }
+        }
+        if (stoppedCount > 0) stateGen++;
+        return { ok: true, data: { stopped_count: stoppedCount } };
       }
 
       if (cmd === 'LoadPreset') {
@@ -378,6 +533,24 @@ export function createMockDaemonTransport(): MockDaemonController {
       }
 
       return { ok: true, data: {} };
+    },
+    async sendAppToMic(args: SendAppToMicArgs) {
+      return await this.sendCommand('SendAppToMic', args as unknown as Record<string, unknown>);
+    },
+    async unassignApp(args: UnassignAppArgs) {
+      return await this.sendCommand('UnassignApp', args as unknown as Record<string, unknown>);
+    },
+    async stopAllAppToMic() {
+      return await this.sendCommand('StopAllAppToMic', {});
+    },
+    async registerHotkey(binding: HotkeyBinding) {
+      registeredHotkeys.set(String(binding.id), { ...binding, id: String(binding.id) });
+    },
+    async unregisterHotkey(id: string) {
+      registeredHotkeys.delete(id);
+    },
+    async listHotkeys() {
+      return Array.from(registeredHotkeys.values());
     },
     async startEngine() {
       offlineMode = false;

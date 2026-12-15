@@ -444,6 +444,8 @@ int main(int argc, char** argv) {
   rtCb.assignAppWithMode = [&](std::uint32_t pid, std::size_t channel, const std::string& mode) {
     return engine.assignApp(pid, channel, mode);
   };
+  rtCb.unassignApp = [&](std::size_t channel) { return engine.unassignApp(channel); };
+  rtCb.ensureVirtualMicReady = [&]() { return engine.ensureVirtualMicReady(); };
   rtCb.applyEngineState = [&](const banix::graph::RoutingSnapshot& snap,
                               const banix::dsp::MicChainParams& mic) {
     engine.applyState(snap, mic);
@@ -524,9 +526,19 @@ int main(int argc, char** argv) {
     trayThread = std::thread(runTrayThread, &trayCtx);
   }
 
-  // 60 Hz shared-memory meter writer loop
+  // 60 Hz shared-memory meter writer loop + periodic dead-PID cleanup (~2s)
+  std::uint32_t meterTicks = 0;
   while (!gQuit.load(std::memory_order_acquire) &&
          WaitForSingleObject(gStopEvent, 16) == WAIT_TIMEOUT) {
+    if (++meterTicks >= 125u) {
+      meterTicks = 0;
+      if (routerMutex.try_lock()) {
+        std::lock_guard<std::mutex> lk(routerMutex, std::adopt_lock);
+        if (engine.pruneDeadAppPids() > 0) {
+          cachedStateGen.store(stateModel.stateGen, std::memory_order_release);
+        }
+      }
+    }
     const auto m = engine.readMeters();
     shmWriter.writeSnapshot(m, engine.micVadProbability(), engine.micGateGain(), engine.micGrDb(),
                             cachedStateGen.load(std::memory_order_acquire));

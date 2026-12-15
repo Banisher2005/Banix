@@ -71,6 +71,15 @@ public:
   std::pair<bool, std::string> assignApp(std::uint32_t pid, std::size_t channel,
                                          const std::string& mode = "process_loopback");
 
+  // Stops process loopback capture on source channel, clears appPids[channel], and marks inactive.
+  bool unassignApp(std::size_t channel);
+
+  // If B1 (bus 2) is unbound, attempts auto-binding to an installed virtual cable render endpoint.
+  bool ensureVirtualMicReady();
+
+  // Checks all assigned appPids and automatically unassigns any process that has exited.
+  std::size_t pruneDeadAppPids();
+
   nlohmann::json listDevicesJson() const;
   nlohmann::json listSessionsJson() const;
   nlohmann::json engineTelemetryJson() const;

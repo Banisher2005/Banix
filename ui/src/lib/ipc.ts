@@ -70,13 +70,80 @@ export type MicStatusKind =
   | 'muted'
   | 'wrong_default';
 
+export type HotkeyAction =
+  | 'mute_mic'
+  | 'stop_all_app_to_mic'
+  | 'toggle_voice_clarity'
+  | 'mute_source'
+  | 'mute_bus'
+  | 'back_to_normal';
+
 export interface HotkeyBinding {
-  id: number;
+  id: string | number;
   label: string;
   combo: string;
-  mode: 'toggle-mute' | 'push-to-play';
-  targetKind: 'source' | 'bus';
-  targetIndex: number;
+  action?: HotkeyAction;
+  mode?: 'toggle-mute' | 'push-to-play';
+  targetKind?: 'source' | 'bus';
+  targetIndex?: number;
+}
+
+export interface HotkeyTriggeredEvent {
+  id: string;
+  action: HotkeyAction | string;
+  target_index: number;
+  combo: string;
+}
+
+export interface AppToMicEntry {
+  slot: number;
+  pid: number;
+  exe: string;
+  display_name: string;
+  gain_db: number;
+  muted: boolean;
+  to_mic: boolean;
+}
+
+export interface SendAppToMicArgs {
+  pid: number;
+  enabled: boolean;
+  gain_db?: number;
+  exe?: string;
+  display_name?: string;
+  slot?: number;
+}
+
+export interface UnassignAppArgs {
+  pid?: number;
+  channel?: number;
+}
+
+export interface EngineState {
+  active_preset: string;
+  standby: boolean;
+  state_gen: number;
+  auto_duck_enabled: boolean;
+  auto_duck_db: number;
+  music_balance: number;
+  physical_master?: {
+    gain_db: number;
+    muted: boolean;
+  };
+  source_devices?: string[];
+  app_to_mic?: AppToMicEntry[];
+  sources: SourceState[];
+  buses: BusState[];
+  routes: RouteEntry[];
+  mic_chain: MicChainState;
+  mic_privacy_denied?: boolean;
+  mic_status?: MicStatusKind;
+  mic_status_detail?: string;
+  mic_os_muted?: boolean;
+  mic_default_name?: string;
+  driver_mode?: string;
+  cable_check?: CableCheckStatus;
+  source_bindings?: SourceBindingTelemetry[];
 }
 
 export interface AppAssignment {
@@ -148,6 +215,12 @@ export const BUS_NAMES = ['A1 Headphones', 'A2 Speakers', 'B1 Virtual Mic', 'B2 
 
 export interface BanixIpcTransport {
   sendCommand(cmd: string, args?: Record<string, unknown>): Promise<Record<string, unknown>>;
+  sendAppToMic?(args: SendAppToMicArgs): Promise<Record<string, unknown>>;
+  unassignApp?(args: UnassignAppArgs): Promise<Record<string, unknown>>;
+  stopAllAppToMic?(): Promise<Record<string, unknown>>;
+  registerHotkey?(binding: HotkeyBinding): Promise<void>;
+  unregisterHotkey?(id: string): Promise<void>;
+  listHotkeys?(): Promise<HotkeyBinding[]>;
   openMicPrivacySettings(): Promise<void>;
   openSoundSettings?(): Promise<void>;
   startEngine?(): Promise<Record<string, unknown>>;
@@ -173,6 +246,30 @@ export const tauriTransport: BanixIpcTransport = {
     return await invoke<Record<string, unknown>>('ipc_command', {
       payload: { v: 1, id: String(Date.now()), cmd, ...args },
     });
+  },
+  async sendAppToMic(args: SendAppToMicArgs) {
+    return await this.sendCommand('SendAppToMic', args as unknown as Record<string, unknown>);
+  },
+  async unassignApp(args: UnassignAppArgs) {
+    return await this.sendCommand('UnassignApp', args as unknown as Record<string, unknown>);
+  },
+  async stopAllAppToMic() {
+    return await this.sendCommand('StopAllAppToMic', {});
+  },
+  async registerHotkey(binding: HotkeyBinding) {
+    if (!isTauri()) return;
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('register_hotkey', { binding });
+  },
+  async unregisterHotkey(id: string) {
+    if (!isTauri()) return;
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('unregister_hotkey', { id });
+  },
+  async listHotkeys() {
+    if (!isTauri()) return [];
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<HotkeyBinding[]>('list_hotkeys');
   },
   async startEngine() {
     if (!isTauri()) {

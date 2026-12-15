@@ -456,4 +456,230 @@ TEST(IpcProtocolTest, MultiOutputCommandsPhysicalMasterAndV1PresetBackwardCompat
   std::filesystem::remove_all(tmpDir);
 }
 
+TEST(IpcProtocolTest, SendAppToMicMultiAppSlotsStopAllAndUnassign) {
+  const auto tmpDir = std::filesystem::temp_directory_path() / "banix_ipc_app_to_mic_test";
+  std::filesystem::remove_all(tmpDir);
+  std::filesystem::create_directories(tmpDir);
+
+  banix::ipc::EngineStateModel state;
+  std::vector<std::pair<std::uint32_t, std::size_t>> assignedCalls;
+  std::vector<std::size_t> unassignedChannels;
+  int ensureVirtualMicCalls = 0;
+
+  banix::ipc::RuntimeCallbacks cbs;
+  cbs.assignAppWithMode = [&](std::uint32_t pid, std::size_t ch,
+                              const std::string& mode) -> std::pair<bool, std::string> {
+    EXPECT_EQ(mode, "process_loopback");
+    assignedCalls.emplace_back(pid, ch);
+    return {true, ""};
+  };
+  cbs.unassignApp = [&](std::size_t ch) -> bool {
+    unassignedChannels.push_back(ch);
+    return true;
+  };
+  cbs.ensureVirtualMicReady = [&]() -> bool {
+    ++ensureVirtualMicCalls;
+    state.busDevices[banix::graph::kBusB1] = "{virtual-cable-b1}";
+    return true;
+  };
+
+  banix::ipc::CommandRouter router(state, tmpDir, cbs);
+  auto send = [&](const nlohmann::json& obj) {
+    const auto frame = banix::ipc::encodeFrame(obj);
+    return router.handleRawPayload(frame.data() + 4, frame.size() - 4);
+  };
+
+  // 1. Enable 3 simultaneous apps into B1 -> auto-allocates slots 4, 5, 6
+  const auto r1 = send({
+      {"v", 1},
+      {"id", "s1"},
+      {"cmd", "SendAppToMic"},
+      {"pid", 1001},
+      {"enabled", true},
+      {"gain_db", -4.0},
+      {"exe", "Spotify.exe"},
+      {"display_name", "Spotify"},
+  });
+  ASSERT_TRUE(r1.value("ok", false));
+  EXPECT_EQ(r1["data"]["slot"].get<std::size_t>(), 4u);
+  EXPECT_EQ(r1["data"]["pid"].get<std::uint32_t>(), 1001u);
+  EXPECT_TRUE(r1["data"]["enabled"].get<bool>());
+  EXPECT_EQ(r1["data"]["bus"].get<std::size_t>(), 2u);
+  EXPECT_EQ(ensureVirtualMicCalls, 1);
+
+  const auto r2 = send({
+      {"v", 1},
+      {"id", "s2"},
+      {"cmd", "SendAppToMic"},
+      {"pid", 2002},
+      {"enabled", true},
+      {"gain_db", -8.5},
+      {"exe", "chrome.exe"},
+      {"display_name", "YouTube"},
+  });
+  ASSERT_TRUE(r2.value("ok", false));
+  EXPECT_EQ(r2["data"]["slot"].get<std::size_t>(), 5u);
+
+  const auto r3 = send({
+      {"v", 1},
+      {"id", "s3"},
+      {"cmd", "SendAppToMic"},
+      {"pid", 3003},
+      {"enabled", true},
+      {"gain_db", -2.0},
+      {"exe", "soundpad.exe"},
+      {"display_name", "Soundpad"},
+  });
+  ASSERT_TRUE(r3.value("ok", false));
+  EXPECT_EQ(r3["data"]["slot"].get<std::size_t>(), 6u);
+  // B1 already bound after first call -> ensureVirtualMicReady not called again
+  EXPECT_EQ(ensureVirtualMicCalls, 1);
+
+  // Verify B1 routes ON, A1 routes OFF (no double-play echo), and per-app gain applied
+  const auto& snap = state.policy.snapshot();
+  for (std::size_t s : {std::size_t{4}, std::size_t{5}, std::size_t{6}}) {
+    EXPECT_TRUE(snap.matrix[s][banix::graph::kBusB1].enabled) << "slot=" << s;
+    EXPECT_FALSE(snap.matrix[s][0].enabled) << "A1 must remain OFF for slot=" << s;
+    EXPECT_FALSE(snap.sources[s].muted) << "slot=" << s;
+  }
+  EXPECT_NEAR(snap.sources[4].gainDb, -4.0f, 0.01f);
+  EXPECT_NEAR(snap.sources[5].gainDb, -8.5f, 0.01f);
+  EXPECT_NEAR(snap.sources[6].gainDb, -2.0f, 0.01f);
+
+  // Verify GetState exposes app_to_mic entries accurately
+  const auto rState = send({{"v", 1}, {"id", "gs"}, {"cmd", "GetState"}});
+  ASSERT_TRUE(rState.value("ok", false));
+  ASSERT_TRUE(rState["data"].contains("app_to_mic"));
+  ASSERT_EQ(rState["data"]["app_to_mic"].size(), 3u);
+  EXPECT_EQ(rState["data"]["app_to_mic"][0]["slot"].get<std::size_t>(), 4u);
+  EXPECT_EQ(rState["data"]["app_to_mic"][0]["pid"].get<std::uint32_t>(), 1001u);
+  EXPECT_EQ(rState["data"]["app_to_mic"][0]["exe"].get<std::string>(), "Spotify.exe");
+  EXPECT_EQ(rState["data"]["app_to_mic"][0]["display_name"].get<std::string>(), "Spotify");
+  EXPECT_NEAR(rState["data"]["app_to_mic"][0]["gain_db"].get<double>(), -4.0, 0.01);
+  EXPECT_TRUE(rState["data"]["app_to_mic"][0]["to_mic"].get<bool>());
+
+  // 2. Re-sending same PID reuses its slot cleanly without leaking slots
+  const auto r2Reuse = send({
+      {"v", 1},
+      {"id", "s2r"},
+      {"cmd", "SendAppToMic"},
+      {"pid", 2002},
+      {"enabled", true},
+      {"gain_db", -1.5},
+  });
+  ASSERT_TRUE(r2Reuse.value("ok", false));
+  EXPECT_EQ(r2Reuse["data"]["slot"].get<std::size_t>(), 5u);
+  EXPECT_NEAR(state.policy.snapshot().sources[5].gainDb, -1.5f, 0.01f);
+  EXPECT_EQ(state.assignedApps[5].exe, "chrome.exe");  // preserved on reuse
+  EXPECT_EQ(state.assignedApps[7].pid, 0u);            // no slot leaked
+
+  // 3. Disabling one app frees its slot & invokes unassignApp
+  unassignedChannels.clear();
+  const auto rDis = send({
+      {"v", 1},
+      {"id", "dis"},
+      {"cmd", "SendAppToMic"},
+      {"pid", 2002},
+      {"enabled", false},
+  });
+  ASSERT_TRUE(rDis.value("ok", false));
+  EXPECT_EQ(rDis["data"]["slot"].get<std::size_t>(), 5u);
+  EXPECT_FALSE(rDis["data"]["enabled"].get<bool>());
+  ASSERT_EQ(unassignedChannels.size(), 1u);
+  EXPECT_EQ(unassignedChannels[0], 5u);
+  EXPECT_EQ(state.assignedApps[5].pid, 0u);
+  EXPECT_FALSE(state.policy.snapshot().matrix[5][banix::graph::kBusB1].enabled);
+
+  // Disabling an already-disabled / unknown PID is idempotent
+  const auto rDisIdem = send({
+      {"v", 1},
+      {"id", "dis2"},
+      {"cmd", "SendAppToMic"},
+      {"pid", 2002},
+      {"enabled", false},
+  });
+  ASSERT_TRUE(rDisIdem.value("ok", false));
+  EXPECT_EQ(rDisIdem["data"]["slot"].get<int>(), -1);
+  EXPECT_FALSE(rDisIdem["data"]["enabled"].get<bool>());
+
+  // 4. StopAllAppToMic kills all remaining active app-to-mic routes in one shot
+  unassignedChannels.clear();
+  const auto rStopAll = send({{"v", 1}, {"id", "panic"}, {"cmd", "StopAllAppToMic"}});
+  ASSERT_TRUE(rStopAll.value("ok", false));
+  EXPECT_EQ(rStopAll["data"]["stopped_count"].get<std::size_t>(), 2u);
+  EXPECT_EQ(unassignedChannels.size(), 2u);
+  EXPECT_FALSE(state.policy.snapshot().matrix[4][banix::graph::kBusB1].enabled);
+  EXPECT_FALSE(state.policy.snapshot().matrix[6][banix::graph::kBusB1].enabled);
+  EXPECT_EQ(state.assignedApps[4].pid, 0u);
+  EXPECT_EQ(state.assignedApps[6].pid, 0u);
+
+  const auto rStateAfterPanic = send({{"v", 1}, {"id", "gs2"}, {"cmd", "GetState"}});
+  EXPECT_TRUE(rStateAfterPanic["data"]["app_to_mic"].empty());
+
+  // 5. UnassignApp by pid and by channel (also verifies AssignApp updates assignedApps)
+  EXPECT_TRUE(send({
+      {"v", 1},
+      {"id", "aa1"},
+      {"cmd", "AssignApp"},
+      {"pid", 4004},
+      {"channel", 4},
+      {"exe", "vlc.exe"},
+      {"display_name", "VLC"},
+  }).value("ok", false));
+  EXPECT_EQ(state.assignedApps[4].pid, 4004u);
+
+  EXPECT_TRUE(send({
+      {"v", 1},
+      {"id", "aa2"},
+      {"cmd", "SendAppToMic"},
+      {"pid", 5005},
+      {"enabled", true},
+      {"exe", "discord.exe"},
+  }).value("ok", false));
+  EXPECT_EQ(state.assignedApps[5].pid, 5005u);
+
+  unassignedChannels.clear();
+  const auto rUnPid = send({{"v", 1}, {"id", "up"}, {"cmd", "UnassignApp"}, {"pid", 5005}});
+  ASSERT_TRUE(rUnPid.value("ok", false));
+  EXPECT_TRUE(rUnPid["data"]["unassigned"].get<bool>());
+  EXPECT_EQ(rUnPid["data"]["channel"].get<int>(), 5);
+  EXPECT_EQ(state.assignedApps[5].pid, 0u);
+  EXPECT_FALSE(state.policy.snapshot().matrix[5][banix::graph::kBusB1].enabled);
+  ASSERT_EQ(unassignedChannels.size(), 1u);
+  EXPECT_EQ(unassignedChannels[0], 5u);
+
+  unassignedChannels.clear();
+  const auto rUnCh = send({{"v", 1}, {"id", "uc"}, {"cmd", "UnassignApp"}, {"channel", 4}});
+  ASSERT_TRUE(rUnCh.value("ok", false));
+  EXPECT_TRUE(rUnCh["data"]["unassigned"].get<bool>());
+  EXPECT_EQ(rUnCh["data"]["pid"].get<std::uint32_t>(), 4004u);
+  EXPECT_EQ(state.assignedApps[4].pid, 0u);
+  ASSERT_EQ(unassignedChannels.size(), 1u);
+  EXPECT_EQ(unassignedChannels[0], 4u);
+
+  // 6. Filling all 8 app slots (4..11) and requesting a 9th fails cleanly
+  for (std::uint32_t i = 0; i < 8; ++i) {
+    const auto rFill = send({
+        {"v", 1},
+        {"id", "fill"},
+        {"cmd", "SendAppToMic"},
+        {"pid", 9000u + i},
+        {"enabled", true},
+    });
+    ASSERT_TRUE(rFill.value("ok", false)) << "slot fill i=" << i;
+    EXPECT_EQ(rFill["data"]["slot"].get<std::size_t>(), 4u + i);
+  }
+  const auto rFull = send({
+      {"v", 1},
+      {"id", "full"},
+      {"cmd", "SendAppToMic"},
+      {"pid", 9999u},
+      {"enabled", true},
+  });
+  EXPECT_FALSE(rFull.value("ok", true));
+  EXPECT_EQ(rFull.value("error", ""), "all app-to-mic slots in use");
+
+  std::filesystem::remove_all(tmpDir);
+}
+
 }  // namespace

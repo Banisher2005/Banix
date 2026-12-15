@@ -225,8 +225,24 @@ fn get_meters_snapshot() -> shm::MetersEventPayload {
 }
 
 #[tauri::command]
-fn register_hotkey(binding: hotkeys::HotkeyBinding) -> Result<(), String> {
-    hotkeys::register_system_hotkey(&binding)
+fn register_hotkey(
+    binding: hotkeys::HotkeyBinding,
+    mgr: tauri::State<'_, Arc<hotkeys::HotkeyManager>>,
+) -> Result<(), String> {
+    mgr.register(binding)
+}
+
+#[tauri::command]
+fn unregister_hotkey(
+    id: String,
+    mgr: tauri::State<'_, Arc<hotkeys::HotkeyManager>>,
+) -> Result<(), String> {
+    mgr.unregister(&id)
+}
+
+#[tauri::command]
+fn list_hotkeys(mgr: tauri::State<'_, Arc<hotkeys::HotkeyManager>>) -> Vec<hotkeys::HotkeyBinding> {
+    mgr.list()
 }
 
 #[tauri::command]
@@ -530,6 +546,8 @@ pub fn run() {
             ipc_command,
             get_meters_snapshot,
             register_hotkey,
+            unregister_hotkey,
+            list_hotkeys,
             open_mic_privacy,
             open_sound_settings,
             open_external_url,
@@ -541,6 +559,11 @@ pub fn run() {
             set_keep_running
         ])
         .setup(move |app| {
+            let hotkey_emit_handle = app.handle().clone();
+            let hotkey_mgr = Arc::new(hotkeys::HotkeyManager::new(Some(Arc::new(move |ev| {
+                let _ = hotkey_emit_handle.emit("banix://hotkey-triggered", ev);
+            }))));
+            app.manage(hotkey_mgr);
             if let Some(win) = app.get_webview_window("main") {
                 if let Some(geom) = load_window_geometry() {
                     let _ = win.set_size(PhysicalSize::new(geom.width, geom.height));
@@ -586,6 +609,9 @@ pub fn run() {
                 save_window_geometry(window);
                 logger::log_line("INFO", "app", "banix-ui clean close requested");
                 stop_for_events.store(true, Ordering::Release);
+                if let Some(hk) = window.app_handle().try_state::<Arc<hotkeys::HotkeyManager>>() {
+                    hk.shutdown();
+                }
                 if !is_keep_running_enabled() {
                     let pipe = pipe_client::effective_pipe_name();
                     if pipe_client::probe_daemon(&pipe) {
@@ -602,6 +628,9 @@ pub fn run() {
                 window.app_handle().exit(0);
             } else if matches!(event, WindowEvent::Destroyed) {
                 stop_for_events.store(true, Ordering::Release);
+                if let Some(hk) = window.app_handle().try_state::<Arc<hotkeys::HotkeyManager>>() {
+                    hk.shutdown();
+                }
                 window.app_handle().exit(0);
             }
         })

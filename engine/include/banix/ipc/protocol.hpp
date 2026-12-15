@@ -34,11 +34,19 @@ DecodedMessage decodePayload(const std::uint8_t* data, std::size_t size) noexcep
 nlohmann::json makeResponse(bool ok, const std::string& id, const std::string& error = {},
                             nlohmann::json data = nlohmann::json::object());
 
+struct AssignedApp {
+  std::uint32_t pid{0};
+  std::string exe;
+  std::string displayName;
+  bool toMic{false};
+};
+
 struct EngineStateModel {
   graph::RoutingPolicy policy;
   dsp::MicChainParams micChain;
   std::array<std::string, graph::kMaxBuses> busDevices{};
   std::array<std::string, graph::kMaxSources> sourceDevices{};
+  std::array<AssignedApp, graph::kMaxSources> assignedApps{};
   std::string activePreset{"default"};
   bool standby{false};
   std::uint64_t stateGen{1};
@@ -57,6 +65,8 @@ struct RuntimeCallbacks {
   std::function<std::pair<bool, std::string>(std::uint32_t pid, std::size_t channel,
                                              const std::string& mode)>
       assignAppWithMode;
+  std::function<bool(std::size_t channel)> unassignApp;
+  std::function<bool()> ensureVirtualMicReady;
   std::function<void(const graph::RoutingSnapshot&, const dsp::MicChainParams&)> applyEngineState;
   std::function<std::pair<bool, std::string>(std::size_t bus, const std::string& deviceId)>
       setBusDevice;
