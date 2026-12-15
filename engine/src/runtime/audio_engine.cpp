@@ -558,32 +558,12 @@ struct AudioEngine::Impl {
       return {true, ""};
     }
 
-    // Temporarily pause master pump while rebinding mixer->bindSourceRing(s, ...)
-    const std::size_t savedMaster = activeMasterBus;
-    const std::string savedMasterDev =
-        (savedMaster < graph::kMaxBuses && buses[savedMaster].active) ? buses[savedMaster].deviceId
-                                                                      : std::string{};
-    if (savedMaster < graph::kMaxBuses && buses[savedMaster].directMaster) {
-      stopBusLocked(savedMaster);
-    } else {
-      stopFallbackPumpLocked();
-    }
-
-    auto restoreClock = [&]() {
-      if (savedMaster < graph::kMaxBuses && !savedMasterDev.empty() && savedMasterDev != "none") {
-        startBusLocked(savedMaster, savedMasterDev);
-      } else {
-        promoteReplacementMasterLocked();
-      }
-    };
-
     wasapi::ComThreadScope com;
     HANDLE ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     HANDLE stopEv = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!ev || !stopEv) {
       if (ev) CloseHandle(ev);
       if (stopEv) CloseHandle(stopEv);
-      restoreClock();
       return {false, "event_create_failed"};
     }
 
@@ -608,7 +588,6 @@ struct AudioEngine::Impl {
         slot.binding.diagnostic = pl.diagnostic;
         ipc::FileLogger::instance().warn("engine", "Source " + std::to_string(s) +
                                                        " process loopback failed: " + pl.diagnostic);
-        restoreClock();
         return {false, pl.diagnostic};
       }
       client = pl.client;
@@ -633,7 +612,6 @@ struct AudioEngine::Impl {
           micStatus = classifyMicStatus(HRESULT_FROM_WIN32(ERROR_NOT_FOUND), "no_endpoint_found", false, false);
           micStatusDetail = "No microphone detected";
         }
-        restoreClock();
         return {false, "no_endpoint_found"};
       }
 
@@ -659,7 +637,6 @@ struct AudioEngine::Impl {
             micStatus = "wrong_default";
             micStatusDetail = "Microphone was pointed at VB-Cable Output, which would loop into itself";
           }
-          restoreClock();
           return {false, "loop_detected"};
         }
       }
@@ -691,7 +668,6 @@ struct AudioEngine::Impl {
           micStatus = classifyMicStatus(hr, "device_not_found", false, false);
           micStatusDetail = "Selected microphone could not be opened";
         }
-        restoreClock();
         return {false, "device_not_found"};
       }
 
@@ -723,7 +699,6 @@ struct AudioEngine::Impl {
         }
         ipc::FileLogger::instance().warn("engine", "Source " + std::to_string(s) +
                                                        " capture init failed hr=" + formatHex(hr));
-        restoreClock();
         return {false, slot.binding.diagnostic};
       }
       resolvedWideId = utf8ToWide(resolvedId);
@@ -746,6 +721,17 @@ struct AudioEngine::Impl {
       CoTaskMemFree(mixFmt);
     }
 
+    // Temporarily pause master pump ONLY after capture init succeeded, strictly while rebinding slot.ring
+    const std::size_t savedMaster = activeMasterBus;
+    const std::string savedMasterDev =
+        (savedMaster < graph::kMaxBuses && buses[savedMaster].active) ? buses[savedMaster].deviceId
+                                                                      : std::string{};
+    if (savedMaster < graph::kMaxBuses && buses[savedMaster].directMaster) {
+      stopBusLocked(savedMaster);
+    } else {
+      stopFallbackPumpLocked();
+    }
+
     slot.sampleRate = sr;
     slot.channels = ch;
     slot.sampleFmt = sampleFmt;
@@ -756,6 +742,12 @@ struct AudioEngine::Impl {
         static_cast<double>(periodFrames) * 3.0);
     slot.ring->writeSilence(static_cast<std::size_t>(targetFill));
     mixer->bindSourceRing(s, slot.ring.get(), static_cast<double>(sr), ch, targetFill);
+
+    if (savedMaster < graph::kMaxBuses && !savedMasterDev.empty() && savedMasterDev != "none") {
+      startBusLocked(savedMaster, savedMasterDev);
+    } else {
+      promoteReplacementMasterLocked();
+    }
 
     slot.health.deviceLost.store(false, std::memory_order_relaxed);
     slot.health.running.store(false, std::memory_order_relaxed);
@@ -782,7 +774,6 @@ struct AudioEngine::Impl {
                       std::to_string(static_cast<int>(binding.kind)) + " rate=" +
                       std::to_string(sr) + " ch=" + std::to_string(ch));
 
-    restoreClock();
     return {true, ""};
   }
 };
@@ -1147,7 +1138,7 @@ std::size_t AudioEngine::pruneDeadAppPids() {
 nlohmann::json AudioEngine::listDevicesJson() const {
   nlohmann::json arr = nlohmann::json::array();
   for (const auto& ep : wasapi::enumerateActiveEndpoints()) {
-    arr.push_back({
+    nlohmann::json item = {
         {"id", wideToUtf8(ep.id)},
         {"name", wideToUtf8(ep.friendlyName)},
         {"flow", ep.flow == wasapi::EndpointFlow::Render ? "render" : "capture"},
@@ -1161,7 +1152,14 @@ nlohmann::json AudioEngine::listDevicesJson() const {
         {"enhancements_enabled", ep.enhancementsActive()},
         {"is_bluetooth", ep.isBluetooth},
         {"form_factor", ep.formFactor},
-    });
+    };
+    bool osMuted = false;
+    float osScalar = 1.0f;
+    if (wasapi::queryEndpointOsMuted(ep.id, osMuted, osScalar)) {
+      item["os_volume"] = osScalar;
+      item["os_muted"] = osMuted;
+    }
+    arr.push_back(std::move(item));
   }
   return arr;
 }
@@ -1337,6 +1335,24 @@ std::pair<bool, std::string> AudioEngine::recheckMic() {
     return {false, "no_endpoint_found"};
   }
   return impl_->startSourceLocked(0, retry);
+}
+
+std::pair<bool, std::string> AudioEngine::setDeviceOsVolume(const std::string& deviceId,
+                                                            bool applyVol, float volume,
+                                                            bool applyMute, bool muted) {
+  if (deviceId.empty()) return {false, "invalid_device_id"};
+  if (!applyVol && !applyMute) return {false, "invalid_args"};
+  if (impl_->opts.synthetic) return {true, ""};
+  const std::wstring targetId = utf8ToWide(deviceId);
+  if (wasapi::setEndpointOsVolume(targetId, volume, applyVol, applyMute, muted)) {
+    return {true, ""};
+  }
+  if (const auto ep = wasapi::findEndpointByIdOrName(targetId)) {
+    if (wasapi::setEndpointOsVolume(ep->id, volume, applyVol, applyMute, muted)) {
+      return {true, ""};
+    }
+  }
+  return {false, "os_volume_set_failed"};
 }
 
 std::pair<bool, std::string> AudioEngine::playHeadphoneTestTone() {

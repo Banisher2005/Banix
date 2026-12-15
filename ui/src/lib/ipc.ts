@@ -184,6 +184,8 @@ export interface AudioDevice {
   enhancements_enabled?: boolean;
   is_bluetooth?: boolean;
   form_factor?: number;
+  os_volume?: number;
+  os_muted?: boolean;
 }
 
 export interface CableCheckStatus {

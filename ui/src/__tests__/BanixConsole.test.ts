@@ -18,6 +18,7 @@ interface MockTransportOptions {
   initialActivePhysical?: number; // 1 = A1 only
   initialAppToMic?: boolean;
   offline?: boolean;
+  withOsVolumes?: boolean;
 }
 
 interface StatefulMockTransport extends BanixIpcTransport {
@@ -71,6 +72,7 @@ function makeStatefulTransport(opts: MockTransportOptions = {}): StatefulMockTra
       device_bits: 24,
       default_console: true,
       is_bluetooth: true,
+      ...(opts.withOsVolumes ? { os_volume: 0.72, os_muted: false } : {}),
     },
     {
       id: '{dev-usb-headset}',
@@ -83,6 +85,7 @@ function makeStatefulTransport(opts: MockTransportOptions = {}): StatefulMockTra
       device_bits: 24,
       default_console: false,
       is_bluetooth: false,
+      ...(opts.withOsVolumes ? { os_volume: 0.85, os_muted: true } : {}),
     },
     {
       id: '{dev-speakers}',
@@ -95,6 +98,7 @@ function makeStatefulTransport(opts: MockTransportOptions = {}): StatefulMockTra
       device_bits: 24,
       default_console: false,
       is_bluetooth: false,
+      ...(opts.withOsVolumes ? { os_volume: 0.02, os_muted: false } : {}),
     },
     {
       id: '{dev-hdmi}',
@@ -395,6 +399,16 @@ function makeStatefulTransport(opts: MockTransportOptions = {}): StatefulMockTra
         if (typeof args?.muted === 'boolean') physicalMaster.muted = args.muted;
         stateGen++;
         return { ok: true, data: { ...physicalMaster } };
+      }
+
+      if (cmd === 'SetDeviceOsVolume') {
+        const devId = String(args?.device_id ?? '');
+        const dev = renderDevices.find((d) => d.id === devId);
+        if (!dev) return { ok: false, error: 'os_volume_set_failed' };
+        if (typeof args?.volume === 'number') dev.os_volume = args.volume;
+        if (typeof args?.muted === 'boolean') dev.os_muted = args.muted;
+        stateGen++;
+        return { ok: true, data: { device_id: devId } };
       }
 
       if (cmd === 'SetMute') {
@@ -956,5 +970,87 @@ describe('Banix 21st.dev Studio UI', () => {
     });
     expect(micB1Chip.getAttribute('aria-pressed')).toBe(prevPressed);
     offView.unmount();
+  });
+
+  it('5. OutputsHub Windows OS volume: default slider/mute sends SetDeviceOsVolume, quiet/muted warnings & 1-click fixes work, and Win pill displays on secondary devices', async () => {
+    const transport = makeStatefulTransport({ withOsVolumes: true });
+    render(App, { props: { transport, skipWizardOnMount: true } });
+
+    await screen.findByTestId('outputs-hub');
+    await screen.findByText('OnePlus Nord Buds 3 (Bluetooth)');
+
+    // Default device volume slider controls Windows endpoint volume (0..100%)
+    const defaultVol = screen.getByLabelText(
+      'OnePlus Nord Buds 3 (Bluetooth) volume',
+    ) as HTMLInputElement;
+    expect(defaultVol.min).toBe('0');
+    expect(defaultVol.max).toBe('100');
+    expect(defaultVol.value).toBe('72');
+
+    await fireEvent.input(defaultVol, { target: { value: '60' } });
+    await vi.waitFor(() => {
+      expect(
+        transport.calls.some(
+          (c) =>
+            c.cmd === 'SetDeviceOsVolume' &&
+            c.args?.device_id === '{dev-bt-buds}' &&
+            c.args?.volume === 0.6,
+        ),
+      ).toBe(true);
+    });
+
+    // Default device Mute button toggles Windows mute
+    await fireEvent.click(screen.getByTestId('output-mute-{dev-bt-buds}'));
+    await vi.waitFor(() => {
+      expect(
+        transport.calls.some(
+          (c) =>
+            c.cmd === 'SetDeviceOsVolume' &&
+            c.args?.device_id === '{dev-bt-buds}' &&
+            c.args?.muted === true,
+        ),
+      ).toBe(true);
+    });
+
+    // Enable muted secondary device (HyperX) -> shows "Muted in Windows" + Unmute button
+    await fireEvent.click(screen.getByTestId('output-toggle-1'));
+    const mutedWarn = await screen.findByTestId('os-vol-warn-{dev-usb-headset}');
+    expect(mutedWarn.textContent).toContain('Muted in Windows');
+    expect(screen.getByTestId('win-vol-pill-{dev-usb-headset}').textContent).toContain('Win Muted');
+
+    await fireEvent.click(screen.getByTestId('os-vol-fix-{dev-usb-headset}'));
+    await vi.waitFor(() => {
+      expect(
+        transport.calls.some(
+          (c) =>
+            c.cmd === 'SetDeviceOsVolume' &&
+            c.args?.device_id === '{dev-usb-headset}' &&
+            c.args?.muted === false,
+        ),
+      ).toBe(true);
+      expect(screen.queryByTestId('os-vol-warn-{dev-usb-headset}')).toBeNull();
+      expect(screen.getByTestId('win-vol-pill-{dev-usb-headset}').textContent).toContain('Win 85%');
+    });
+
+    // Enable quiet secondary device (Realtek at 2%) -> shows "Windows volume is 2%" + "Set to 80%" button
+    await fireEvent.click(screen.getByTestId('output-toggle-2'));
+    const quietWarn = await screen.findByTestId('os-vol-warn-{dev-speakers}');
+    expect(quietWarn.textContent).toContain('Windows volume is 2%');
+    expect(screen.getByTestId('win-vol-pill-{dev-speakers}').textContent).toContain('Win 2%');
+
+    await fireEvent.click(screen.getByTestId('os-vol-fix-{dev-speakers}'));
+    await vi.waitFor(() => {
+      expect(
+        transport.calls.some(
+          (c) =>
+            c.cmd === 'SetDeviceOsVolume' &&
+            c.args?.device_id === '{dev-speakers}' &&
+            c.args?.volume === 0.8 &&
+            c.args?.muted === false,
+        ),
+      ).toBe(true);
+      expect(screen.queryByTestId('os-vol-warn-{dev-speakers}')).toBeNull();
+      expect(screen.getByTestId('win-vol-pill-{dev-speakers}').textContent).toContain('Win 80%');
+    });
   });
 });

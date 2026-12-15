@@ -19,6 +19,7 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cwctype>
 
 namespace banix::wasapi {
@@ -284,6 +285,51 @@ bool queryEndpointOsMuted(const std::wstring& endpointId, bool& outMuted, float&
   outMuted = (muted != FALSE) || (scalar <= 0.001f);
   outScalar = scalar;
   return true;
+}
+
+bool setEndpointOsVolume(const std::wstring& deviceId, float scalar, bool applyVolume,
+                         bool applyMute, bool muted) {
+  if (deviceId.empty() || (!applyVolume && !applyMute)) return false;
+  if (applyVolume && !std::isfinite(scalar)) return false;
+
+  ComApartment com;
+  if (FAILED(com.hr) && com.hr != RPC_E_CHANGED_MODE) {
+    return false;
+  }
+
+  ComPtr<IMMDeviceEnumerator> enumerator;
+  if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                              __uuidof(IMMDeviceEnumerator),
+                              reinterpret_cast<void**>(enumerator.GetAddressOf()))) ||
+      !enumerator) {
+    return false;
+  }
+
+  ComPtr<IMMDevice> dev;
+  if (FAILED(enumerator->GetDevice(deviceId.c_str(), &dev)) || !dev) {
+    return false;
+  }
+
+  ComPtr<IAudioEndpointVolume> vol;
+  if (FAILED(dev->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
+                           reinterpret_cast<void**>(vol.GetAddressOf()))) ||
+      !vol) {
+    return false;
+  }
+
+  bool ok = true;
+  if (applyVolume) {
+    const float clamped = std::clamp(scalar, 0.0f, 1.0f);
+    if (FAILED(vol->SetMasterVolumeLevelScalar(clamped, nullptr))) {
+      ok = false;
+    }
+  }
+  if (applyMute) {
+    if (FAILED(vol->SetMute(muted ? TRUE : FALSE, nullptr))) {
+      ok = false;
+    }
+  }
+  return ok;
 }
 
 }  // namespace banix::wasapi

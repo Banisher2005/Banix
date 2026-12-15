@@ -682,4 +682,133 @@ TEST(IpcProtocolTest, SendAppToMicMultiAppSlotsStopAllAndUnassign) {
   std::filesystem::remove_all(tmpDir);
 }
 
+TEST(IpcProtocolTest, SetDeviceOsVolumeValidatesClampsAndDispatches) {
+  banix::ipc::EngineStateModel state;
+  const auto tmpDir = std::filesystem::temp_directory_path() / "banix_ipc_os_vol_test";
+
+  // Without callback -> feature_unavailable
+  {
+    banix::ipc::CommandRouter routerNoCb(state, tmpDir);
+    const auto f = banix::ipc::encodeFrame(
+        {{"v", 1}, {"id", "no1"}, {"cmd", "SetDeviceOsVolume"}, {"device_id", "{dev-1}"}, {"volume", 0.5}});
+    const auto resp = routerNoCb.handleRawPayload(f.data() + 4, f.size() - 4);
+    EXPECT_FALSE(resp.value("ok", true));
+    EXPECT_EQ(resp.value("error", ""), "feature_unavailable");
+  }
+
+  struct CallRecord {
+    std::string deviceId;
+    bool applyVol{false};
+    float volume{0.0f};
+    bool applyMute{false};
+    bool muted{false};
+  };
+  std::vector<CallRecord> calls;
+  bool failNext = false;
+
+  banix::ipc::RuntimeCallbacks cbs;
+  cbs.setDeviceOsVolume = [&](const std::string& devId, bool applyVol, float vol, bool applyMute,
+                              bool muted) -> std::pair<bool, std::string> {
+    if (failNext) {
+      failNext = false;
+      return {false, "os_volume_set_failed"};
+    }
+    calls.push_back({devId, applyVol, vol, applyMute, muted});
+    return {true, ""};
+  };
+
+  banix::ipc::CommandRouter router(state, tmpDir, cbs);
+  auto send = [&](const nlohmann::json& obj) {
+    const auto frame = banix::ipc::encodeFrame(obj);
+    return router.handleRawPayload(frame.data() + 4, frame.size() - 4);
+  };
+
+  // Validation errors
+  EXPECT_EQ(send({{"v", 1}, {"id", "e1"}, {"cmd", "SetDeviceOsVolume"}, {"volume", 0.5}}).value("error", ""),
+            "invalid_args");
+  EXPECT_EQ(send({{"v", 1}, {"id", "e2"}, {"cmd", "SetDeviceOsVolume"}, {"device_id", ""}, {"volume", 0.5}})
+                .value("error", ""),
+            "invalid_args");
+  EXPECT_EQ(send({{"v", 1}, {"id", "e3"}, {"cmd", "SetDeviceOsVolume"}, {"device_id", "{dev-1}"}})
+                .value("error", ""),
+            "invalid_args");
+  EXPECT_EQ(send({{"v", 1}, {"id", "e4"}, {"cmd", "SetDeviceOsVolume"}, {"device_id", "{dev-1}"}, {"volume", "loud"}})
+                .value("error", ""),
+            "invalid_args");
+  EXPECT_EQ(send({{"v", 1}, {"id", "e5"}, {"cmd", "SetDeviceOsVolume"}, {"device_id", "{dev-1}"}, {"muted", 1}})
+                .value("error", ""),
+            "invalid_args");
+  EXPECT_TRUE(calls.empty());
+
+  // Both volume and muted
+  const auto r1 = send({
+      {"v", 1},
+      {"id", "ok1"},
+      {"cmd", "SetDeviceOsVolume"},
+      {"device_id", "{dev-spk}"},
+      {"volume", 0.8},
+      {"muted", false},
+  });
+  ASSERT_TRUE(r1.value("ok", false));
+  ASSERT_EQ(calls.size(), 1u);
+  EXPECT_EQ(calls[0].deviceId, "{dev-spk}");
+  EXPECT_TRUE(calls[0].applyVol);
+  EXPECT_NEAR(calls[0].volume, 0.8f, 1e-4f);
+  EXPECT_TRUE(calls[0].applyMute);
+  EXPECT_FALSE(calls[0].muted);
+  EXPECT_NEAR(r1["data"]["volume"].get<double>(), 0.8, 1e-4);
+  EXPECT_FALSE(r1["data"]["muted"].get<bool>());
+
+  // Clamping above 1.0 and below 0.0
+  const auto r2 = send({
+      {"v", 1},
+      {"id", "ok2"},
+      {"cmd", "SetDeviceOsVolume"},
+      {"device_id", "{dev-spk}"},
+      {"volume", 1.75},
+  });
+  ASSERT_TRUE(r2.value("ok", false));
+  ASSERT_EQ(calls.size(), 2u);
+  EXPECT_TRUE(calls[1].applyVol);
+  EXPECT_FLOAT_EQ(calls[1].volume, 1.0f);
+  EXPECT_FALSE(calls[1].applyMute);
+
+  const auto r3 = send({
+      {"v", 1},
+      {"id", "ok3"},
+      {"cmd", "SetDeviceOsVolume"},
+      {"device_id", "{dev-spk}"},
+      {"volume", -0.5},
+  });
+  ASSERT_TRUE(r3.value("ok", false));
+  ASSERT_EQ(calls.size(), 3u);
+  EXPECT_FLOAT_EQ(calls[2].volume, 0.0f);
+
+  // Mute-only
+  const auto r4 = send({
+      {"v", 1},
+      {"id", "ok4"},
+      {"cmd", "SetDeviceOsVolume"},
+      {"device_id", "{dev-bt}"},
+      {"muted", true},
+  });
+  ASSERT_TRUE(r4.value("ok", false));
+  ASSERT_EQ(calls.size(), 4u);
+  EXPECT_FALSE(calls[3].applyVol);
+  EXPECT_TRUE(calls[3].applyMute);
+  EXPECT_TRUE(calls[3].muted);
+
+  // Callback error propagation
+  failNext = true;
+  const auto rFail = send({
+      {"v", 1},
+      {"id", "f1"},
+      {"cmd", "SetDeviceOsVolume"},
+      {"device_id", "{dev-missing}"},
+      {"muted", false},
+  });
+  EXPECT_FALSE(rFail.value("ok", true));
+  EXPECT_EQ(rFail.value("error", ""), "os_volume_set_failed");
+}
+
 }  // namespace

@@ -776,7 +776,7 @@
     }
 
     micRecheckTimer = setInterval(() => {
-      if (connected && micStatus !== 'ok') {
+      if (wizardOpen && connected && micStatus !== 'ok') {
         void transport.sendCommand('RecheckMic').then(() => refreshState());
       }
     }, 2000);
@@ -904,6 +904,38 @@
     if (resp.ok === false) {
       physicalMaster = prev;
       showToast(humanErrorReason(resp.error), 'error');
+    }
+  }
+
+  let osVolSeq = 0;
+
+  async function onDeviceOsVolume(
+    e: CustomEvent<{ device_id: string; volume?: number; muted?: boolean }>,
+  ) {
+    const seq = ++osVolSeq;
+    const { device_id, volume, muted } = e.detail;
+    const prevDevices = devices;
+    devices = devices.map((d) => {
+      if (d.id !== device_id) return d;
+      const nextVol = typeof volume === 'number' ? Math.max(0, Math.min(1, volume)) : d.os_volume;
+      const nextMuted = typeof muted === 'boolean' ? muted : d.os_muted;
+      return {
+        ...d,
+        ...(typeof nextVol === 'number' ? { os_volume: nextVol } : {}),
+        ...(typeof nextMuted === 'boolean' ? { os_muted: nextMuted } : {}),
+      };
+    });
+    const payload: Record<string, unknown> = { device_id };
+    if (typeof volume === 'number') payload.volume = Math.max(0, Math.min(1, volume));
+    if (typeof muted === 'boolean') payload.muted = muted;
+    const resp = await transport.sendCommand('SetDeviceOsVolume', payload);
+    if (resp.ok === false) {
+      if (seq === osVolSeq) devices = prevDevices;
+      showToast(humanErrorReason(resp.error), 'error');
+      return;
+    }
+    if (seq === osVolSeq) {
+      await refreshDevicesAndSessions();
     }
   }
 
@@ -1553,6 +1585,7 @@
         on:busDelay={(e) => onBusDelayMs(e.detail.bus, e.detail.delayMs)}
         on:busLinkMaster={onBusLinkMaster}
         on:physicalMaster={onPhysicalMaster}
+        on:deviceOsVolume={onDeviceOsVolume}
         on:copyCable={(e) => copyCableName(e.detail.name)}
         on:openSetup={() => (wizardOpen = true)}
       />

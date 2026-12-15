@@ -136,6 +136,8 @@ export function createMockDaemonTransport(): MockDaemonController {
       default_console: btMode,
       is_default: btMode,
       is_bluetooth: true,
+      os_volume: 0.85,
+      os_muted: false,
     },
     {
       id: '{mock-usb-headset}',
@@ -146,6 +148,8 @@ export function createMockDaemonTransport(): MockDaemonController {
       default_console: false,
       is_default: false,
       is_bluetooth: false,
+      os_volume: 0.85,
+      os_muted: false,
     },
     {
       id: '{mock-wired-sp}',
@@ -156,6 +160,8 @@ export function createMockDaemonTransport(): MockDaemonController {
       default_console: !btMode,
       is_default: !btMode,
       is_bluetooth: false,
+      os_volume: 0.85,
+      os_muted: false,
     },
     {
       id: '{mock-hdmi-mon}',
@@ -166,6 +172,8 @@ export function createMockDaemonTransport(): MockDaemonController {
       default_console: false,
       is_default: false,
       is_bluetooth: false,
+      os_volume: 0.85,
+      os_muted: false,
     },
     {
       id: '{mock-vbcable-in}',
@@ -180,6 +188,8 @@ export function createMockDaemonTransport(): MockDaemonController {
       is_default: false,
       enhancements_enabled: badFormatMode,
       is_bluetooth: false,
+      os_volume: 0.85,
+      os_muted: false,
     },
     ...(cable16chMode
       ? [
@@ -196,6 +206,8 @@ export function createMockDaemonTransport(): MockDaemonController {
             is_default: false,
             enhancements_enabled: false,
             is_bluetooth: false,
+            os_volume: 0.85,
+            os_muted: false,
           },
         ]
       : []),
@@ -622,6 +634,30 @@ export function createMockDaemonTransport(): MockDaemonController {
         return {
           ok: true,
           data: { gain_db: physicalMaster.gain_db, muted: physicalMaster.muted },
+        };
+      }
+
+      if (cmd === 'SetDeviceOsVolume') {
+        const devId = typeof args.device_id === 'string' ? args.device_id : '';
+        if (!devId) return { ok: false, error: 'invalid_args' };
+        const dev = devices.find((d) => d.id === devId || d.name === devId) as
+          | ({ id: string; os_volume?: number; os_muted?: boolean })
+          | undefined;
+        if (!dev) return { ok: false, error: 'os_volume_set_failed' };
+        if (typeof args.volume === 'number') {
+          dev.os_volume = clamp(args.volume, 0, 1);
+        }
+        if (typeof args.muted === 'boolean') {
+          dev.os_muted = args.muted;
+        }
+        stateGen++;
+        return {
+          ok: true,
+          data: {
+            device_id: devId,
+            ...(typeof args.volume === 'number' ? { volume: dev.os_volume } : {}),
+            ...(typeof args.muted === 'boolean' ? { muted: dev.os_muted } : {}),
+          },
         };
       }
 

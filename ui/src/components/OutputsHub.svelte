@@ -26,6 +26,7 @@
     busDelay: { bus: number; delayMs: number };
     busLinkMaster: { bus: number; linked: boolean };
     physicalMaster: { db?: number; muted?: boolean };
+    deviceOsVolume: { device_id: string; volume?: number; muted?: boolean };
     copyCable: { name: string };
     openSetup: void;
   }>();
@@ -276,10 +277,22 @@
         {@const isBt = isBluetoothDevice(device)}
         {@const linked = bus ? (bus.linked_to_master ?? true) : true}
         {@const busMuted = bus ? bus.muted : false}
-        {@const effectivelyMuted = !isActive || busMuted || (masterMuted && linked)}
+        {@const hasOsVolume = typeof device.os_volume === 'number'}
+        {@const osVolume = hasOsVolume ? Math.max(0, Math.min(1, device.os_volume ?? 1)) : 1}
+        {@const osVolumePct = Math.round(osVolume * 100)}
+        {@const osMuted = Boolean(device.os_muted)}
+        {@const useOsControls = isDefault && hasOsVolume}
+        {@const effectivelyMuted =
+          !isActive || (useOsControls ? osMuted : busMuted || (masterMuted && linked))}
         {@const busPeak = bus ? (meters?.bus_peak?.[bus.index] ?? 0) : 0}
         {@const busRms = bus ? (meters?.bus_rms?.[bus.index] ?? busPeak) : 0}
+        {@const displayPeak =
+          isActive && isDefault ? Math.max(busPeak, meters?.source_peak?.[1] ?? 0) : busPeak}
+        {@const displayRms =
+          isActive && isDefault ? Math.max(busRms, meters?.source_rms?.[1] ?? 0) : busRms}
         {@const isClipping = bus ? Boolean((meters?.bus_clip_mask ?? 0) & (1 << bus.index)) : false}
+        {@const isOsQuiet = isActive && hasOsVolume && !osMuted && osVolume < 0.15}
+        {@const showOsWarning = isActive && (osMuted || isOsQuiet)}
 
         <SpotlightCard
           active={isActive}
@@ -308,6 +321,16 @@
                         <span>Bluetooth</span>
                       </span>
                     {/if}
+                    {#if isActive && !isDefault && hasOsVolume}
+                      <span
+                        class="badge win-vol-badge mono"
+                        class:warn-badge={osMuted || osVolume < 0.15}
+                        data-testid={`win-vol-pill-${device.id}`}
+                        title="Windows hardware volume for this device"
+                      >
+                        Win {osMuted ? 'Muted' : `${osVolumePct}%`}
+                      </span>
+                    {/if}
                   </div>
                 </div>
               </div>
@@ -324,8 +347,8 @@
 
             <div class="meter-row">
               <LevelMeter
-                level={busRms}
-                peak={busPeak}
+                level={displayRms}
+                peak={displayPeak}
                 segments={24}
                 muted={effectivelyMuted}
                 clipping={isClipping}
@@ -333,53 +356,142 @@
             </div>
 
             {#if isActive && bus}
+              {#if showOsWarning}
+                <div class="os-vol-warn" role="alert" data-testid={`os-vol-warn-${device.id}`}>
+                  <span class="os-vol-warn-text">
+                    <Icon name="alert-triangle" size={13} />
+                    {#if osMuted}
+                      <span>Muted in Windows</span>
+                    {:else}
+                      <span>Windows volume is {osVolumePct}%</span>
+                    {/if}
+                  </span>
+                  <button
+                    type="button"
+                    class="os-vol-fix-btn"
+                    disabled={busy}
+                    data-testid={`os-vol-fix-${device.id}`}
+                    on:click={() =>
+                      dispatch(
+                        'deviceOsVolume',
+                        osMuted
+                          ? osVolume < 0.15
+                            ? { device_id: device.id, volume: 0.8, muted: false }
+                            : { device_id: device.id, muted: false }
+                          : { device_id: device.id, volume: 0.8, muted: false },
+                      )}
+                  >
+                    {osMuted ? 'Unmute' : 'Set to 80%'}
+                  </button>
+                </div>
+              {/if}
+
               <div class="card-controls">
                 <div class="volume-block">
-                  <div class="slider-flex">
-                    <Slider
-                      value={bus.gain_db}
-                      min={-60}
-                      max={12}
-                      step={0.5}
-                      zeroValue={0}
-                      accent="indigo"
-                      label="Volume"
-                      valueText={busMuted ? 'Muted' : formatDb(bus.gain_db)}
-                      ariaLabel={`${device.name} volume`}
-                      disabled={busy}
-                      on:input={(e) => dispatch('busGain', { bus: bus.index, db: e.detail.value })}
-                    />
-                  </div>
-                  <div class="inline-actions">
-                    <button
-                      type="button"
-                      class="mini-btn"
-                      class:is-danger={busMuted}
-                      aria-pressed={busMuted}
-                      disabled={busy}
-                      title={busMuted ? 'Unmute output' : 'Mute output'}
-                      on:click={() => dispatch('busMute', { bus: bus.index, muted: !busMuted })}
-                    >
-                      <Icon name={busMuted ? 'volume-x' : 'volume-2'} size={13} />
-                      <span>{busMuted ? 'Muted' : 'Mute'}</span>
-                    </button>
+                  {#if useOsControls}
+                    <div class="slider-flex">
+                      <Slider
+                        value={osVolumePct}
+                        min={0}
+                        max={100}
+                        step={1}
+                        zeroValue={null}
+                        accent="indigo"
+                        label="Volume"
+                        valueText={osMuted ? 'Muted' : `${osVolumePct}%`}
+                        ariaLabel={`${device.name} volume`}
+                        disabled={busy}
+                        on:input={(e) =>
+                          dispatch('deviceOsVolume', {
+                            device_id: device.id,
+                            volume: e.detail.value / 100,
+                          })}
+                      />
+                    </div>
+                    <div class="inline-actions">
+                      <button
+                        type="button"
+                        class="mini-btn"
+                        class:is-danger={osMuted}
+                        aria-pressed={osMuted}
+                        disabled={busy}
+                        title={osMuted ? 'Unmute in Windows' : 'Mute in Windows'}
+                        data-testid={`output-mute-${device.id}`}
+                        on:click={() =>
+                          dispatch('deviceOsVolume', {
+                            device_id: device.id,
+                            muted: !osMuted,
+                          })}
+                      >
+                        <Icon name={osMuted ? 'volume-x' : 'volume-2'} size={13} />
+                        <span>{osMuted ? 'Muted' : 'Mute'}</span>
+                      </button>
 
-                    <button
-                      type="button"
-                      class="mini-btn"
-                      class:is-linked={linked}
-                      aria-pressed={linked}
-                      disabled={busy}
-                      title={linked
-                        ? 'Linked to Master Volume — click to make independent'
-                        : 'Independent volume — click to link with Master Volume'}
-                      on:click={() =>
-                        dispatch('busLinkMaster', { bus: bus.index, linked: !linked })}
-                    >
-                      <Icon name={linked ? 'link' : 'unlink'} size={12} />
-                      <span>{linked ? 'Linked' : 'Independent'}</span>
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        class="mini-btn"
+                        class:is-linked={linked}
+                        aria-pressed={linked}
+                        disabled={busy}
+                        title={linked
+                          ? 'Linked to Master Volume — click to make independent'
+                          : 'Independent volume — click to link with Master Volume'}
+                        on:click={() =>
+                          dispatch('busLinkMaster', { bus: bus.index, linked: !linked })}
+                      >
+                        <Icon name={linked ? 'link' : 'unlink'} size={12} />
+                        <span>{linked ? 'Linked' : 'Independent'}</span>
+                      </button>
+                    </div>
+                  {:else}
+                    <div class="slider-flex">
+                      <Slider
+                        value={bus.gain_db}
+                        min={-60}
+                        max={12}
+                        step={0.5}
+                        zeroValue={0}
+                        accent="indigo"
+                        label="Volume"
+                        valueText={busMuted ? 'Muted' : formatDb(bus.gain_db)}
+                        ariaLabel={`${device.name} volume`}
+                        disabled={busy}
+                        on:input={(e) =>
+                          dispatch('busGain', { bus: bus.index, db: e.detail.value })}
+                      />
+                    </div>
+                    <div class="inline-actions">
+                      <button
+                        type="button"
+                        class="mini-btn"
+                        class:is-danger={busMuted}
+                        aria-pressed={busMuted}
+                        disabled={busy}
+                        title={busMuted ? 'Unmute output' : 'Mute output'}
+                        data-testid={`output-mute-${device.id}`}
+                        on:click={() => dispatch('busMute', { bus: bus.index, muted: !busMuted })}
+                      >
+                        <Icon name={busMuted ? 'volume-x' : 'volume-2'} size={13} />
+                        <span>{busMuted ? 'Muted' : 'Mute'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        class="mini-btn"
+                        class:is-linked={linked}
+                        aria-pressed={linked}
+                        disabled={busy}
+                        title={linked
+                          ? 'Linked to Master Volume — click to make independent'
+                          : 'Independent volume — click to link with Master Volume'}
+                        on:click={() =>
+                          dispatch('busLinkMaster', { bus: bus.index, linked: !linked })}
+                      >
+                        <Icon name={linked ? 'link' : 'unlink'} size={12} />
+                        <span>{linked ? 'Linked' : 'Independent'}</span>
+                      </button>
+                    </div>
+                  {/if}
                 </div>
 
                 <div class="delay-block">
@@ -776,6 +888,62 @@
     background: var(--accent-amber-soft);
     border-color: var(--accent-amber-border);
     color: var(--accent-amber-ink);
+  }
+
+  .win-vol-badge {
+    background: var(--bg-well);
+    border-color: var(--border-subtle);
+    color: var(--text-muted);
+  }
+
+  .win-vol-badge.warn-badge {
+    background: var(--accent-amber-soft);
+    border-color: var(--accent-amber-border);
+    color: var(--accent-amber-ink);
+  }
+
+  .os-vol-warn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: var(--radius-md);
+    background: var(--accent-amber-soft);
+    border: 1px solid var(--accent-amber-border);
+    color: var(--accent-amber-ink);
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+
+  .os-vol-warn-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .os-vol-fix-btn {
+    padding: 3px 9px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--accent-amber);
+    background: var(--accent-amber);
+    color: var(--accent-amber-contrast);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+
+  .os-vol-fix-btn:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+
+  .os-vol-fix-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 
   .meter-row {

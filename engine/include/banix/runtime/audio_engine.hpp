@@ -87,6 +87,8 @@ public:
   std::pair<bool, std::string> enterBackToNormal();
   std::pair<bool, std::string> leaveBackToNormal();
   std::pair<bool, std::string> recheckMic();
+  std::pair<bool, std::string> setDeviceOsVolume(const std::string& deviceId, bool applyVol,
+                                                 float volume, bool applyMute, bool muted);
   std::pair<bool, std::string> playHeadphoneTestTone();
   nlohmann::json runSetupMusicTest();
   nlohmann::json checkCableStatusJson() const;

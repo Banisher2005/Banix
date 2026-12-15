@@ -51,4 +51,8 @@ std::optional<EndpointInfo> findEndpointByIdOrName(const std::wstring& query,
 // Read-only OS endpoint mute + low-volume check via IAudioEndpointVolume.
 bool queryEndpointOsMuted(const std::wstring& endpointId, bool& outMuted, float& outScalar);
 
+// Sets OS endpoint volume scalar (0.0..1.0) and/or mute state via IAudioEndpointVolume.
+bool setEndpointOsVolume(const std::wstring& deviceId, float scalar, bool applyVolume,
+                         bool applyMute, bool muted);
+
 }  // namespace banix::wasapi

@@ -1,6 +1,8 @@
 #include "banix/ipc/protocol.hpp"
 #include "banix/ipc/preset_store.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace banix::ipc {
@@ -989,6 +991,43 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
       return makeResponse(ok, reqId, err);
     }
     return makeResponse(true, reqId);
+  }
+
+  if (cmd == "SetDeviceOsVolume") {
+    if (!p.contains("device_id") || !p["device_id"].is_string()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    const std::string devId = p["device_id"].get<std::string>();
+    if (devId.empty()) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    const bool hasVol = p.contains("volume");
+    const bool hasMuted = p.contains("muted");
+    if ((!hasVol && !hasMuted) || (hasVol && !p["volume"].is_number()) ||
+        (hasMuted && !p["muted"].is_boolean())) {
+      return makeResponse(false, reqId, "invalid_args");
+    }
+    float vol = 1.0f;
+    if (hasVol) {
+      const double rawVol = p["volume"].get<double>();
+      if (!std::isfinite(rawVol)) {
+        return makeResponse(false, reqId, "invalid_args");
+      }
+      vol = static_cast<float>(std::clamp(rawVol, 0.0, 1.0));
+    }
+    const bool muted = hasMuted ? p["muted"].get<bool>() : false;
+    if (!callbacks_.setDeviceOsVolume) {
+      return makeResponse(false, reqId, "feature_unavailable");
+    }
+    const auto [ok, err] = callbacks_.setDeviceOsVolume(devId, hasVol, vol, hasMuted, muted);
+    if (!ok) {
+      return makeResponse(false, reqId, err);
+    }
+    ++state_.stateGen;
+    nlohmann::json respData{{"device_id", devId}};
+    if (hasVol) respData["volume"] = vol;
+    if (hasMuted) respData["muted"] = muted;
+    return makeResponse(true, reqId, {}, std::move(respData));
   }
 
   if (cmd == "SetDucking") {

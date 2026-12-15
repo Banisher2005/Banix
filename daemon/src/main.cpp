@@ -468,6 +468,10 @@ int main(int argc, char** argv) {
   rtCb.backToNormal = [&]() { return engine.enterBackToNormal(); };
   rtCb.turnBanixOn = [&]() { return engine.leaveBackToNormal(); };
   rtCb.recheckMic = [&]() { return engine.recheckMic(); };
+  rtCb.setDeviceOsVolume = [&](const std::string& deviceId, bool applyVol, float volume,
+                               bool applyMute, bool muted) {
+    return engine.setDeviceOsVolume(deviceId, applyVol, volume, applyMute, muted);
+  };
   rtCb.playTestTone = [&]() { return engine.playHeadphoneTestTone(); };
   rtCb.runSetupMusicTest = [&]() { return engine.runSetupMusicTest(); };
   rtCb.checkCableStatus = [&]() { return engine.checkCableStatusJson(); };
