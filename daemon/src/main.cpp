@@ -269,7 +269,20 @@ void runTrayThread(TrayContext* ctx) {
   nid.uID = kTrayIconId;
   nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
   nid.uCallbackMessage = kTrayMsg;
-  nid.hIcon = LoadIconW(nullptr, MAKEINTRESOURCEW(32512));
+  HICON trayIcon = nullptr;
+  {
+    wchar_t exePath[MAX_PATH]{};
+    if (GetModuleFileNameW(nullptr, exePath, MAX_PATH) > 0) {
+      auto uiExe = std::filesystem::path(exePath).parent_path() / L"banix-ui.exe";
+      if (std::filesystem::exists(uiExe)) {
+        HICON smallIcon = nullptr;
+        if (ExtractIconExW(uiExe.c_str(), 0, nullptr, &smallIcon, 1) > 0 && smallIcon) {
+          trayIcon = smallIcon;
+        }
+      }
+    }
+  }
+  nid.hIcon = trayIcon ? trayIcon : LoadIconW(nullptr, MAKEINTRESOURCEW(32512));
   wcscpy_s(nid.szTip, L"Banix Audio Engine (Click to open)");
   Shell_NotifyIconW(NIM_ADD, &nid);
 
@@ -288,6 +301,7 @@ void runTrayThread(TrayContext* ctx) {
   }
 
   Shell_NotifyIconW(NIM_DELETE, &nid);
+  if (trayIcon) DestroyIcon(trayIcon);
   if (hwnd) DestroyWindow(hwnd);
   UnregisterClassW(wc.lpszClassName, hInst);
 }

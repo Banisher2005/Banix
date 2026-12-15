@@ -1311,7 +1311,7 @@
   <header class="topbar">
     <div class="brand-group">
       <div class="logo-mark" aria-hidden="true">
-        <Icon name="speaker" size={15} />
+        <img src="/banix-icon.png" alt="" class="logo-img" />
       </div>
       <h1>Banix</h1>
 
@@ -1911,16 +1911,21 @@
   }
 
   .logo-mark {
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    background: var(--accent-indigo-soft);
-    border: 1px solid var(--accent-indigo-border);
-    color: var(--accent-indigo-ink);
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
     display: grid;
     place-items: center;
     flex-shrink: 0;
-    box-shadow: 0 0 16px -6px rgba(99, 102, 241, 0.7);
+    overflow: hidden;
+    filter: drop-shadow(0 2px 8px rgba(99, 102, 241, 0.35));
+  }
+
+  .logo-img {
+    width: 30px;
+    height: 30px;
+    display: block;
+    object-fit: contain;
   }
 
   h1 {
