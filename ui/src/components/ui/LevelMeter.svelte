@@ -110,38 +110,34 @@
 
   .led.zone-emerald.lit {
     background: var(--accent-emerald);
-    box-shadow: 0 0 6px -1px rgba(16, 185, 129, 0.45);
   }
 
   .led.zone-amber.lit {
     background: var(--accent-amber);
-    box-shadow: 0 0 6px -1px rgba(245, 158, 11, 0.45);
   }
 
   .led.zone-rose.lit {
     background: var(--accent-rose);
-    box-shadow: 0 0 7px -1px rgba(244, 63, 94, 0.55);
   }
 
   .led.zone-emerald.peak-cap {
     background: var(--accent-emerald-ink);
-    opacity: 0.72;
+    opacity: 0.78;
   }
 
   .led.zone-amber.peak-cap {
     background: var(--accent-amber-ink);
-    opacity: 0.82;
+    opacity: 0.86;
   }
 
   .led.zone-rose.peak-cap {
     background: var(--accent-rose-ink);
-    opacity: 0.9;
+    opacity: 0.92;
   }
 
   .led.clip-cap {
     background: var(--accent-rose);
     opacity: 1;
-    box-shadow: 0 0 8px rgba(244, 63, 94, 0.85);
   }
 
   .level-meter.muted .led {

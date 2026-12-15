@@ -349,7 +349,7 @@
 
   .session-row.on-mic {
     border-color: var(--accent-emerald-border);
-    box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.14);
+    background: var(--accent-emerald-soft);
   }
 
   .session-row:active {
@@ -383,7 +383,6 @@
   .dot.active {
     background: var(--accent-emerald);
     opacity: 1;
-    box-shadow: 0 0 8px rgba(16, 185, 129, 0.65);
   }
 
   .app-name {

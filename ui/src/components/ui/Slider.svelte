@@ -105,7 +105,7 @@
 <style>
   .slider-root {
     --sl-accent: var(--accent-indigo);
-    --sl-glow: rgba(99, 102, 241, 0.42);
+    --sl-ring: var(--accent-indigo-soft);
 
     display: flex;
     flex-direction: column;
@@ -116,22 +116,22 @@
 
   .slider-root.accent-indigo {
     --sl-accent: var(--accent-indigo);
-    --sl-glow: rgba(99, 102, 241, 0.42);
+    --sl-ring: var(--accent-indigo-soft);
   }
 
   .slider-root.accent-emerald {
     --sl-accent: var(--accent-emerald);
-    --sl-glow: rgba(16, 185, 129, 0.42);
+    --sl-ring: var(--accent-emerald-soft);
   }
 
   .slider-root.accent-amber {
     --sl-accent: var(--accent-amber);
-    --sl-glow: rgba(245, 158, 11, 0.42);
+    --sl-ring: var(--accent-amber-soft);
   }
 
   .slider-root.accent-rose {
     --sl-accent: var(--accent-rose);
-    --sl-glow: rgba(244, 63, 94, 0.42);
+    --sl-ring: var(--accent-rose-soft);
   }
 
   .slider-root.disabled {
@@ -185,7 +185,6 @@
     left: -1px;
     border-radius: var(--radius-pill);
     background: var(--sl-accent);
-    box-shadow: 0 0 10px -2px var(--sl-glow);
     pointer-events: none;
   }
 
@@ -206,24 +205,22 @@
     width: 14px;
     height: 14px;
     border-radius: var(--radius-pill);
-    background: #ffffff;
+    background: var(--fader-thumb);
     border: 2px solid var(--sl-accent);
-    box-shadow:
-      0 1px 4px rgba(0, 0, 0, 0.5),
-      0 0 0 0 var(--sl-glow);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
     transform: translate(-50%, -50%) scale(1);
     pointer-events: none;
     transition:
-      transform 140ms var(--ease-spring),
-      box-shadow 140ms var(--ease-out);
+      transform 130ms var(--ease-spring),
+      box-shadow 130ms var(--ease-out);
   }
 
   .slider-control:hover .slider-thumb,
   .slider-root.dragging .slider-thumb {
-    transform: translate(-50%, -50%) scale(1.16);
+    transform: translate(-50%, -50%) scale(1.14);
     box-shadow:
       0 2px 6px rgba(0, 0, 0, 0.55),
-      0 0 0 4px var(--sl-glow);
+      0 0 0 3px var(--sl-ring);
   }
 
   .slider-root.disabled .slider-control:hover .slider-thumb {

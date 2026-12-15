@@ -6,16 +6,15 @@
     <title>Banix v0.5.0 — Multi-Output Windows Audio &amp; App-to-Mic Console</title>
     <meta
       name="description"
-      content="Simultaneous multi-output audio across up to 14 speakers & Bluetooth earbuds with millisecond sync delay, plus one-click music & soundboard routing into Valorant, Discord, and OBS. Zero kernel drivers."
+      content="Play Windows audio on up to 14 speakers and Bluetooth earbuds at once with millisecond sync delay, and stream any app straight to your Valorant or Discord mic. Zero kernel drivers."
     />
-    <meta name="theme-color" content="#06060a" />
+    <meta name="theme-color" content="#0e0f12" />
 
-    <!-- Open Graph / Discord Rich Embed -->
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Banix v0.5.0 — Play audio on every device. Stream any app to your mic." />
+    <meta property="og:title" content="Banix v0.5.0 — Play audio on every speaker at once. Stream any app to your mic." />
     <meta
       property="og:description"
-      content="Simultaneous multi-output audio across up to 14 speakers & Bluetooth earbuds with 0–500 ms sync delay, plus one-click app-to-mic routing for Valorant, Discord, and OBS."
+      content="Simultaneous multi-output audio across up to 14 speakers and Bluetooth earbuds with 0–500 ms sync delay, plus one-click app-to-mic routing with auto-ducking."
     />
     <meta property="og:image" content="/assets/ui-outputs.png" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -26,7 +25,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
@@ -35,852 +34,1124 @@
         #banix-preloader {
           display: none !important;
         }
-        .hero-stagger,
-        .reveal-on-scroll {
-          opacity: 1 !important;
-          transform: none !important;
-        }
       </style>
     </noscript>
   </head>
   <body>
-    <!-- Full-viewport WebGL acoustic shader canvas (driven by /shader-bg.js) -->
     <canvas id="bg-shader-canvas" aria-hidden="true"></canvas>
 
-    <!-- 21st.dev SVG Background Beams overlay -->
-    <div class="bg-beams" aria-hidden="true">
-      <svg
-        class="bg-beams-svg"
-        viewBox="0 0 1440 900"
-        fill="none"
-        preserveAspectRatio="xMidYMin slice"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <defs>
-          <linearGradient id="beam-indigo" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#6366f1" stop-opacity="0" />
-            <stop offset="45%" stop-color="#6366f1" stop-opacity="0.7" />
-            <stop offset="65%" stop-color="#38bdf8" stop-opacity="0.9" />
-            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
-          </linearGradient>
-          <linearGradient id="beam-emerald" x1="100%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#10b981" stop-opacity="0" />
-            <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.75" />
-            <stop offset="75%" stop-color="#10b981" stop-opacity="0.85" />
-            <stop offset="100%" stop-color="#6366f1" stop-opacity="0" />
-          </linearGradient>
-          <linearGradient id="beam-rose" x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stop-color="#f43f5e" stop-opacity="0" />
-            <stop offset="50%" stop-color="#6366f1" stop-opacity="0.65" />
-            <stop offset="80%" stop-color="#f43f5e" stop-opacity="0.6" />
-            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
-          </linearGradient>
-        </defs>
-
-        <!-- Static subtle acoustic guide rails -->
-        <g class="beam-rails" stroke="rgba(255,255,255,0.035)" stroke-width="1">
-          <path d="M-120 120 C 260 220, 480 40, 860 320 S 1340 620, 1620 460" />
-          <path d="M-80 340 C 310 190, 620 440, 980 260 S 1320 410, 1580 180" />
-          <path d="M-140 580 C 220 470, 560 660, 920 480 S 1280 560, 1560 720" />
-          <path d="M180 -60 C 420 260, 740 310, 1020 560 S 1360 760, 1520 960" />
-          <path d="M1260 -60 C 980 240, 710 380, 420 620 S 110 810, -80 940" />
-        </g>
-
-        <!-- Animated luminous stroke-dashoffset acoustic beams -->
-        <path
-          class="beam-path beam-1"
-          d="M-120 120 C 260 220, 480 40, 860 320 S 1340 620, 1620 460"
-          stroke="url(#beam-indigo)"
-          stroke-width="1.6"
-          stroke-linecap="round"
-        />
-        <path
-          class="beam-path beam-2"
-          d="M-80 340 C 310 190, 620 440, 980 260 S 1320 410, 1580 180"
-          stroke="url(#beam-emerald)"
-          stroke-width="1.4"
-          stroke-linecap="round"
-        />
-        <path
-          class="beam-path beam-3"
-          d="M-140 580 C 220 470, 560 660, 920 480 S 1280 560, 1560 720"
-          stroke="url(#beam-rose)"
-          stroke-width="1.25"
-          stroke-linecap="round"
-        />
-        <path
-          class="beam-path beam-4"
-          d="M180 -60 C 420 260, 740 310, 1020 560 S 1360 760, 1520 960"
-          stroke="url(#beam-indigo)"
-          stroke-width="1.2"
-          stroke-linecap="round"
-        />
-        <path
-          class="beam-path beam-5"
-          d="M1260 -60 C 980 240, 710 380, 420 620 S 110 810, -80 940"
-          stroke="url(#beam-emerald)"
-          stroke-width="1.2"
-          stroke-linecap="round"
-        />
-      </svg>
-      <div class="bg-vignette"></div>
-    </div>
-
-    <!-- Studio Preloader (contract with /preloader.js) -->
-    <div id="banix-preloader" class="preloader" role="status" aria-live="polite">
-      <div class="pl-card">
-        <div class="pl-glow" aria-hidden="true"></div>
-        <div class="pl-brand">
-          <div class="pl-icon-wrap">
-            <img
-              src="/assets/banix-icon.png"
-              alt=""
-              class="pl-icon"
-              onerror="this.style.display='none'; if(this.nextElementSibling){this.nextElementSibling.style.display='flex';}"
-            />
-            <span class="pl-icon-fallback" aria-hidden="true">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M11 5L6 9H3v6h3l5 4V5Z" />
-                <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-                <path d="M18.8 5.8a9 9 0 0 1 0 12.4" />
-              </svg>
-            </span>
-          </div>
-          <div class="pl-title-stack">
-            <span class="pl-wordmark">BANIX</span>
-            <span class="pl-sub">STUDIO AUDIO ENGINE • v0.5.0</span>
-          </div>
+    <!-- Studio hardware oscilloscope calibration preloader -->
+    <div id="banix-preloader" class="preloader" role="status" aria-live="polite" aria-label="Loading Banix console">
+      <div class="preloader-unit">
+        <div class="preloader-head">
+          <img src="/assets/banix-icon.png" alt="" class="preloader-icon" width="32" height="32" />
+          <span class="preloader-name">Banix</span>
+          <span class="preloader-pct mono" id="preloader-pct">00%</span>
         </div>
-
-        <div class="pl-bars" data-preloader-bars aria-hidden="true">
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
-          <span class="pl-bar"></span>
+        <div class="preloader-scope-well">
+          <canvas id="preloader-scope" width="240" height="56" aria-hidden="true"></canvas>
         </div>
-
-        <div class="pl-progress-wrap">
-          <div class="pl-progress-track">
-            <div class="pl-progress-fill" data-preloader-bar></div>
-          </div>
-          <div class="pl-meta">
-            <span class="pl-status" data-preloader-status>Warming acoustic shader</span>
-            <span class="pl-pct" data-preloader-pct>00%</span>
-          </div>
-        </div>
+        <p class="preloader-status" id="preloader-status">Calibrating 48.0 kHz deck</p>
       </div>
     </div>
 
-    <!-- Main Page Content -->
-    <div class="site-shell">
-      <!-- 1. Floating Glass Navbar -->
-      <header class="topbar-wrap" id="top">
-        <div class="topbar" data-topbar>
-          <a href="#top" class="brand" aria-label="Banix home">
-            <span class="brand-icon-box">
-              <img
-                src="/assets/banix-icon.png"
-                alt="Banix"
-                class="brand-icon-img"
-                width="30"
-                height="30"
-                onerror="this.style.display='none'; if(this.nextElementSibling){this.nextElementSibling.style.display='flex';}"
-              />
-              <span class="brand-icon-fallback" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M11 5L6 9H3v6h3l5 4V5Z" />
-                  <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-                  <path d="M18.8 5.8a9 9 0 0 1 0 12.4" />
-                </svg>
-              </span>
-            </span>
-            <span class="brand-name">Banix</span>
-            <span class="version-pill">
-              <span class="version-dot" aria-hidden="true"></span>
-              <span data-release-tag>v0.5.0</span>
-            </span>
-          </a>
+    <header class="site-header" data-topbar>
+      <div class="container header-inner">
+        <a href="#" class="brand-lockup" aria-label="Banix home">
+          <img src="/assets/banix-icon.png" alt="" class="brand-icon" width="26" height="26" />
+          <span class="brand-word">Banix</span>
+          <span class="version-pill mono" data-release-tag>v0.5.0</span>
+        </a>
 
-          <nav class="nav-links" aria-label="Primary navigation">
-            <a href="#features" class="nav-link">Features</a>
-            <a href="#console" class="nav-link">Console</a>
-            <a href="#setup" class="nav-link">Quick Start</a>
-            <a
-              href="https://github.com/Banisher2005/Banix"
-              target="_blank"
-              rel="noreferrer"
-              class="nav-link nav-link-ext"
-            >
-              <span>GitHub</span>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M7 17 17 7" />
-                <path d="M7 7h10v10" />
-              </svg>
-            </a>
-          </nav>
-
-          <div class="topbar-actions">
-            <a href="#download" class="btn btn-nav-cta btn-magnetic">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" y1="15" x2="12" y2="3" />
-              </svg>
-              <span>Download <span data-release-tag>v0.5.0</span></span>
-            </a>
-
-            <button
-              type="button"
-              class="mobile-menu-btn"
-              aria-label="Toggle navigation menu"
-              aria-expanded="false"
-              aria-controls="mobile-nav-drawer"
-              data-mobile-toggle
-            >
-              <span></span>
-              <span></span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Mobile dropdown drawer -->
-        <nav id="mobile-nav-drawer" class="mobile-drawer" aria-label="Mobile navigation" hidden>
-          <a href="#features" class="mobile-link" data-mobile-link>Features</a>
-          <a href="#console" class="mobile-link" data-mobile-link>Console</a>
-          <a href="#setup" class="mobile-link" data-mobile-link>Quick Start</a>
-          <a href="#download" class="mobile-link" data-mobile-link>Download Hub</a>
+        <nav class="main-nav" aria-label="Primary navigation">
+          <a href="#console" class="nav-link">Try it live</a>
+          <a href="#specs" class="nav-link">How it works</a>
+          <a href="#benchmarks" class="nav-link">Specs</a>
           <a
             href="https://github.com/Banisher2005/Banix"
+            class="nav-link"
             target="_blank"
-            rel="noreferrer"
-            class="mobile-link"
+            rel="noopener noreferrer"
+            >GitHub</a
+          >
+        </nav>
+
+        <div class="header-actions">
+          <a
+            href="https://github.com/Banisher2005/Banix/releases/latest"
+            class="btn btn-primary btn-sm"
+            data-portable-link
+          >
+            Download <span class="mono" data-release-tag>v0.5.0</span>
+          </a>
+          <button
+            type="button"
+            class="mobile-menu-btn"
+            data-mobile-toggle
+            aria-expanded="false"
+            aria-controls="mobile-nav-drawer"
+            aria-label="Open navigation menu"
+          >
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3 6H17M3 10H17M3 14H17" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="mobile-nav-drawer" class="mobile-drawer" hidden>
+        <div class="container mobile-drawer-inner">
+          <a href="#console" class="mobile-nav-link" data-mobile-link>Try it live</a>
+          <a href="#specs" class="mobile-nav-link" data-mobile-link>How it works</a>
+          <a href="#benchmarks" class="mobile-nav-link" data-mobile-link>Specs</a>
+          <a
+            href="https://github.com/Banisher2005/Banix"
+            class="mobile-nav-link"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-mobile-link
+            >GitHub</a
+          >
+          <a
+            href="https://github.com/Banisher2005/Banix/releases/latest"
+            class="btn btn-primary mobile-download-btn"
+            data-portable-link
             data-mobile-link
           >
-            GitHub Repository
+            Download <span class="mono" data-release-tag>v0.5.0</span>
           </a>
-        </nav>
-      </header>
+        </div>
+      </div>
+    </header>
 
-      <main>
-        <!-- 2. Hero Section -->
-        <section class="hero" aria-labelledby="hero-title">
-          <div class="hero-halo" aria-hidden="true"></div>
+    <main>
+      <!-- Left-aligned editorial hero -->
+      <section class="hero-section">
+        <div class="container hero-inner">
+          <h1 class="hero-title">Play audio on every speaker at once. Stream any app to your mic.</h1>
+          <p class="hero-lead">
+            Route Windows audio to up to 14 speakers and Bluetooth earbuds simultaneously with millisecond sync delay so
+            wireless headphones stay aligned with your room speakers. Send Spotify, YouTube, or Soundpad straight into
+            Valorant or Discord with automatic voice ducking and zero kernel drivers.
+          </p>
+          <div class="hero-actions">
+            <a
+              href="https://github.com/Banisher2005/Banix/releases/latest"
+              class="btn btn-primary"
+              data-portable-link
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M8 2.5V10.5M8 10.5L4.75 7.25M8 10.5L11.25 7.25M2.75 13H13.25"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span data-portable-cta-label>Download Banix v0.5.0</span>
+            </a>
+            <a href="#console" class="btn btn-secondary">Try the live console ↓</a>
+            <a
+              href="https://github.com/Banisher2005/Banix"
+              class="btn btn-ghost"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Source on GitHub</a
+            >
+          </div>
+          <p class="hero-footnote">
+            Windows 10 and 11 (64-bit), portable ZIP with no installer required, open source under MIT.
+          </p>
+        </div>
+      </section>
 
-          <div class="hero-inner">
-            <div class="hero-stagger" style="--delay: 40ms">
-              <div class="hero-badge">
-                <span class="hero-badge-dot" aria-hidden="true"></span>
-                <span class="hero-badge-text">Windows 10 / 11 x64</span>
-                <span class="hero-badge-sep" aria-hidden="true">•</span>
-                <span class="hero-badge-text">Zero Kernel Drivers</span>
-                <span class="hero-badge-sep" aria-hidden="true">•</span>
-                <span class="hero-badge-text hero-badge-accent">Vanguard / Anti-Cheat Safe</span>
+      <!-- Centerpiece: Real Interactive Banix Live Console Simulator -->
+      <section id="console" class="console-section" aria-label="Interactive Banix live console simulator">
+        <div class="container">
+          <div class="console-chassis" data-console-root>
+            <!-- Top hardware bezel -->
+            <div class="console-bezel">
+              <div class="console-identity">
+                <img src="/assets/banix-icon.png" alt="" width="18" height="18" class="console-mini-icon" />
+                <span class="console-model">Banix Live Console</span>
+                <span class="engine-telemetry mono" aria-label="Engine telemetry">
+                  <span class="led-dot led-green" aria-hidden="true"></span>
+                  <span>48.0 kHz</span>
+                  <span class="telemetry-sep" aria-hidden="true">/</span>
+                  <span data-cpu-readout>0.43% CPU</span>
+                </span>
+              </div>
+
+              <div class="scenario-tabs" role="tablist" aria-label="Console scenarios" data-scenario-tabs>
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-outputs"
+                  class="scenario-tab is-active"
+                  aria-selected="true"
+                  aria-controls="panel-outputs"
+                  data-scenario="outputs"
+                >
+                  Multi-Output (Movie Night)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-mic-apps"
+                  class="scenario-tab"
+                  aria-selected="false"
+                  aria-controls="panel-mic-apps"
+                  data-scenario="mic-apps"
+                >
+                  Valorant Lobby (App → Mic)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-studio"
+                  class="scenario-tab"
+                  aria-selected="false"
+                  aria-controls="panel-studio"
+                  data-scenario="studio"
+                >
+                  For Nerds (Mix-Minus Studio)
+                </button>
+              </div>
+
+              <div class="console-audio-controls">
+                <button
+                  type="button"
+                  class="demo-audio-btn"
+                  data-audio-toggle
+                  aria-pressed="false"
+                  title="Synthesize a live lo-fi audio loop using Web Audio API so you can hear delay alignment, auto-ducking, and faders"
+                >
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M2.5 6H5.5L9.5 3V13L5.5 10H2.5V6Z"
+                      stroke="currentColor"
+                      stroke-width="1.4"
+                      stroke-linejoin="round"
+                    />
+                    <path
+                      d="M11.75 5.5C12.75 6.4 13.25 7.2 13.25 8C13.25 8.8 12.75 9.6 11.75 10.5"
+                      stroke="currentColor"
+                      stroke-width="1.4"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <span data-audio-label>Listen to demo</span>
+                </button>
+                <span class="master-db-readout mono" data-master-db>-14.2 dB</span>
               </div>
             </div>
 
-            <h1 id="hero-title" class="hero-title hero-stagger" style="--delay: 120ms">
-              Play audio on every device.
-              <span class="hero-title-gradient">Stream any app to your mic.</span>
-            </h1>
+            <!-- SCENARIO 1: Multi-Output (Movie Night) -->
+            <div
+              id="panel-outputs"
+              class="console-panel is-active"
+              role="tabpanel"
+              aria-labelledby="tab-outputs"
+              data-panel="outputs"
+            >
+              <div class="scenario-brief">
+                <p>
+                  <strong>Movie Night:</strong> Play the same movie through Bluetooth earbuds and wired desk speakers at
+                  once. Fix the 2% speaker warning or drag Sync Delay to <span class="mono">160 ms</span> to align both
+                  waveforms.
+                </p>
+                <span class="active-count-badge mono" data-active-outputs-count>2 of 4 outputs active</span>
+              </div>
 
-            <p class="hero-subtitle hero-stagger" style="--delay: 200ms">
-              Simultaneous multi-output audio across up to 14 speakers &amp; Bluetooth earbuds with millisecond sync delay, plus one-click music &amp; soundboard routing into Valorant, Discord, and OBS.
-            </p>
+              <div class="outputs-top-grid">
+                <!-- Master Output Control Well -->
+                <div class="hardware-well master-well">
+                  <div class="well-header">
+                    <span class="well-title">Master Output</span>
+                    <div class="well-actions">
+                      <button type="button" class="hw-btn hw-btn-mute" data-master-mute aria-pressed="false">
+                        Mute
+                      </button>
+                      <span class="mono value-readout" data-master-vol-label>82%</span>
+                    </div>
+                  </div>
+                  <div class="slider-row">
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value="82"
+                      class="hw-slider"
+                      data-master-vol
+                      aria-label="Master output volume"
+                    />
+                  </div>
+                  <div class="meter-row">
+                    <span class="meter-label mono">L/R</span>
+                    <div class="led-meter-horizontal" data-meter="master" aria-hidden="true"></div>
+                  </div>
+                </div>
 
-            <div class="hero-cta-group hero-stagger" style="--delay: 280ms">
-              <a
-                href="https://github.com/Banisher2005/Banix/releases/latest"
-                target="_blank"
-                rel="noreferrer"
-                class="btn btn-primary btn-magnetic"
-                data-portable-link
-              >
-                <span class="btn-sheen" aria-hidden="true"></span>
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1="12" y1="15" x2="12" y2="3" />
-                </svg>
-                <span data-portable-cta-label>Download Banix v0.5.0</span>
-              </a>
+                <!-- Bluetooth Sync Delay & Live Stereo Phase-Alignment Scope -->
+                <div class="hardware-well sync-well">
+                  <div class="well-header">
+                    <span class="well-title">Bluetooth Sync Delay</span>
+                    <span class="phase-status mono" data-phase-readout>120 ms phase offset</span>
+                  </div>
 
-              <a
-                href="https://github.com/Banisher2005/Banix"
-                target="_blank"
-                rel="noreferrer"
-                class="btn btn-glass btn-magnetic"
-              >
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <div class="scope-stage">
+                    <canvas
+                      id="phase-scope-canvas"
+                      class="phase-scope-canvas"
+                      width="420"
+                      height="76"
+                      aria-label="Live stereo phase alignment scope comparing Bluetooth earbuds latency against wired speaker delay"
+                    ></canvas>
+                    <div class="scope-legend">
+                      <span class="legend-item">
+                        <span class="legend-swatch swatch-bt" aria-hidden="true"></span>
+                        Bluetooth earbuds (<span class="mono">~160 ms</span>)
+                      </span>
+                      <span class="legend-item">
+                        <span class="legend-swatch swatch-wired" aria-hidden="true"></span>
+                        Wired speakers (<span class="mono" data-sync-delay-label>40 ms</span>)
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="sync-controls">
+                    <div class="sync-slider-wrap">
+                      <input
+                        type="range"
+                        min="0"
+                        max="500"
+                        step="1"
+                        value="40"
+                        class="hw-slider"
+                        data-sync-delay
+                        aria-label="Bluetooth sync delay in milliseconds"
+                      />
+                      <span class="sync-target-mark" title="160 ms Bluetooth alignment target" aria-hidden="true"></span>
+                    </div>
+                    <div class="preset-group" role="group" aria-label="Sync delay presets">
+                      <button type="button" class="preset-btn mono" data-sync-preset="0">0 ms</button>
+                      <button type="button" class="preset-btn mono" data-sync-preset="120">120 ms</button>
+                      <button type="button" class="preset-btn mono" data-sync-preset="200">200 ms</button>
+                      <button type="button" class="preset-btn mono" data-sync-preset="300">300 ms</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 4 Interactive Output Devices -->
+              <div class="device-deck" data-device-list>
+                <!-- Device 1 -->
+                <div class="device-row is-on" data-device-id="nord-buds">
+                  <div class="device-main">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked="true"
+                      class="power-switch"
+                      data-device-toggle
+                      aria-label="Toggle OnePlus Nord Buds 3"
+                    >
+                      <span class="switch-thumb"></span>
+                    </button>
+                    <div class="device-info">
+                      <div class="device-name-line">
+                        <span class="device-name">OnePlus Nord Buds 3</span>
+                        <span class="device-tag">Bluetooth</span>
+                        <span class="device-tag tag-default">Default</span>
+                      </div>
+                      <span class="device-sub">Wireless earbuds, ~160 ms A2DP latency</span>
+                    </div>
+                  </div>
+
+                  <div class="device-controls">
+                    <div class="led-meter-compact" data-meter="dev-nord-buds" aria-hidden="true"></div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value="85"
+                      class="hw-slider hw-slider-sm"
+                      data-device-vol
+                      aria-label="OnePlus Nord Buds 3 volume"
+                    />
+                    <span class="mono vol-pct" data-device-vol-label>85%</span>
+                    <button type="button" class="hw-btn hw-btn-xs" data-device-mute aria-pressed="false">Mute</button>
+                  </div>
+                </div>
+
+                <!-- Device 2 (with simulated Windows volume 2% amber warning) -->
+                <div class="device-row is-on has-warning" data-device-id="desk-speakers">
+                  <div class="device-main">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked="true"
+                      class="power-switch"
+                      data-device-toggle
+                      aria-label="Toggle Realtek Desk Speakers"
+                    >
+                      <span class="switch-thumb"></span>
+                    </button>
+                    <div class="device-info">
+                      <div class="device-name-line">
+                        <span class="device-name">Realtek Desk Speakers</span>
+                        <span class="device-tag">3.5 mm Wired</span>
+                      </div>
+                      <span class="device-sub" data-device-sub>Synced with Bluetooth delay buffer</span>
+                    </div>
+                  </div>
+
+                  <div class="device-controls">
+                    <div class="led-meter-compact" data-meter="dev-desk-speakers" aria-hidden="true"></div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value="80"
+                      class="hw-slider hw-slider-sm"
+                      data-device-vol
+                      aria-label="Realtek Desk Speakers volume"
+                    />
+                    <span class="mono vol-pct" data-device-vol-label>80%</span>
+                    <button type="button" class="hw-btn hw-btn-xs" data-device-mute aria-pressed="false">Mute</button>
+                  </div>
+
+                  <div class="win-vol-warning" data-win-warning>
+                    <span class="warning-text">
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path
+                          d="M8 2L14.5 13.5H1.5L8 2Z"
+                          stroke="currentColor"
+                          stroke-width="1.4"
+                          stroke-linejoin="round"
+                        />
+                        <path d="M8 6.5V9.5M8 11.5V11.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                      </svg>
+                      Windows volume is <span class="mono">2%</span> — you will barely hear this speaker.
+                    </span>
+                    <button type="button" class="warning-fix-btn" data-fix-win-vol>Set to 80%</button>
+                  </div>
+                </div>
+
+                <!-- Device 3 -->
+                <div class="device-row" data-device-id="hyperx-cloud">
+                  <div class="device-main">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked="false"
+                      class="power-switch"
+                      data-device-toggle
+                      aria-label="Toggle HyperX Cloud III"
+                    >
+                      <span class="switch-thumb"></span>
+                    </button>
+                    <div class="device-info">
+                      <div class="device-name-line">
+                        <span class="device-name">HyperX Cloud III</span>
+                        <span class="device-tag">USB</span>
+                      </div>
+                      <span class="device-sub">USB DAC headset, 48.0 kHz direct stream</span>
+                    </div>
+                  </div>
+
+                  <div class="device-controls">
+                    <div class="led-meter-compact" data-meter="dev-hyperx-cloud" aria-hidden="true"></div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value="75"
+                      class="hw-slider hw-slider-sm"
+                      data-device-vol
+                      aria-label="HyperX Cloud III volume"
+                    />
+                    <span class="mono vol-pct" data-device-vol-label>75%</span>
+                    <button type="button" class="hw-btn hw-btn-xs" data-device-mute aria-pressed="false">Mute</button>
+                  </div>
+                </div>
+
+                <!-- Device 4 -->
+                <div class="device-row" data-device-id="lg-hdmi">
+                  <div class="device-main">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked="false"
+                      class="power-switch"
+                      data-device-toggle
+                      aria-label="Toggle LG HDMI Monitor"
+                    >
+                      <span class="switch-thumb"></span>
+                    </button>
+                    <div class="device-info">
+                      <div class="device-name-line">
+                        <span class="device-name">LG HDMI Monitor</span>
+                        <span class="device-tag">HDMI</span>
+                      </div>
+                      <span class="device-sub">Display speaker pass-through via GPU audio</span>
+                    </div>
+                  </div>
+
+                  <div class="device-controls">
+                    <div class="led-meter-compact" data-meter="dev-lg-hdmi" aria-hidden="true"></div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value="65"
+                      class="hw-slider hw-slider-sm"
+                      data-device-vol
+                      aria-label="LG HDMI Monitor volume"
+                    />
+                    <span class="mono vol-pct" data-device-vol-label>65%</span>
+                    <button type="button" class="hw-btn hw-btn-xs" data-device-mute aria-pressed="false">Mute</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SCENARIO 2: Valorant Lobby (App -> Mic) -->
+            <div
+              id="panel-mic-apps"
+              class="console-panel"
+              role="tabpanel"
+              aria-labelledby="tab-mic-apps"
+              data-panel="mic-apps"
+              hidden
+            >
+              <div class="scenario-brief">
+                <p>
+                  <strong>Valorant Lobby:</strong> Stream Spotify or Soundpad straight into your Virtual Mic while you
+                  queue. Click <strong>Simulate Talking</strong> to watch and hear Auto-Duck drop your music cleanly
+                  under your voice.
+                </p>
+                <button type="button" class="btn-panic" data-kill-all-mic>
+                  Kill All to Mic
+                </button>
+              </div>
+
+              <!-- Live Microphone Voice Clarity Bar -->
+              <div class="hardware-well mic-strip-well">
+                <div class="mic-strip-top">
+                  <div class="mic-strip-id">
+                    <span class="led-dot" data-mic-led aria-hidden="true"></span>
+                    <span class="well-title">Microphone Voice Clarity</span>
+                    <span class="mono mic-state-label" data-mic-status>Standby</span>
+                  </div>
+
+                  <div class="mic-strip-actions">
+                    <button
+                      type="button"
+                      class="hw-btn hw-btn-toggle is-engaged"
+                      data-rnnoise-toggle
+                      aria-pressed="true"
+                    >
+                      Voice Clarity (RNNoise)
+                    </button>
+                    <button type="button" class="hw-btn hw-btn-mute" data-mic-mute aria-pressed="false">
+                      Mute Mic
+                    </button>
+                    <button type="button" class="btn-talk-sim" data-simulate-talk aria-pressed="false">
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <rect x="5.5" y="2" width="5" height="8" rx="2.5" stroke="currentColor" stroke-width="1.4" />
+                        <path
+                          d="M3.5 7.5C3.5 10 5.5 11.75 8 11.75C10.5 11.75 12.5 10 12.5 7.5M8 11.75V14"
+                          stroke="currentColor"
+                          stroke-width="1.4"
+                          stroke-linecap="round"
+                        />
+                      </svg>
+                      <span data-talk-label>Simulate Talking</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="mic-meter-row">
+                  <span class="meter-label mono">MIC</span>
+                  <div class="led-meter-24" data-meter="mic-voice" aria-hidden="true"></div>
+                  <span class="mono meter-db-inline" data-mic-db>-58.0 dB</span>
+                </div>
+
+                <div class="autoduck-bar">
+                  <div class="autoduck-left">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked="true"
+                      class="power-switch switch-sm"
+                      data-autoduck-toggle
+                      aria-label="Toggle Auto-Duck when talking"
+                    >
+                      <span class="switch-thumb"></span>
+                    </button>
+                    <span class="autoduck-label">Auto-Duck apps when you speak</span>
+                    <span class="duck-badge mono" data-duck-status>Ready (-10 dB)</span>
+                  </div>
+                  <div class="preset-group" role="group" aria-label="Auto-duck reduction amount">
+                    <button type="button" class="preset-btn mono" data-duck-preset="-8">-8 dB</button>
+                    <button type="button" class="preset-btn mono is-selected" data-duck-preset="-10">-10 dB</button>
+                    <button type="button" class="preset-btn mono" data-duck-preset="-14">-14 dB</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Running Apps Deck -->
+              <div class="apps-deck" data-apps-list>
+                <div class="app-row is-live" data-app-id="spotify">
+                  <div class="app-meta">
+                    <span class="led-dot" data-app-led aria-hidden="true"></span>
+                    <div class="app-names">
+                      <span class="app-title">Spotify</span>
+                      <span class="app-sub">Process loopback capture</span>
+                    </div>
+                  </div>
+                  <div class="app-meters">
+                    <div class="app-meter-col">
+                      <span class="mono tiny-label">B1 Send</span>
+                      <div class="led-meter-compact" data-meter="app-spotify" aria-hidden="true"></div>
+                    </div>
+                  </div>
+                  <div class="app-controls">
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value="72"
+                      class="hw-slider hw-slider-sm"
+                      data-app-vol
+                      aria-label="Spotify mic send volume"
+                    />
+                    <span class="mono vol-pct" data-app-vol-label>72%</span>
+                    <button type="button" class="send-mic-btn is-live" data-app-send aria-pressed="true">
+                      Live on Mic
+                    </button>
+                  </div>
+                </div>
+
+                <div class="app-row" data-app-id="youtube">
+                  <div class="app-meta">
+                    <span class="led-dot" data-app-led aria-hidden="true"></span>
+                    <div class="app-names">
+                      <span class="app-title">YouTube</span>
+                      <span class="app-sub">Browser tab audio stream</span>
+                    </div>
+                  </div>
+                  <div class="app-meters">
+                    <div class="app-meter-col">
+                      <span class="mono tiny-label">B1 Send</span>
+                      <div class="led-meter-compact" data-meter="app-youtube" aria-hidden="true"></div>
+                    </div>
+                  </div>
+                  <div class="app-controls">
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value="65"
+                      class="hw-slider hw-slider-sm"
+                      data-app-vol
+                      aria-label="YouTube mic send volume"
+                    />
+                    <span class="mono vol-pct" data-app-vol-label>65%</span>
+                    <button type="button" class="send-mic-btn" data-app-send aria-pressed="false">
+                      Send to Mic
+                    </button>
+                  </div>
+                </div>
+
+                <div class="app-row" data-app-id="soundpad">
+                  <div class="app-meta">
+                    <span class="led-dot" data-app-led aria-hidden="true"></span>
+                    <div class="app-names">
+                      <span class="app-title">Soundpad</span>
+                      <span class="app-sub">Instant soundboard cues</span>
+                    </div>
+                  </div>
+                  <div class="app-meters">
+                    <div class="app-meter-col">
+                      <span class="mono tiny-label">B1 Send</span>
+                      <div class="led-meter-compact" data-meter="app-soundpad" aria-hidden="true"></div>
+                    </div>
+                  </div>
+                  <div class="app-controls">
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value="85"
+                      class="hw-slider hw-slider-sm"
+                      data-app-vol
+                      aria-label="Soundpad mic send volume"
+                    />
+                    <span class="mono vol-pct" data-app-vol-label>85%</span>
+                    <button type="button" class="send-mic-btn" data-app-send aria-pressed="false">
+                      Send to Mic
+                    </button>
+                  </div>
+                </div>
+
+                <div class="app-row has-echo-note" data-app-id="discord">
+                  <div class="app-meta">
+                    <span class="led-dot" data-app-led aria-hidden="true"></span>
+                    <div class="app-names">
+                      <span class="app-title">Discord</span>
+                      <span class="app-sub echo-caution-text">Voice chat app — routing back into Mic causes teammate echo</span>
+                    </div>
+                  </div>
+                  <div class="app-meters">
+                    <div class="app-meter-col">
+                      <span class="mono tiny-label">B1 Send</span>
+                      <div class="led-meter-compact" data-meter="app-discord" aria-hidden="true"></div>
+                    </div>
+                  </div>
+                  <div class="app-controls">
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value="50"
+                      class="hw-slider hw-slider-sm"
+                      data-app-vol
+                      aria-label="Discord mic send volume"
+                    />
+                    <span class="mono vol-pct" data-app-vol-label>50%</span>
+                    <button type="button" class="send-mic-btn" data-app-send aria-pressed="false">
+                      Send to Mic
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SCENARIO 3: For Nerds (Mix-Minus Studio) -->
+            <div
+              id="panel-studio"
+              class="console-panel"
+              role="tabpanel"
+              aria-labelledby="tab-studio"
+              data-panel="studio"
+              hidden
+            >
+              <div class="scenario-brief">
+                <p>
+                  <strong>For Nerds (Mix-Minus Studio):</strong> Ride calibrated dB faders, Solo or Mute individual
+                  channels, and assign output buses (<span class="mono">A1</span>–<span class="mono">A3</span> speakers,
+                  <span class="mono">B1</span> Virtual Mic). Try clicking <span class="mono">Chat → B1</span>.
+                </p>
+                <span class="bus-legend mono">A1 Buds / A2 Desk / A3 USB / B1 Virtual Mic</span>
+              </div>
+
+              <!-- Inline P1 Mix-Minus Lock notice (activates on Chat -> B1 click) -->
+              <div class="mix-minus-banner" data-mix-minus-banner role="status" aria-live="polite" hidden>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.4" />
                   <path
-                    fill-rule="evenodd"
-                    clip-rule="evenodd"
-                    d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"
+                    d="M5.5 7V5C5.5 3.6 6.6 2.5 8 2.5C9.4 2.5 10.5 3.6 10.5 5V7"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
                   />
                 </svg>
-                <span>View on GitHub</span>
-              </a>
-            </div>
-
-            <div class="hero-oss-note hero-stagger" style="--delay: 330ms">
-              <span class="oss-pill">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  <path d="m9 12 2 2 4-4" />
-                </svg>
-                <span>Free &amp; Open Source (MIT)</span>
-              </span>
-              <span class="oss-hint">Portable ZIP — zero install required • <a href="#download">also available as .exe installer</a></span>
-            </div>
-
-            <!-- Live Micro-Stats Strip -->
-            <div class="stats-strip hero-stagger" style="--delay: 400ms" aria-label="Engine highlights">
-              <div class="stat-pill">
-                <span class="stat-dot stat-dot-indigo" aria-hidden="true"></span>
-                <span class="stat-value">14</span>
-                <span class="stat-label">Simultaneous Outputs</span>
+                <span data-mix-minus-text>
+                  Blocked by P1 Mix-Minus — Chat is never routed back into your Virtual Mic so Discord never echoes.
+                </span>
               </div>
-              <div class="stat-pill">
-                <span class="stat-dot stat-dot-cyan" aria-hidden="true"></span>
-                <span class="stat-value">0–500 ms</span>
-                <span class="stat-label">BT Sync</span>
-              </div>
-              <div class="stat-pill">
-                <span class="stat-dot stat-dot-emerald" aria-hidden="true"></span>
-                <span class="stat-value">0.4% CPU</span>
-                <span class="stat-label">/ 0 RT Allocs</span>
+
+              <div class="studio-faders-grid" data-studio-strips>
+                <!-- Strip 1: Mic -->
+                <div class="channel-strip" data-channel="mic">
+                  <div class="strip-head">
+                    <span class="strip-name">Mic</span>
+                    <span class="strip-db mono" data-strip-db>+0.0 dB</span>
+                  </div>
+                  <div class="strip-fader-well">
+                    <div class="fader-track-wrap">
+                      <input
+                        type="range"
+                        min="-60"
+                        max="6"
+                        step="0.5"
+                        value="0"
+                        class="vertical-fader"
+                        data-strip-fader
+                        aria-label="Mic channel gain in decibels"
+                      />
+                    </div>
+                    <div class="led-meter-vertical" data-meter="strip-mic" aria-hidden="true"></div>
+                  </div>
+                  <div class="strip-sm-row">
+                    <button type="button" class="strip-btn" data-strip-solo aria-pressed="false">S</button>
+                    <button type="button" class="strip-btn strip-btn-m" data-strip-mute aria-pressed="false">M</button>
+                  </div>
+                  <div class="strip-bus-grid" role="group" aria-label="Mic bus routing">
+                    <button type="button" class="bus-pill mono" data-bus="A1" aria-pressed="false">A1</button>
+                    <button type="button" class="bus-pill mono" data-bus="A2" aria-pressed="false">A2</button>
+                    <button type="button" class="bus-pill mono" data-bus="A3" aria-pressed="false">A3</button>
+                    <button type="button" class="bus-pill mono is-routed-b1" data-bus="B1" aria-pressed="true">B1</button>
+                  </div>
+                </div>
+
+                <!-- Strip 2: System -->
+                <div class="channel-strip" data-channel="system">
+                  <div class="strip-head">
+                    <span class="strip-name">System</span>
+                    <span class="strip-db mono" data-strip-db>-2.0 dB</span>
+                  </div>
+                  <div class="strip-fader-well">
+                    <div class="fader-track-wrap">
+                      <input
+                        type="range"
+                        min="-60"
+                        max="6"
+                        step="0.5"
+                        value="-2"
+                        class="vertical-fader"
+                        data-strip-fader
+                        aria-label="System channel gain in decibels"
+                      />
+                    </div>
+                    <div class="led-meter-vertical" data-meter="strip-system" aria-hidden="true"></div>
+                  </div>
+                  <div class="strip-sm-row">
+                    <button type="button" class="strip-btn" data-strip-solo aria-pressed="false">S</button>
+                    <button type="button" class="strip-btn strip-btn-m" data-strip-mute aria-pressed="false">M</button>
+                  </div>
+                  <div class="strip-bus-grid" role="group" aria-label="System bus routing">
+                    <button type="button" class="bus-pill mono is-routed" data-bus="A1" aria-pressed="true">A1</button>
+                    <button type="button" class="bus-pill mono is-routed" data-bus="A2" aria-pressed="true">A2</button>
+                    <button type="button" class="bus-pill mono" data-bus="A3" aria-pressed="false">A3</button>
+                    <button type="button" class="bus-pill mono" data-bus="B1" aria-pressed="false">B1</button>
+                  </div>
+                </div>
+
+                <!-- Strip 3: Game -->
+                <div class="channel-strip" data-channel="game">
+                  <div class="strip-head">
+                    <span class="strip-name">Game</span>
+                    <span class="strip-db mono" data-strip-db>+0.0 dB</span>
+                  </div>
+                  <div class="strip-fader-well">
+                    <div class="fader-track-wrap">
+                      <input
+                        type="range"
+                        min="-60"
+                        max="6"
+                        step="0.5"
+                        value="0"
+                        class="vertical-fader"
+                        data-strip-fader
+                        aria-label="Game channel gain in decibels"
+                      />
+                    </div>
+                    <div class="led-meter-vertical" data-meter="strip-game" aria-hidden="true"></div>
+                  </div>
+                  <div class="strip-sm-row">
+                    <button type="button" class="strip-btn" data-strip-solo aria-pressed="false">S</button>
+                    <button type="button" class="strip-btn strip-btn-m" data-strip-mute aria-pressed="false">M</button>
+                  </div>
+                  <div class="strip-bus-grid" role="group" aria-label="Game bus routing">
+                    <button type="button" class="bus-pill mono is-routed" data-bus="A1" aria-pressed="true">A1</button>
+                    <button type="button" class="bus-pill mono is-routed" data-bus="A2" aria-pressed="true">A2</button>
+                    <button type="button" class="bus-pill mono is-routed" data-bus="A3" aria-pressed="true">A3</button>
+                    <button type="button" class="bus-pill mono" data-bus="B1" aria-pressed="false">B1</button>
+                  </div>
+                </div>
+
+                <!-- Strip 4: Chat (P1 Mix-Minus Protected on B1) -->
+                <div class="channel-strip" data-channel="chat">
+                  <div class="strip-head">
+                    <span class="strip-name">Chat</span>
+                    <span class="strip-db mono" data-strip-db>-1.5 dB</span>
+                  </div>
+                  <div class="strip-fader-well">
+                    <div class="fader-track-wrap">
+                      <input
+                        type="range"
+                        min="-60"
+                        max="6"
+                        step="0.5"
+                        value="-1.5"
+                        class="vertical-fader"
+                        data-strip-fader
+                        aria-label="Chat channel gain in decibels"
+                      />
+                    </div>
+                    <div class="led-meter-vertical" data-meter="strip-chat" aria-hidden="true"></div>
+                  </div>
+                  <div class="strip-sm-row">
+                    <button type="button" class="strip-btn" data-strip-solo aria-pressed="false">S</button>
+                    <button type="button" class="strip-btn strip-btn-m" data-strip-mute aria-pressed="false">M</button>
+                  </div>
+                  <div class="strip-bus-grid" role="group" aria-label="Chat bus routing">
+                    <button type="button" class="bus-pill mono is-routed" data-bus="A1" aria-pressed="true">A1</button>
+                    <button type="button" class="bus-pill mono" data-bus="A2" aria-pressed="false">A2</button>
+                    <button type="button" class="bus-pill mono is-routed" data-bus="A3" aria-pressed="true">A3</button>
+                    <button
+                      type="button"
+                      class="bus-pill mono is-locked"
+                      data-bus="B1"
+                      data-mix-minus-lock
+                      aria-pressed="false"
+                      title="P1 Mix-Minus protected"
+                    >
+                      B1
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Strip 5: Media -->
+                <div class="channel-strip" data-channel="media">
+                  <div class="strip-head">
+                    <span class="strip-name">Media</span>
+                    <span class="strip-db mono" data-strip-db>-4.5 dB</span>
+                  </div>
+                  <div class="strip-fader-well">
+                    <div class="fader-track-wrap">
+                      <input
+                        type="range"
+                        min="-60"
+                        max="6"
+                        step="0.5"
+                        value="-4.5"
+                        class="vertical-fader"
+                        data-strip-fader
+                        aria-label="Media channel gain in decibels"
+                      />
+                    </div>
+                    <div class="led-meter-vertical" data-meter="strip-media" aria-hidden="true"></div>
+                  </div>
+                  <div class="strip-sm-row">
+                    <button type="button" class="strip-btn" data-strip-solo aria-pressed="false">S</button>
+                    <button type="button" class="strip-btn strip-btn-m" data-strip-mute aria-pressed="false">M</button>
+                  </div>
+                  <div class="strip-bus-grid" role="group" aria-label="Media bus routing">
+                    <button type="button" class="bus-pill mono is-routed" data-bus="A1" aria-pressed="true">A1</button>
+                    <button type="button" class="bus-pill mono is-routed" data-bus="A2" aria-pressed="true">A2</button>
+                    <button type="button" class="bus-pill mono" data-bus="A3" aria-pressed="false">A3</button>
+                    <button type="button" class="bus-pill mono is-routed-b1" data-bus="B1" aria-pressed="true">B1</button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        <!-- 3. Interactive Console Showcase (#console) -->
-        <section class="section console-section" id="console" aria-labelledby="console-heading">
-          <div class="section-header reveal-on-scroll">
-            <span class="section-eyebrow">INTERACTIVE CONSOLE</span>
-            <h2 id="console-heading" class="section-title">One clean hub. Zero audio spaghetti.</h2>
-            <p class="section-subtitle">
-              Switch views below to explore Banix v0.5.0 — from effortless multi-output Bluetooth syncing to full pro DSP channel strips.
+      <!-- Editorial 2-Column Hairline Specs & Engineering Benchmarks -->
+      <section id="specs" class="specs-section">
+        <div class="container">
+          <div class="section-intro">
+            <h2 class="section-heading">How Banix compares to standard Windows audio</h2>
+            <p class="section-copy">
+              Built in native Rust on top of Windows WASAPI loopback and process capture, with zero virtual audio
+              kernel drivers to trigger anti-cheat or require system reboots.
             </p>
           </div>
 
-          <div class="console-controls reveal-on-scroll">
-            <div class="sliding-tabs" role="tablist" aria-label="Banix interface views" data-tab-bar>
-              <span class="tab-indicator" data-tab-indicator aria-hidden="true"></span>
-              <button
-                type="button"
-                role="tab"
-                id="tab-outputs"
-                aria-selected="true"
-                aria-controls="console-viewport"
-                class="tab-btn active"
-                data-shot="outputs"
-              >
-                Outputs Hub
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="tab-mic-apps"
-                aria-selected="false"
-                aria-controls="console-viewport"
-                class="tab-btn"
-                data-shot="mic-apps"
-              >
-                Mic &amp; Apps
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="tab-studio"
-                aria-selected="false"
-                aria-controls="console-viewport"
-                class="tab-btn"
-                data-shot="studio"
-              >
-                For Nerds
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="tab-light"
-                aria-selected="false"
-                aria-controls="console-viewport"
-                class="tab-btn"
-                data-shot="light"
-              >
-                Light Mode
-              </button>
+          <div class="specs-columns">
+            <div class="spec-column">
+              <h3 class="column-title">Everyday routing vs Windows default</h3>
+              <dl class="spec-list">
+                <div class="spec-row">
+                  <dt>Multiple speakers at once</dt>
+                  <dd>
+                    Windows locks playback to one default device. Banix splits audio across up to
+                    <span class="mono">14</span> simultaneous outputs with linked master volume.
+                  </dd>
+                </div>
+                <div class="spec-row">
+                  <dt>Bluetooth lip-sync drift</dt>
+                  <dd>
+                    Wireless earbuds trail wired speakers by <span class="mono">120–220 ms</span>. Per-device delay
+                    buffers (<span class="mono">0–500 ms</span>) pull wired speakers into phase.
+                  </dd>
+                </div>
+                <div class="spec-row">
+                  <dt>App audio into your mic</dt>
+                  <dd>
+                    Windows WASAPI process loopback isolates Spotify, YouTube, or Soundpad cleanly into your virtual mic
+                    without capturing your whole desktop.
+                  </dd>
+                </div>
+                <div class="spec-row">
+                  <dt>Voice clarity and ducking</dt>
+                  <dd>
+                    Built-in RNNoise denoising cleans keyboard noise while automatic ducking lowers routed music by
+                    <span class="mono">-8</span> to <span class="mono">-14 dB</span> the moment you speak.
+                  </dd>
+                </div>
+                <div class="spec-row">
+                  <dt>Echo prevention</dt>
+                  <dd>
+                    Hardware-style P1 Mix-Minus prevents your Chat channel from ever looping back into B1, so Discord
+                    teammates never hear themselves.
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="spec-column" id="benchmarks">
+              <h3 class="column-title">Measured engine specifications</h3>
+              <table class="bench-table">
+                <tbody>
+                  <tr>
+                    <th scope="row">Idle RAM footprint</th>
+                    <td class="mono">14.1 MB</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Average CPU (multi-output)</th>
+                    <td class="mono">0.43%</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Real-time audio thread allocations</th>
+                    <td class="mono">0 allocs</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Sample rate and resampler</th>
+                    <td class="mono">48.0 kHz / -115.3 dB libsoxr VHQ</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Kernel drivers installed</th>
+                    <td class="mono">0 (pure user-mode WASAPI)</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Anti-cheat compatibility</th>
+                    <td class="mono">Riot Vanguard P7 safe</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Sync delay range</th>
+                    <td class="mono">0–500 ms per output</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
+        </div>
+      </section>
 
-          <div class="studio-stage reveal-on-scroll">
-            <div class="studio-tilt-wrap" data-tilt-frame>
-              <div class="studio-frame" id="console-viewport" role="tabpanel" aria-labelledby="tab-outputs">
-                <div class="studio-glare" aria-hidden="true"></div>
-
-                <!-- Sleek Window Chrome -->
-                <div class="studio-chrome">
-                  <div class="chrome-left">
-                    <span class="chrome-dots" aria-hidden="true">
-                      <i class="dot-rose"></i>
-                      <i class="dot-amber"></i>
-                      <i class="dot-emerald"></i>
-                    </span>
-                    <span class="chrome-title" data-shot-title>Banix v0.5.0 — Outputs Hub</span>
-                  </div>
-                  <div class="chrome-right">
-                    <span class="chrome-chip">
-                      <span class="chip-pulse" aria-hidden="true"></span>
-                      <span data-shot-badge>48 kHz • WASAPI • 0 xruns</span>
-                    </span>
-                  </div>
-                </div>
-
-                <!-- Screenshot Viewport -->
-                <div class="studio-screen">
-                  <img
-                    src="/assets/ui-outputs.png"
-                    alt="Banix v0.5.0 Outputs Hub toggling multiple speakers and Bluetooth earbuds with linked master volume and sync delay"
-                    class="studio-img"
-                    data-shot-img
-                    width="1280"
-                    height="800"
-                    decoding="async"
-                  />
-                </div>
-
-                <!-- Caption Bar -->
-                <div class="studio-footer-bar">
-                  <span class="studio-caption-tag" data-shot-tag>01 / 04</span>
-                  <p class="studio-caption-text" data-shot-caption>
-                    Toggle 2, 3, or up to 14 speakers &amp; Bluetooth earbuds simultaneously with linked master volume and 0–500 ms sync delay.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- 4. 21st.dev Spotlight Bento Grid (#features) -->
-        <section class="section bento-section" id="features" aria-labelledby="features-heading">
-          <div class="section-header reveal-on-scroll">
-            <span class="section-eyebrow">BUILT FOR GAMERS, STREAMERS &amp; FRIENDS</span>
-            <h2 id="features-heading" class="section-title">Everything Windows audio should have been.</h2>
-            <p class="section-subtitle">
-              Real-time lock-free audio engine written in C++20 WASAPI + Rust DSP, wrapped in a frictionless desktop console.
+      <!-- Quick Start Sequence & Download Band -->
+      <section id="download" class="download-section">
+        <div class="container">
+          <div class="section-intro">
+            <h2 class="section-heading">Up and running in under a minute</h2>
+            <p class="section-copy">
+              Share the portable ZIP with friends before a match or movie night. Nothing installs in the background.
             </p>
           </div>
 
-          <div class="bento-grid reveal-on-scroll" data-bento-grid>
-            <!-- Card 1 (Wide): Multi-Output Simultaneous Audio -->
-            <article class="bento-card bento-wide bento-accent-indigo" data-bento-card>
-              <div class="bento-border-glow" aria-hidden="true"></div>
-              <div class="bento-content">
-                <div class="bento-head">
-                  <div class="bento-icon icon-indigo" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3" />
-                    </svg>
-                  </div>
-                  <span class="bento-kicker">UP TO 14 DEVICES</span>
-                </div>
-                <h3>Multi-Output Simultaneous Audio</h3>
-                <p>
-                  Break Windows' 1-device limit. Play on Bluetooth earbuds + USB headset + desk speakers at once, with individual volumes, Windows low-volume boost, and 0–500 ms Bluetooth sync compensation.
-                </p>
-
-                <!-- Mini UI Preview Widget -->
-                <div class="mini-widget mini-outputs" aria-hidden="true">
-                  <div class="mini-row">
-                    <span class="mini-pill is-on"><i class="mini-dot"></i> AirPods Pro (BT)</span>
-                    <span class="mini-mono">0 ms • 84%</span>
-                  </div>
-                  <div class="mini-row">
-                    <span class="mini-pill is-on"><i class="mini-dot"></i> HyperX USB Headset</span>
-                    <span class="mini-mono">+145 ms sync • 100%</span>
-                  </div>
-                  <div class="mini-row">
-                    <span class="mini-pill is-on"><i class="mini-dot"></i> Desk Monitors</span>
-                    <span class="mini-mono">+148 ms sync • 68%</span>
-                  </div>
-                </div>
+          <ol class="steps-sequence">
+            <li class="step-item">
+              <span class="step-num mono">1</span>
+              <div class="step-body">
+                <h3>Extract <span class="mono">Banix-v0.5.0-portable.zip</span> and open <span class="mono">banix-ui.exe</span></h3>
+                <p>Runs straight from any folder with no installer, no reboot, and no kernel driver prompt.</p>
               </div>
-            </article>
-
-            <!-- Card 2 (Wide): One-Click App-to-Mic for Valorant & Discord -->
-            <article class="bento-card bento-wide bento-accent-cyan" data-bento-card>
-              <div class="bento-border-glow" aria-hidden="true"></div>
-              <div class="bento-content">
-                <div class="bento-head">
-                  <div class="bento-icon icon-cyan" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M9 18V5l12-2v13" />
-                      <circle cx="6" cy="18" r="3" />
-                      <circle cx="18" cy="16" r="3" />
-                    </svg>
-                  </div>
-                  <span class="bento-kicker">UP TO 8 APPS LIVE</span>
-                </div>
-                <h3>One-Click App-to-Mic for Valorant &amp; Discord</h3>
-                <p>
-                  Send Spotify, YouTube, or Soundpad straight to your mic in 1 click (up to 8 apps simultaneously), with <code>-8 / -10 / -14 dB</code> auto-ducking and a red <code>Kill All to Mic</code> panic button.
-                </p>
-
-                <!-- Mini UI Preview Widget -->
-                <div class="mini-widget mini-mic-apps" aria-hidden="true">
-                  <div class="mini-app-chips">
-                    <span class="app-chip active">Spotify → Mic</span>
-                    <span class="app-chip active">Soundpad → Mic</span>
-                    <span class="app-chip">YouTube</span>
-                  </div>
-                  <div class="mini-duck-bar">
-                    <span class="duck-tag">Auto-Duck: -10 dB</span>
-                    <span class="panic-tag">Kill All to Mic</span>
-                  </div>
-                </div>
-              </div>
-            </article>
-
-            <!-- Card 3: Voice Clarity DSP Chain -->
-            <article class="bento-card bento-third bento-accent-emerald" data-bento-card>
-              <div class="bento-border-glow" aria-hidden="true"></div>
-              <div class="bento-content">
-                <div class="bento-head">
-                  <div class="bento-icon icon-emerald" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                      <line x1="12" y1="19" x2="12" y2="22" />
-                    </svg>
-                  </div>
-                  <span class="bento-kicker">REAL-TIME DSP</span>
-                </div>
-                <h3>Voice Clarity DSP Chain</h3>
-                <p>
-                  <code>80 Hz HPF → RNNoise → Noise Gate → Compressor → -1 dB Limiter</code> on your voice only, leaving shared music untouched.
-                </p>
-                <div class="dsp-chain" aria-hidden="true">
-                  <span>HPF</span><i>→</i><span>RNNoise</span><i>→</i><span>Gate</span><i>→</i><span>Comp</span><i>→</i><span>-1 dB</span>
-                </div>
-              </div>
-            </article>
-
-            <!-- Card 4: P7 Anti-Cheat Safe -->
-            <article class="bento-card bento-third bento-accent-emerald" data-bento-card>
-              <div class="bento-border-glow" aria-hidden="true"></div>
-              <div class="bento-content">
-                <div class="bento-head">
-                  <div class="bento-icon icon-emerald" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                      <path d="m9 12 2 2 4-4" />
-                    </svg>
-                  </div>
-                  <span class="bento-kicker">USER-MODE ONLY</span>
-                </div>
-                <h3>P7 Anti-Cheat Safe</h3>
-                <p>
-                  100% documented user-mode WASAPI, Process Loopback, and Win32 <code>RegisterHotKey</code> hotkeys. Zero DLL injection, zero overlays, safe for Riot Vanguard.
-                </p>
-              </div>
-            </article>
-
-            <!-- Card 5: Upgraded "For Nerds" Console -->
-            <article class="bento-card bento-third bento-accent-indigo" data-bento-card>
-              <div class="bento-border-glow" aria-hidden="true"></div>
-              <div class="bento-content">
-                <div class="bento-head">
-                  <div class="bento-icon icon-indigo" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                      <line x1="4" y1="21" x2="4" y2="14" />
-                      <line x1="4" y1="10" x2="4" y2="3" />
-                      <line x1="12" y1="21" x2="12" y2="12" />
-                      <line x1="12" y1="8" x2="12" y2="3" />
-                      <line x1="20" y1="21" x2="20" y2="16" />
-                      <line x1="20" y1="12" x2="20" y2="3" />
-                      <line x1="2" y1="14" x2="6" y2="14" />
-                      <line x1="10" y1="8" x2="14" y2="8" />
-                      <line x1="18" y1="16" x2="22" y2="16" />
-                    </svg>
-                  </div>
-                  <span class="bento-kicker">PRO MIXER</span>
-                </div>
-                <h3>Upgraded &ldquo;For Nerds&rdquo; Console</h3>
-                <p>
-                  Built for power users &amp; friends: calibrated dB faders, P1 mix-minus lock (blocks Chat from echoing into mic), custom presets, and drag-and-drop routing.
-                </p>
-              </div>
-            </article>
-
-            <!-- Card 6 (Full-Width Safety Strip): Instant Panic Safety -->
-            <article class="bento-card bento-full bento-accent-rose" data-bento-card>
-              <div class="bento-border-glow" aria-hidden="true"></div>
-              <div class="bento-content bento-full-layout">
-                <div class="bento-full-left">
-                  <div class="bento-icon icon-rose" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                      <path d="M3 3v5h5" />
-                    </svg>
-                  </div>
-                  <div>
-                    <span class="bento-kicker kicker-rose">FAILSAFE RECOVERY</span>
-                    <h3>Instant Panic Safety</h3>
-                    <p>
-                      Hit <code>Back to normal</code> anytime to restore default Windows audio devices immediately. Zero kernel drivers, zero reboots.
-                    </p>
-                  </div>
-                </div>
-                <div class="bento-full-badge" aria-hidden="true">
-                  <span class="safety-btn-mock">
-                    <i class="safety-dot"></i>
-                    <span>Back to normal</span>
-                  </span>
-                </div>
-              </div>
-            </article>
-          </div>
-        </section>
-
-        <!-- 5. 60-Second Friend Setup Guide & Download Hub (#setup / #download) -->
-        <section class="section setup-section" id="setup" aria-labelledby="setup-heading">
-          <div class="section-header reveal-on-scroll">
-            <span class="section-eyebrow">60-SECOND FRIEND SETUP</span>
-            <h2 id="setup-heading" class="section-title">Up and running before your next queue.</h2>
-            <p class="section-subtitle">
-              No driver signing hacks, no system restarts. Unzip, toggle your speakers, and drop into Discord.
-            </p>
-          </div>
-
-          <ol class="steps-grid reveal-on-scroll">
-            <li class="step-card">
-              <div class="step-top">
-                <span class="step-num">01</span>
-                <span class="step-tag">NO ADMIN REQUIRED</span>
-              </div>
-              <h3>Download &amp; Unzip</h3>
-              <p>
-                Grab <code>Banix-v0.5.0-portable.zip</code> (no admin required), extract anywhere, and launch <code>banix-ui.exe</code>.
-              </p>
             </li>
-
-            <li class="step-card">
-              <div class="step-top">
-                <span class="step-num">02</span>
-                <span class="step-tag">MULTI-OUTPUT</span>
+            <li class="step-item">
+              <span class="step-num mono">2</span>
+              <div class="step-body">
+                <h3>Toggle your speakers and earbuds in Outputs</h3>
+                <p>Enable two or more playback devices and adjust the sync delay slider if mixing Bluetooth with wired speakers.</p>
               </div>
-              <h3>Multi-Output in 1 Click</h3>
-              <p>
-                Open <strong>Outputs</strong> and toggle ON every speaker, headset, or Bluetooth earbud you want active simultaneously.
-              </p>
             </li>
-
-            <li class="step-card">
-              <div class="step-top">
-                <span class="step-num">03</span>
-                <span class="step-tag">VALORANT &amp; DISCORD</span>
+            <li class="step-item">
+              <span class="step-num mono">3</span>
+              <div class="step-body">
+                <h3>Install free VB-Cable for one-click app-to-mic</h3>
+                <p>Select VB-Cable as your input inside Valorant or Discord to broadcast Spotify, YouTube, or Soundpad cleanly.</p>
               </div>
-              <h3>App-to-Mic in Valorant / Discord</h3>
-              <p>
-                Install free
-                <a href="https://vb-audio.com/Cable/" target="_blank" rel="noreferrer" class="inline-link">VB-Cable</a>,
-                set <code>CABLE Output</code> as your mic in Discord/Valorant, and hit <strong>Send to Mic</strong> on any app!
-              </p>
             </li>
           </ol>
 
-          <!-- Big Glowing Download Hub Card -->
-          <div class="download-hub reveal-on-scroll" id="download">
-            <div class="download-beam" aria-hidden="true"></div>
-            <div class="download-aura" aria-hidden="true"></div>
-
-            <div class="download-hub-inner">
-              <div class="download-hub-head">
-                <div class="download-brand-row">
-                  <span class="download-icon-box">
-                    <img
-                      src="/assets/banix-icon.png"
-                      alt=""
-                      class="brand-icon-img"
-                      width="40"
-                      height="40"
-                      onerror="this.style.display='none'; if(this.nextElementSibling){this.nextElementSibling.style.display='flex';}"
-                    />
-                    <span class="brand-icon-fallback" aria-hidden="true">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M11 5L6 9H3v6h3l5 4V5Z" />
-                        <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-                        <path d="M18.8 5.8a9 9 0 0 1 0 12.4" />
-                      </svg>
-                    </span>
-                  </span>
-                  <div>
-                    <div class="download-title-row">
-                      <h3>Download Banix</h3>
-                      <span class="version-pill version-pill-lg">
-                        <span class="version-dot" aria-hidden="true"></span>
-                        <span data-release-tag>v0.5.0</span>
-                      </span>
-                    </div>
-                    <p class="download-sub">
-                      Windows 10 / 11 (x64) • C++20 WASAPI engine + Tauri v2 console • Free &amp; MIT Open Source
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div class="download-buttons">
-                <a
-                  href="https://github.com/Banisher2005/Banix/releases/latest"
-                  target="_blank"
-                  rel="noreferrer"
-                  class="btn btn-primary btn-download-main btn-magnetic"
-                  data-portable-link
-                >
-                  <span class="btn-sheen" aria-hidden="true"></span>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="7 10 12 15 17 10" />
-                    <line x1="12" y1="15" x2="12" y2="3" />
-                  </svg>
-                  <span class="dl-btn-copy">
-                    <strong data-portable-label>Download Portable ZIP (v0.5.0)</strong>
-                    <small data-portable-meta>Banix-v0.5.0-portable.zip • Recommended — no install</small>
-                  </span>
-                </a>
-
-                <a
-                  href="https://github.com/Banisher2005/Banix/releases/latest"
-                  target="_blank"
-                  rel="noreferrer"
-                  class="btn btn-glass btn-download-alt btn-magnetic"
-                  data-installer-link
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="3" y="4" width="18" height="14" rx="2" />
-                    <path d="M8 20h8" />
-                    <path d="M12 18v2" />
-                  </svg>
-                  <span class="dl-btn-copy">
-                    <strong data-installer-label>Windows Installer (.exe)</strong>
-                    <small data-installer-meta>Start Menu shortcut • No admin prompt</small>
-                  </span>
-                </a>
-              </div>
-
-              <div class="download-utilities">
-                <button type="button" class="util-btn util-btn-share" data-copy-share>
-                  <svg class="ico-link" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                  </svg>
-                  <svg class="ico-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  <span data-copy-share-label>Copy share link for friends</span>
-                </button>
-
-                <div class="util-links">
-                  <a
-                    href="https://github.com/Banisher2005/Banix/releases/latest"
-                    target="_blank"
-                    rel="noreferrer"
-                    class="util-link"
-                    data-sums-link
-                  >
-                    SHA256SUMS.txt
-                  </a>
-                  <span class="util-sep" aria-hidden="true">•</span>
-                  <a
-                    href="https://github.com/Banisher2005/Banix/releases/latest"
-                    target="_blank"
-                    rel="noreferrer"
-                    class="util-link"
-                    data-release-notes-link
-                  >
-                    Release Notes
-                  </a>
-                  <span class="util-sep" aria-hidden="true">•</span>
-                  <a
-                    href="https://vb-audio.com/Cable/"
-                    target="_blank"
-                    rel="noreferrer"
-                    class="util-link"
-                  >
-                    Free VB-Cable
-                  </a>
-                </div>
-              </div>
-
-              <div class="download-specs">
-                <span><code>banixd.exe</code> + Tauri UI</span>
-                <span>14.1 MB idle RAM</span>
-                <span>-115.3 dB libsoxr VHQ</span>
-                <span>0 RT heap allocs</span>
-              </div>
+          <div class="download-bar">
+            <div class="download-bar-info">
+              <h3 class="download-bar-title" data-portable-label>Download Portable ZIP (v0.5.0)</h3>
+              <p class="download-bar-meta" data-portable-meta>
+                Banix-v0.5.0-portable.zip, Windows 10/11 64-bit, recommended portable build
+              </p>
+            </div>
+            <div class="download-bar-actions">
+              <a
+                href="https://github.com/Banisher2005/Banix/releases/latest"
+                class="btn btn-primary"
+                data-portable-link
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 2.5V10.5M8 10.5L4.75 7.25M8 10.5L11.25 7.25M2.75 13H13.25"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                Download ZIP
+              </a>
+              <button type="button" class="btn btn-secondary" data-copy-share>
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.4" />
+                  <path
+                    d="M10.5 5.5V3.5C10.5 2.95 10.05 2.5 9.5 2.5H3.5C2.95 2.5 2.5 2.95 2.5 3.5V9.5C2.5 10.05 2.95 10.5 3.5 10.5H5.5"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                  />
+                </svg>
+                <span data-copy-share-label>Copy link for friends</span>
+              </button>
+            </div>
+            <div class="download-bar-sublinks">
+              <a
+                href="https://github.com/Banisher2005/Banix/releases/latest"
+                class="text-link mono"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-sums-link
+                >SHA256SUMS.txt</a
+              >
+              <a
+                href="https://github.com/Banisher2005/Banix/releases/latest"
+                class="text-link"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-release-notes-link
+                >Release Notes</a
+              >
+              <a
+                href="https://vb-audio.com/Cable/"
+                class="text-link"
+                target="_blank"
+                rel="noopener noreferrer"
+                >VB-Cable (free)</a
+              >
             </div>
           </div>
-        </section>
-      </main>
-
-      <!-- 6. Clean Minimal Footer -->
-      <footer class="footer">
-        <div class="footer-left">
-          <a href="#top" class="footer-brand">
-            <span class="brand-icon-box brand-icon-sm">
-              <img
-                src="/assets/banix-icon.png"
-                alt="Banix"
-                class="brand-icon-img"
-                width="22"
-                height="22"
-                onerror="this.style.display='none'; if(this.nextElementSibling){this.nextElementSibling.style.display='flex';}"
-              />
-              <span class="brand-icon-fallback" aria-hidden="true">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M11 5L6 9H3v6h3l5 4V5Z" />
-                  <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-                </svg>
-              </span>
-            </span>
-            <strong>Banix</strong>
-          </a>
-          <span class="footer-sep" aria-hidden="true">•</span>
-          <span class="footer-credit">
-            Built by Abhinav (<a href="https://github.com/Banisher2005" target="_blank" rel="noreferrer">Banisher2005</a>) • MIT License
-          </span>
         </div>
+      </section>
+    </main>
 
-        <nav class="footer-links" aria-label="Footer links">
-          <a href="https://github.com/Banisher2005/Banix" target="_blank" rel="noreferrer">GitHub Repo</a>
-          <a href="https://github.com/Banisher2005/Banix/releases" target="_blank" rel="noreferrer">Releases</a>
-          <a href="https://github.com/Banisher2005/Banix/issues" target="_blank" rel="noreferrer">Report Issue</a>
-        </nav>
-      </footer>
-    </div>
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="/assets/banix-icon.png" alt="" width="20" height="20" class="brand-icon" />
+          <span>Built by Abhinav (Banisher2005) — MIT License</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/Banisher2005/Banix" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/Banisher2005/Banix/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://github.com/Banisher2005/Banix/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+        </div>
+      </div>
+    </footer>
 
-    <script defer src="/shader-bg.js"></script>
-    <script defer src="/preloader.js"></script>
-    <script defer src="/app.js"></script>
+    <script src="/shader-bg.js"></script>
+    <script src="/preloader.js"></script>
+    <script src="/app.js"></script>
   </body>
 </html>

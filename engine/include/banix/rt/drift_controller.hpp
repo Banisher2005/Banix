@@ -14,14 +14,36 @@ public:
 
   // fill > target -> consume slightly faster (ratio > 1); fill < target -> slower.
   double update(double fillFrames) noexcept {
-    const double err = (fillFrames - target_) / target_;         // normalized
-    integ_ = std::clamp(integ_ + err * ki_, -maxDev_, maxDev_);   // anti-windup
-    const double dev = std::clamp(err * kp_ + integ_, -maxDev_, maxDev_);
-    smoothed_ += 0.02 * (dev - smoothed_);                        // slew limit: no audible pitch steps
+    const double err = (fillFrames - target_) / target_;  // normalized
+    // Slow LPF (~670 ms @ 10 ms callbacks) separates sustained clock skew from 10-40 ms WASAPI packet jitter.
+    errFilt_ += 0.015 * (err - errFilt_);
+
+    // Deadband: ignore normal <=15% WASAPI packet cadence jitter on fast path, and ignore tiny residual
+    // mean ripple (<0.3%) so crystal-locked streams stay at exact 1.0 without audible pitch wobble.
+    constexpr double kFastDeadband = 0.15;
+    constexpr double kMeanDeadband = 0.003;
+    double fastErr = 0.0;
+    if (err > kFastDeadband) {
+      fastErr = err - kFastDeadband;
+    } else if (err < -kFastDeadband) {
+      fastErr = err + kFastDeadband;
+    }
+    double meanErr = 0.0;
+    if (errFilt_ > kMeanDeadband) {
+      meanErr = errFilt_ - kMeanDeadband;
+    } else if (errFilt_ < -kMeanDeadband) {
+      meanErr = errFilt_ + kMeanDeadband;
+    }
+    const double effectiveErr = meanErr + fastErr;
+
+    integ_ = std::clamp(integ_ + effectiveErr * ki_, -maxDev_, maxDev_);  // anti-windup
+    const double dev = std::clamp(effectiveErr * kp_ + integ_, -maxDev_, maxDev_);
+    smoothed_ += 0.015 * (dev - smoothed_);                               // slew limit: no audible pitch steps
     return 1.0 + smoothed_;
   }
 
   void reset() noexcept {
+    errFilt_ = 0.0;
     integ_ = 0.0;
     smoothed_ = 0.0;
   }
@@ -32,8 +54,9 @@ public:
 private:
   double target_;
   double maxDev_;
-  double kp_ = 5.0e-3;
-  double ki_ = 2.5e-6;
+  double kp_ = 2.5e-3;
+  double ki_ = 1.5e-6;
+  double errFilt_ = 0.0;
   double integ_ = 0.0;
   double smoothed_ = 0.0;
 };

@@ -346,7 +346,6 @@
 
   .status-pill.speaking .status-dot {
     background: var(--accent-emerald);
-    box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
   }
 
   .status-pill.gated {

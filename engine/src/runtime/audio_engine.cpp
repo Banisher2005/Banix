@@ -101,6 +101,7 @@ struct BusSlot {
   wasapi::SampleFormat devSampleFmt{wasapi::SampleFormat::Float32};
   bool active{false};
   bool directMaster{false};
+  bool isBluetooth{false};
   std::atomic<std::uint64_t> callbacks{0};
 };
 
@@ -137,6 +138,16 @@ struct AudioEngine::Impl {
       if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
     }
     return s;
+  }
+
+  static bool nameIndicatesBluetooth(const std::string& s) {
+    if (s.empty()) return false;
+    const std::string l = toLowerAscii(s);
+    return l.find("bluetooth") != std::string::npos ||
+           l.find("hands-free") != std::string::npos ||
+           l.find("buds") != std::string::npos ||
+           l.find("airpods") != std::string::npos ||
+           l.find("bth") != std::string::npos;
   }
 
   static bool isVirtualCableEndpoint(const std::string& devId, wasapi::EndpointFlow flow) {
@@ -351,6 +362,7 @@ struct AudioEngine::Impl {
     }
     slot.active = false;
     slot.directMaster = false;
+    slot.isBluetooth = false;
     if (activeMasterBus == b) {
       activeMasterBus = graph::kMaxBuses;
     }
@@ -358,15 +370,29 @@ struct AudioEngine::Impl {
 
   void promoteReplacementMasterLocked() {
     if (activeMasterBus < graph::kMaxBuses) return;
+    auto canBeMaster = [&](std::size_t k) {
+      return buses[k].active && !buses[k].deviceId.empty() && buses[k].deviceId != "none" &&
+             buses[k].devSampleRate == static_cast<std::uint32_t>(kEngineRate) &&
+             buses[k].devChannels == kEngineChannels &&
+             buses[k].devSampleFmt == wasapi::SampleFormat::Float32 &&
+             !buses[k].isBluetooth;
+    };
+    // ADR-3 Priority 1: B1 (Virtual Mic CABLE Input / Banix Mic Feed)
+    if (canBeMaster(graph::kBusB1)) {
+      const std::string devId = buses[graph::kBusB1].deviceId;
+      startBusLocked(graph::kBusB1, devId);
+      return;
+    }
+    // ADR-3 Priority 2: Wired non-Bluetooth physical bus (prefer A1 = bus 0, then lowest wired bus)
     for (std::size_t k = 0; k < graph::kMaxBuses; ++k) {
-      if (buses[k].active && !buses[k].deviceId.empty() && buses[k].deviceId != "none" &&
-          buses[k].devSampleRate == static_cast<std::uint32_t>(kEngineRate) &&
-          buses[k].devChannels == kEngineChannels) {
+      if (k == graph::kBusB1) continue;
+      if (canBeMaster(k)) {
         const std::string devId = buses[k].deviceId;
         startBusLocked(k, devId);
         return;
       }
     }
+    // ADR-3 Priority 3: High-res 10 ms waitable timer fallback
     ensureClockMasterLocked();
   }
 
@@ -418,13 +444,18 @@ struct AudioEngine::Impl {
     }
 
     ComPtr<IMMDevice> dev;
+    std::optional<wasapi::EndpointInfo> resolvedEp;
     HRESULT hr = enumerator->GetDevice(utf8ToWide(deviceId).c_str(), &dev);
     if (FAILED(hr) || !dev) {
-      if (auto ep = wasapi::findEndpointByIdOrName(utf8ToWide(deviceId), wasapi::EndpointFlow::Render)) {
-        slot.deviceId = wideToUtf8(ep->id);
+      resolvedEp = wasapi::findEndpointByIdOrName(utf8ToWide(deviceId), wasapi::EndpointFlow::Render);
+      if (resolvedEp) {
+        slot.deviceId = wideToUtf8(resolvedEp->id);
         if (state) state->busDevices[b] = slot.deviceId;
-        hr = enumerator->GetDevice(ep->id.c_str(), &dev);
+        hr = enumerator->GetDevice(resolvedEp->id.c_str(), &dev);
       }
+    } else {
+      resolvedEp =
+          wasapi::findEndpointByIdOrName(utf8ToWide(slot.deviceId), wasapi::EndpointFlow::Render);
     }
     if (FAILED(hr) || !dev) {
       ipc::FileLogger::instance().warn("engine", "Bus " + std::to_string(b) +
@@ -432,6 +463,13 @@ struct AudioEngine::Impl {
       if (wasMaster || activeMasterBus >= graph::kMaxBuses) promoteReplacementMasterLocked();
       return {false, "bus_device_not_found"};
     }
+
+    bool busIsBt = nameIndicatesBluetooth(slot.deviceId);
+    if (resolvedEp) {
+      busIsBt = busIsBt || resolvedEp->isBluetooth ||
+                nameIndicatesBluetooth(wideToUtf8(resolvedEp->friendlyName));
+    }
+    slot.isBluetooth = busIsBt;
 
     HANDLE ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     HANDLE stopEv = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -463,10 +501,17 @@ struct AudioEngine::Impl {
     const bool canDirect =
         (slot.devSampleRate == static_cast<std::uint32_t>(kEngineRate) &&
          slot.devChannels == kEngineChannels &&
-         slot.devSampleFmt == wasapi::SampleFormat::Float32);
-    // Become direct WASAPI master if no master is currently running or this is A1 (bus 0) taking priority.
+         slot.devSampleFmt == wasapi::SampleFormat::Float32 &&
+         !slot.isBluetooth);
+    // ADR-3 Clock Master Priority:
+    // 1) B1 (Virtual Mic CABLE Input / Banix Mic Feed) — crystal 48 kHz clock, zero output resampling
+    // 2) Wired non-Bluetooth physical bus (preferring A1 = bus 0 when B1 is not master)
+    // 3) High-res 10 ms waitable timer fallback
     const bool useDirectMaster =
-        canDirect && (activeMasterBus >= graph::kMaxBuses || (b == 0 && activeMasterBus > 0));
+        canDirect &&
+        (activeMasterBus >= graph::kMaxBuses ||
+         (b == graph::kBusB1 && activeMasterBus != graph::kBusB1) ||
+         (b == 0 && activeMasterBus != graph::kBusB1 && activeMasterBus != 0));
 
     std::size_t demotedOldMaster = graph::kMaxBuses;
     std::string demotedOldDev;
@@ -534,11 +579,17 @@ struct AudioEngine::Impl {
       mixer->setBusOutRingEnabled(b, true);
     }
 
+    if (b == graph::kBusB1) {
+      // Keep VB-Cable / Banix virtual mic feed at clean unity 100% unmuted so Discord AGC never boosts noise floor.
+      wasapi::setEndpointOsVolume(utf8ToWide(slot.deviceId), 1.0f, true, true, false);
+    }
+
     ipc::FileLogger::instance().info(
         "engine", "Started bus " + std::to_string(b) + " dev=" + slot.deviceId + " rate=" +
                       std::to_string(slot.devSampleRate) + " ch=" +
                       std::to_string(slot.devChannels) + " period=" +
-                      std::to_string(periodFrames) + " directMaster=" + (useDirectMaster ? "1" : "0"));
+                      std::to_string(periodFrames) + " bt=" + (slot.isBluetooth ? "1" : "0") +
+                      " directMaster=" + (useDirectMaster ? "1" : "0"));
 
     ensureClockMasterLocked();
     if (demotedOldMaster < graph::kMaxBuses && !demotedOldDev.empty()) {
@@ -736,10 +787,18 @@ struct AudioEngine::Impl {
     slot.channels = ch;
     slot.sampleFmt = sampleFmt;
     slot.ring = std::make_unique<rt::SpscFrameRing>(ch, kRingCapacityFrames);
-    const double msJitter = epIsBluetooth ? 0.040 : 0.030;
-    const double targetFill = std::max(
-        msJitter * static_cast<double>(sr),
-        static_cast<double>(periodFrames) * 3.0);
+    double targetFill = 0.0;
+    if (binding.kind == SourceBindingKind::ProcessInclude) {
+      // Generous ~45 ms jitter headroom so Spotify/YouTube packets never underrun under game GPU/CPU load.
+      targetFill = std::max(
+          0.045 * static_cast<double>(sr),
+          static_cast<double>(periodFrames) * 2.5);
+    } else {
+      const double msJitter = epIsBluetooth ? 0.040 : 0.030;
+      targetFill = std::max(
+          msJitter * static_cast<double>(sr),
+          static_cast<double>(periodFrames) * 3.0);
+    }
     slot.ring->writeSilence(static_cast<std::size_t>(targetFill));
     mixer->bindSourceRing(s, slot.ring.get(), static_cast<double>(sr), ch, targetFill);
 

@@ -886,6 +886,12 @@ export function createMockDaemonTransport(): MockDaemonController {
     },
     async openMicPrivacySettings() {},
     async openExternalUrl() {},
+    async toggleFullscreen() {
+      return false;
+    },
+    async isFullscreen() {
+      return false;
+    },
     async getDiagnostics() {
       return JSON.stringify(
         {

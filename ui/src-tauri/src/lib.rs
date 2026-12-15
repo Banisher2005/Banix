@@ -17,6 +17,8 @@ struct SavedWindowGeometry {
     height: u32,
     x: i32,
     y: i32,
+    #[serde(default)]
+    maximized: bool,
 }
 
 fn banix_local_data_dir() -> PathBuf {
@@ -41,24 +43,58 @@ fn load_window_geometry() -> Option<SavedWindowGeometry> {
     Some(g)
 }
 
+fn write_window_geometry(geom: &SavedWindowGeometry) {
+    let path = window_state_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(geom) {
+        let _ = std::fs::write(path, json);
+    }
+}
+
 fn save_window_geometry(window: &tauri::Window) {
-    if let (Ok(size), Ok(pos)) = (window.outer_size(), window.outer_position()) {
+    if window.is_minimized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false) {
+        return;
+    }
+    if window.is_maximized().unwrap_or(false) {
+        let mut geom = load_window_geometry().unwrap_or(SavedWindowGeometry {
+            width: 1180,
+            height: 760,
+            x: 100,
+            y: 100,
+            maximized: true,
+        });
+        geom.maximized = true;
+        write_window_geometry(&geom);
+        return;
+    }
+    if let (Ok(size), Ok(pos)) = (window.inner_size(), window.outer_position()) {
         if size.width < 900 || size.height < 600 {
             return;
         }
+        let mut width = size.width;
+        let mut height = size.height;
+        let mut x = pos.x;
+        let mut y = pos.y;
+        if let Ok(Some(monitor)) = window.current_monitor() {
+            let mp = monitor.position();
+            let ms = monitor.size();
+            width = width.min(ms.width).max(900);
+            height = height.min(ms.height).max(600);
+            let max_x = (mp.x + ms.width as i32 - 80).max(mp.x);
+            let max_y = (mp.y + ms.height as i32 - 80).max(mp.y);
+            x = x.clamp(mp.x - 100, max_x);
+            y = y.clamp(mp.y - 50, max_y);
+        }
         let geom = SavedWindowGeometry {
-            width: size.width,
-            height: size.height,
-            x: pos.x,
-            y: pos.y,
+            width,
+            height,
+            x,
+            y,
+            maximized: false,
         };
-        let path = window_state_path();
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Ok(json) = serde_json::to_string_pretty(&geom) {
-            let _ = std::fs::write(path, json);
-        }
+        write_window_geometry(&geom);
     }
 }
 
@@ -535,6 +571,19 @@ fn set_keep_running(enabled: bool) -> Result<(), String> {
     std::fs::write(path, if enabled { "1" } else { "0" }).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn toggle_fullscreen(window: tauri::WebviewWindow) -> Result<bool, String> {
+    let cur = window.is_fullscreen().map_err(|e| e.to_string())?;
+    let next = !cur;
+    window.set_fullscreen(next).map_err(|e| e.to_string())?;
+    Ok(next)
+}
+
+#[tauri::command]
+fn is_fullscreen(window: tauri::WebviewWindow) -> Result<bool, String> {
+    window.is_fullscreen().map_err(|e| e.to_string())
+}
+
 pub fn run() {
     logger::log_line("INFO", "app", "banix-ui starting");
     let stop_flag = Arc::new(AtomicBool::new(false));
@@ -556,7 +605,9 @@ pub fn run() {
             export_problem_report,
             start_engine,
             get_keep_running,
-            set_keep_running
+            set_keep_running,
+            toggle_fullscreen,
+            is_fullscreen
         ])
         .setup(move |app| {
             let hotkey_emit_handle = app.handle().clone();
@@ -566,19 +617,30 @@ pub fn run() {
             app.manage(hotkey_mgr);
             if let Some(win) = app.get_webview_window("main") {
                 if let Some(geom) = load_window_geometry() {
-                    let _ = win.set_size(PhysicalSize::new(geom.width, geom.height));
+                    let mut restore_w = geom.width;
+                    let mut restore_h = geom.height;
+                    let mut on_screen = false;
                     if let Ok(monitors) = win.available_monitors() {
-                        let on_screen = monitors.iter().any(|m| {
+                        if let Some(mon) = monitors.iter().find(|m| {
                             let mp = m.position();
                             let ms = m.size();
                             geom.x >= mp.x - 100
                                 && geom.y >= mp.y - 50
                                 && geom.x < mp.x + ms.width as i32 - 80
                                 && geom.y < mp.y + ms.height as i32 - 80
-                        });
-                        if on_screen {
-                            let _ = win.set_position(PhysicalPosition::new(geom.x, geom.y));
+                        }) {
+                            let ms = mon.size();
+                            restore_w = restore_w.min(ms.width).max(900);
+                            restore_h = restore_h.min(ms.height).max(600);
+                            on_screen = true;
                         }
+                    }
+                    let _ = win.set_size(PhysicalSize::new(restore_w, restore_h));
+                    if on_screen {
+                        let _ = win.set_position(PhysicalPosition::new(geom.x, geom.y));
+                    }
+                    if geom.maximized {
+                        let _ = win.maximize();
                     }
                 }
             }
@@ -665,5 +727,27 @@ mod tests {
         assert_eq!(&bytes[0..4], b"PK\x03\x04");
         assert!(bytes.windows(4).any(|w| w == b"PK\x05\x06"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn saved_window_geometry_defaults_maximized_false_and_roundtrips() {
+        let legacy: SavedWindowGeometry =
+            serde_json::from_str(r#"{"width":1180,"height":760,"x":40,"y":50}"#).unwrap();
+        assert!(!legacy.maximized);
+        assert_eq!(legacy.width, 1180);
+        assert_eq!(legacy.height, 760);
+
+        let maxed = SavedWindowGeometry {
+            width: 1280,
+            height: 800,
+            x: 10,
+            y: 20,
+            maximized: true,
+        };
+        let encoded = serde_json::to_string(&maxed).unwrap();
+        let decoded: SavedWindowGeometry = serde_json::from_str(&encoded).unwrap();
+        assert!(decoded.maximized);
+        assert_eq!(decoded.width, 1280);
+        assert_eq!(decoded.height, 800);
     }
 }

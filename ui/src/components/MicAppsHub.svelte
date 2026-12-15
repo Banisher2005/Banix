@@ -48,6 +48,7 @@
   let manualPidOpen = false;
   let manualPidInput = '';
   let manualNameInput = '';
+  let creamyGuideOpen = false;
 
   onDestroy(() => {
     if (copyTimer) clearTimeout(copyTimer);
@@ -111,6 +112,42 @@
     state?.source_bindings?.find((b) => b.index === 0)?.device_id ??
     state?.source_devices?.[0] ??
     '';
+
+  $: selectedMicDevice =
+    captureDevices.find((d) => d.id === selectedMicId || d.name === selectedMicId) ??
+    captureDevices.find((d) => d.default_console) ??
+    captureDevices[0] ??
+    null;
+
+  $: isBtHfpMic = (() => {
+    if (!selectedMicDevice) return false;
+    const rate = selectedMicDevice.device_sample_rate || selectedMicDevice.sample_rate || 0;
+    const bt = isBluetoothDevice(selectedMicDevice);
+    const hfpName = /headset|hands-free|hfp|ag audio/i.test(selectedMicDevice.name);
+    if (rate > 0 && rate <= 24000) return true;
+    if (bt && hfpName) return true;
+    return false;
+  })();
+
+  $: selectedMicRateKhz = (() => {
+    const rate =
+      selectedMicDevice?.device_sample_rate || selectedMicDevice?.sample_rate || 16000;
+    return Math.round((rate / 1000) * 10) / 10;
+  })();
+
+  $: cableRateKhz = (() => {
+    const rate = cableStatus?.device_rate || 48000;
+    return Math.round((rate / 1000) * 10) / 10;
+  })();
+
+  $: cableChannelLabel = (cableStatus?.device_channels ?? 2) === 1 ? 'Mono' : 'Stereo';
+
+  $: signalQualityMode = (() => {
+    if (isBtHfpMic) return 'hfp-warn' as const;
+    if (cableMissing) return 'cable-missing' as const;
+    if (cableStatus && cableStatus.format_ok === false) return 'format-warn' as const;
+    return 'hifi' as const;
+  })();
 
   $: micSource = (state?.sources ?? []).find((s) => s.index === 0);
   $: micMuted = Boolean(micSource?.muted);
@@ -424,15 +461,96 @@
           </button>
         </div>
       </div>
+
+      <!-- Row 3: Live Signal Quality Status + Collapsible Creamy Audio Guide -->
+      <div
+        class="signal-quality-rail"
+        class:is-warn={signalQualityMode !== 'hifi'}
+        data-testid="signal-quality-bar"
+      >
+        <div class="quality-bar-row">
+          <div class="quality-status">
+            <span
+              class="quality-led"
+              class:ok={signalQualityMode === 'hifi'}
+              class:warn={signalQualityMode !== 'hifi'}
+              aria-hidden="true"
+            ></span>
+            {#if signalQualityMode === 'hfp-warn'}
+              <span class="quality-pill warn mono">{selectedMicRateKhz} kHz BT Hands-Free</span>
+              <span class="quality-note warn-copy">
+                Bluetooth headset mic forces telephone quality — switch to a USB or built-in mic to keep stereo audio crisp.
+              </span>
+            {:else if signalQualityMode === 'format-warn'}
+              <span class="quality-pill warn mono">{cableRateKhz} kHz {cableChannelLabel}</span>
+              <span class="quality-note warn-copy">
+                Set VB-Cable to 48 kHz Stereo in Windows Sound settings for full-bandwidth mic audio.
+              </span>
+            {:else if signalQualityMode === 'cable-missing'}
+              <span class="quality-pill warn">Virtual Mic Offline</span>
+              <span class="quality-note">Install VB-Cable to unlock 48 kHz stereo virtual mic routing.</span>
+            {:else}
+              <span class="quality-pill ok mono">
+                {cableRateKhz} kHz {cableChannelLabel} • Crystal Clock
+              </span>
+              <span class="quality-note">Full-bandwidth stereo feed ready for Discord, Valorant &amp; OBS</span>
+            {/if}
+          </div>
+
+          <button
+            type="button"
+            class="guide-toggle-btn"
+            aria-expanded={creamyGuideOpen}
+            data-testid="creamy-audio-guide-toggle"
+            on:click={() => (creamyGuideOpen = !creamyGuideOpen)}
+          >
+            <span>Get creamy music in Discord / Valorant</span>
+            <span class="guide-chevron" class:open={creamyGuideOpen}>
+              <Icon name="chevron-down" size={13} />
+            </span>
+          </button>
+        </div>
+
+        {#if creamyGuideOpen}
+          <div class="creamy-guide-drawer" data-testid="creamy-audio-guide">
+            <div class="guide-grid">
+              <div class="guide-item">
+                <div class="guide-item-title">
+                  <Icon name="sliders" size={13} />
+                  <strong>Discord Voice &amp; Video</strong>
+                </div>
+                <p>
+                  Select <code class="inline-code">{cableName}</code> as your Input Device, then turn
+                  <strong>OFF</strong> <strong>Noise Suppression (Krisp)</strong>,
+                  <strong>Echo Cancellation</strong>, and <strong>Automatic Gain Control</strong>.
+                  Banix's RNNoise already cleans your voice while keeping shared music full-bitrate
+                  48 kHz stereo.
+                </p>
+              </div>
+              <div class="guide-item">
+                <div class="guide-item-title">
+                  <Icon name="headphones" size={13} />
+                  <strong>Valorant &amp; Bluetooth Headsets</strong>
+                </div>
+                <p>
+                  Set Valorant's Voice Input to <code class="inline-code">CABLE Output</code> and disable
+                  extra noise filtering. If you wear Bluetooth earbuds, avoid their Hands-Free
+                  (<code class="inline-code">16 kHz</code>) mic — pick a USB or laptop mic above so
+                  Bluetooth stays in stereo A2DP.
+                </p>
+              </div>
+            </div>
+          </div>
+        {/if}
+      </div>
     </div>
   </SpotlightCard>
 
-  <!-- Hero Section: One-Click App-to-Mic Deck -->
-  <SpotlightCard
-    active={liveAppsCount > 0}
-    accent="emerald"
-    padding="md"
-    testId="app-to-mic-deck"
+  <!-- Flat Machined App-to-Mic Workspace Section (Zero Nested Cards) -->
+  <section
+    class="deck-section"
+    class:has-live={liveAppsCount > 0}
+    data-testid="app-to-mic-deck"
   >
     <div class="deck-shell">
       <div class="deck-header">
@@ -722,14 +840,14 @@
         </form>
       {/if}
     </div>
-  </SpotlightCard>
+  </section>
 </div>
 
 <style>
   .mic-apps-hub {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 20px;
     width: 100%;
     min-width: 0;
   }
@@ -798,17 +916,19 @@
 
   h1 {
     margin: 0;
-    font-size: 15.5px;
-    font-weight: 600;
-    letter-spacing: -0.015em;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     color: var(--text-primary);
   }
 
   h2 {
     margin: 0;
-    font-size: 15.5px;
-    font-weight: 600;
-    letter-spacing: -0.015em;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     color: var(--text-primary);
   }
 
@@ -843,12 +963,10 @@
     background: var(--accent-emerald-soft);
     border-color: var(--accent-emerald-border);
     color: var(--accent-emerald-ink);
-    box-shadow: 0 0 12px -3px rgba(16, 185, 129, 0.55);
   }
 
   .speech-pill.mode-speaking .pill-dot {
     background: var(--accent-emerald);
-    box-shadow: 0 0 8px var(--accent-emerald);
   }
 
   .speech-pill.mode-muted,
@@ -1011,7 +1129,6 @@
     background: var(--accent-rose-soft);
     border-color: var(--accent-rose-border);
     color: var(--accent-rose-ink);
-    box-shadow: var(--shadow-glow-rose);
   }
 
   .mute-mic-btn:disabled {
@@ -1019,7 +1136,168 @@
     cursor: not-allowed;
   }
 
-  /* Hero App-to-Mic Deck */
+  /* Signal Quality Rail & Creamy Audio Guide */
+  .signal-quality-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 11px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .quality-bar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .quality-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+    flex: 1 1 320px;
+  }
+
+  .quality-led {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .quality-led.ok {
+    background: var(--accent-emerald);
+  }
+
+  .quality-led.warn {
+    background: var(--accent-amber);
+  }
+
+  .quality-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid var(--border-subtle);
+    white-space: nowrap;
+  }
+
+  .quality-pill.ok {
+    background: var(--accent-emerald-soft);
+    border-color: var(--accent-emerald-border);
+    color: var(--accent-emerald-ink);
+  }
+
+  .quality-pill.warn {
+    background: var(--accent-amber-soft);
+    border-color: var(--accent-amber-border);
+    color: var(--accent-amber-ink);
+  }
+
+  .quality-note {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+
+  .quality-note.warn-copy {
+    color: var(--accent-amber-ink);
+  }
+
+  .guide-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-well);
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition:
+      color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out);
+  }
+
+  .guide-toggle-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+    background: var(--bg-elevated);
+  }
+
+  .guide-chevron {
+    display: inline-flex;
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+
+  .guide-chevron.open {
+    transform: rotate(180deg);
+  }
+
+  .creamy-guide-drawer {
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    background: var(--bg-well);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .guide-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 14px;
+  }
+
+  .guide-item {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .guide-item-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-primary);
+  }
+
+  .guide-item p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+
+  .guide-item strong {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .inline-code {
+    padding: 1px 5px;
+    border-radius: var(--radius-xs);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    color: var(--accent-emerald-ink);
+    font-size: 11px;
+  }
+
+  /* Flat Machined App-to-Mic Workspace Section */
+  .deck-section {
+    display: flex;
+    flex-direction: column;
+    padding-top: 4px;
+  }
+
   .deck-shell {
     display: flex;
     flex-direction: column;
@@ -1032,6 +1310,8 @@
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-subtle);
   }
 
   .deck-title-group {
@@ -1057,7 +1337,6 @@
     background: var(--accent-emerald-soft);
     border: 1px solid var(--accent-emerald-border);
     color: var(--accent-emerald-ink);
-    box-shadow: 0 0 14px -4px rgba(16, 185, 129, 0.5);
   }
 
   .clip-pill {
@@ -1079,13 +1358,11 @@
     height: 6px;
     border-radius: 50%;
     background: var(--accent-emerald);
-    box-shadow: 0 0 8px var(--accent-emerald);
     animation: banix-pulse 1.8s ease-in-out infinite;
   }
 
   .btn-pulse-dot {
     background: var(--accent-emerald-contrast);
-    box-shadow: 0 0 6px rgba(255, 255, 255, 0.7);
   }
 
   @keyframes banix-pulse {
@@ -1129,7 +1406,6 @@
     background: var(--accent-rose);
     border-color: var(--accent-rose);
     color: var(--accent-rose-contrast);
-    box-shadow: var(--shadow-glow-rose);
   }
 
   .kill-all-btn.armed:hover:not(:disabled) {
@@ -1148,9 +1424,9 @@
     align-items: center;
     gap: 16px;
     flex-wrap: wrap;
-    padding: 11px 14px;
-    border-radius: var(--radius-md);
-    background: var(--bg-well);
+    padding: 12px 16px;
+    border-radius: var(--radius-lg);
+    background: var(--bg-panel);
     border: 1px solid var(--border-subtle);
   }
 
@@ -1235,11 +1511,11 @@
     padding: 0 2px;
   }
 
-  /* Running Apps Grid */
+  /* Running Apps Fluid Grid */
   .apps-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 14px;
   }
 
   .app-card {
@@ -1375,7 +1651,6 @@
     background: var(--accent-emerald);
     border-color: var(--accent-emerald);
     color: var(--accent-emerald-contrast);
-    box-shadow: 0 0 16px -4px rgba(16, 185, 129, 0.65);
   }
 
   .send-mic-btn.live:hover:not(:disabled) {

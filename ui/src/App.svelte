@@ -86,6 +86,7 @@
   let micRecheckTimer: ReturnType<typeof setInterval> | null = null;
   let mockPollTimer: ReturnType<typeof setInterval> | null = null;
   let theme: 'dark' | 'light' = 'dark';
+  let isFullscreen = false;
   let wizardOpen = false;
   let wizardStep = 1;
   let diagOpen = false;
@@ -127,6 +128,7 @@
   let unlistenReady: (() => void) | null = null;
   let unlistenHotkey: (() => void) | null = null;
   let focusHandler: (() => void) | null = null;
+  let keydownHandler: ((e: KeyboardEvent) => void) | null = null;
   let refreshTimer: ReturnType<typeof setInterval> | null = null;
   let refreshing = false;
 
@@ -365,6 +367,16 @@
 
   function toggleTheme() {
     applyTheme(theme === 'dark' ? 'light' : 'dark');
+  }
+
+  async function toggleFullscreen() {
+    if (!transport.toggleFullscreen) return;
+    try {
+      const next = await transport.toggleFullscreen();
+      isFullscreen = Boolean(next);
+    } catch {
+      // Ignore fullscreen toggle errors in non-desktop environments
+    }
   }
 
   async function copyCableName(name = cableOutputName) {
@@ -699,6 +711,14 @@
       keepRunning = await transport.getKeepRunning();
     }
 
+    if (transport.isFullscreen) {
+      try {
+        isFullscreen = Boolean(await transport.isFullscreen());
+      } catch {
+        isFullscreen = false;
+      }
+    }
+
     if (typeof localStorage !== 'undefined') {
       try {
         const savedTheme = localStorage.getItem('banix.theme');
@@ -771,8 +791,15 @@
         void transport.sendCommand('RecheckMic').then(() => refreshState());
       }
     };
+    keydownHandler = (e: KeyboardEvent) => {
+      if (e.key === 'F11') {
+        e.preventDefault();
+        void toggleFullscreen();
+      }
+    };
     if (typeof window !== 'undefined') {
       window.addEventListener('focus', focusHandler);
+      window.addEventListener('keydown', keydownHandler);
     }
 
     micRecheckTimer = setInterval(() => {
@@ -794,6 +821,9 @@
     if (unlistenHotkey) unlistenHotkey();
     if (focusHandler && typeof window !== 'undefined') {
       window.removeEventListener('focus', focusHandler);
+    }
+    if (keydownHandler && typeof window !== 'undefined') {
+      window.removeEventListener('keydown', keydownHandler);
     }
     if (refreshTimer) clearInterval(refreshTimer);
     if (micRecheckTimer) clearInterval(micRecheckTimer);
@@ -1400,6 +1430,18 @@
       <button
         type="button"
         class="top-btn icon-only"
+        aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+        aria-pressed={isFullscreen}
+        data-testid="fullscreen-toggle-btn"
+        title={isFullscreen ? 'Exit fullscreen (F11)' : 'Fullscreen (F11)'}
+        on:click={toggleFullscreen}
+      >
+        <Icon name={isFullscreen ? 'minimize' : 'maximize'} size={14} />
+      </button>
+
+      <button
+        type="button"
+        class="top-btn icon-only"
         aria-label="Diagnostics"
         data-testid="diagnostics-btn"
         title="Diagnostics & engine health"
@@ -1410,6 +1452,7 @@
     </div>
   </header>
 
+  <div class="console-body">
   {#if !connected}
     <section class="state-card" data-testid="offline-panel">
       <div class="state-head">
@@ -1809,6 +1852,7 @@
       </section>
     {/if}
   {/if}
+  </div>
 
   {#if diagOpen}
     <div class="diag-backdrop" role="dialog" aria-modal="true" aria-label="Banix Diagnostics">
@@ -1875,64 +1919,78 @@
   .console {
     position: relative;
     z-index: 1;
-    max-width: 1480px;
-    margin: 0 auto;
-    padding: 12px 16px 20px;
+    width: 100%;
+    height: 100vh;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    min-height: 100vh;
+    overflow: hidden;
+    background: var(--bg-canvas);
+    min-width: 0;
+  }
+
+  .console-body {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 20px 24px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
     width: 100%;
     min-width: 0;
   }
 
   /* =========================================================================
-   * Topbar — Crisp 21st.dev Studio Shell (zero overflow at 1024px & 1280px)
+   * Topbar — Pinned Edge-to-Edge Hardware Transport Bar
    * ========================================================================= */
   .topbar {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 8px 12px;
+    gap: 12px;
+    padding: 9px 20px;
     background: var(--bg-panel);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-card);
+    border-bottom: 1px solid var(--border-subtle);
+    box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.2);
     min-width: 0;
+    width: 100%;
   }
 
   .brand-group {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 9px;
     min-width: 0;
     flex-shrink: 1;
   }
 
   .logo-mark {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
     display: grid;
     place-items: center;
     flex-shrink: 0;
     overflow: hidden;
-    filter: drop-shadow(0 2px 8px rgba(99, 102, 241, 0.35));
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-well);
   }
 
   .logo-img {
-    width: 30px;
-    height: 30px;
+    width: 26px;
+    height: 26px;
     display: block;
     object-fit: contain;
   }
 
   h1 {
     margin: 0;
-    font-size: 15px;
+    font-family: var(--font-display);
+    font-size: 16px;
     font-weight: 700;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
     color: var(--text-primary);
     flex-shrink: 0;
   }
@@ -1968,7 +2026,6 @@
 
   .status-pill.online .status-dot {
     background: var(--accent-emerald);
-    box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
   }
 
   .status-pill.standby {
@@ -2046,15 +2103,15 @@
     gap: 5px;
     height: 30px;
     padding: 0 10px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border-subtle);
-    background: var(--bg-card);
+    background: var(--bg-elevated);
     color: var(--text-primary);
     font-size: 11.5px;
     font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    box-shadow: inset 0 1px 0 var(--border-specular);
     transition:
       background-color var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out),
@@ -2097,8 +2154,11 @@
 
   @media (max-width: 1080px) {
     .topbar {
-      padding: 7px 10px;
+      padding: 8px 14px;
       gap: 8px;
+    }
+    .console-body {
+      padding: 14px 16px 24px;
     }
     .cable-pill {
       padding: 3px 7px;
@@ -2117,6 +2177,13 @@
     .nav-center {
       order: 3;
       width: 100%;
+    }
+  }
+
+  @media (min-width: 1680px) {
+    .console-body {
+      padding: 24px 32px 36px;
+      gap: 20px;
     }
   }
 
@@ -2183,32 +2250,43 @@
 
   .xrun-dot.warn {
     background: var(--accent-amber);
-    box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
   }
 
   .workspace-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.85fr) minmax(308px, 1fr);
-    gap: 12px;
+    grid-template-columns: minmax(0, 1.85fr) minmax(340px, 1fr);
+    gap: 16px;
     align-items: start;
+    width: 100%;
+  }
+
+  @media (min-width: 1680px) {
+    .workspace-grid {
+      grid-template-columns: minmax(0, 2.05fr) minmax(420px, 1fr);
+      gap: 20px;
+    }
   }
 
   .left-pane,
   .right-pane {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
     min-width: 0;
   }
 
   .strips-row {
     display: flex;
-    gap: 7px;
+    gap: 8px;
     overflow-x: auto;
-    padding: 10px;
+    padding: 12px;
     background: var(--bg-panel);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-panel);
+  }
+
+  .strips-row > :global(*) {
+    flex: 1 0 118px;
   }
 
   @media (max-width: 1140px) {
@@ -2340,9 +2418,10 @@
 
   .state-card h2 {
     margin: 0;
-    font-size: 16.5px;
-    font-weight: 600;
-    letter-spacing: -0.015em;
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     color: var(--text-primary);
   }
 
@@ -2467,8 +2546,10 @@
 
   .diag-head h2 {
     margin: 0;
-    font-size: 15px;
-    font-weight: 600;
+    font-family: var(--font-display);
+    font-size: 15.5px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
   }
 
   .diag-pre {

@@ -87,7 +87,9 @@ std::size_t SoxrResampler::processFromRing(rt::SpscFrameRing& ring, float* out,
   }
 
   const double clampedDrift = std::clamp(driftFactor, minDrift_, maxDrift_);
-  const double ioRatio = nominalRatio_ * clampedDrift;
+  const bool unityLocked =
+      (std::abs(inRate_ - outRate_) < 0.5 && std::abs(clampedDrift - 1.0) < 1e-7);
+  const double ioRatio = unityLocked ? 1.0 : (nominalRatio_ * clampedDrift);
 
   std::size_t totalOut = 0;
   std::size_t realOut = 0;

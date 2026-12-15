@@ -310,7 +310,8 @@ PeakLimiter::PeakLimiter(double sampleRate, std::uint32_t channels)
 void PeakLimiter::setParams(const LimiterParams& p) noexcept {
   params_ = p;
   ceilingLin_ = std::clamp(dbToLin(p.ceilingDb), 0.05f, 1.0f);
-  releaseCoef_ = timeMsToCoef(p.releaseMs, sampleRate_);
+  // Smooth 70 ms minimum release prevents pumping/roughness on music & speech peaks.
+  releaseCoef_ = timeMsToCoef(std::max(p.releaseMs, 70.0f), sampleRate_);
 }
 
 void PeakLimiter::reset() noexcept { gain_ = 1.0f; }
@@ -320,21 +321,37 @@ void PeakLimiter::process(float* interleaved, std::size_t frames) noexcept {
     return;
   }
 
+  // Creamy 2.5 dB C2-continuous soft-knee starting at ceiling - 2.5 dB paired with a
+  // 70 ms smooth-release peak envelope limiter for over-ceiling surges (strictly <= ceilingLin_).
+  constexpr float kSoftKneeStartRatio = 0.7498942f;  // 10^(-2.5 / 20)
+  const float kneeLin = ceilingLin_ * kSoftKneeStartRatio;
+  const float headroom = std::max(1e-5f, ceilingLin_ - kneeLin);
+
   for (std::size_t f = 0; f < frames; ++f) {
     float peak = 0.0f;
     for (std::uint32_t c = 0; c < channels_; ++c) {
       peak = std::max(peak, std::abs(interleaved[f * channels_ + c]));
     }
+
     const float targetGain = (peak > ceilingLin_) ? (ceilingLin_ / peak) : 1.0f;
     if (targetGain < gain_) {
-      gain_ = targetGain;  // Instant attack to enforce ceiling
+      gain_ = targetGain;  // Instant attack prevents over-ceiling clipping
     } else {
       gain_ = releaseCoef_ * gain_ + (1.0f - releaseCoef_) * targetGain;
     }
 
+    // Stereo-linked 2.5 dB soft-knee shaping smoothly approaches ceilingLin_ without pumping.
+    const float postEnvPeak = peak * gain_;
+    float totalGain = gain_;
+    if (postEnvPeak > kneeLin) {
+      const float over = postEnvPeak - kneeLin;
+      const float shapedPeak = kneeLin + headroom * std::tanh(over / headroom);
+      totalGain = gain_ * (shapedPeak / postEnvPeak);
+    }
+
     for (std::uint32_t c = 0; c < channels_; ++c) {
       interleaved[f * channels_ + c] =
-          std::clamp(interleaved[f * channels_ + c] * gain_, -ceilingLin_, ceilingLin_);
+          std::clamp(interleaved[f * channels_ + c] * totalGain, -ceilingLin_, ceilingLin_);
     }
   }
 }

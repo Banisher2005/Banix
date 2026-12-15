@@ -108,7 +108,6 @@
 
   .voice-meter-bar.speaking {
     border-color: var(--accent-emerald-border);
-    box-shadow: inset 0 0 22px -12px rgba(16, 185, 129, 0.35);
   }
 
   .voice-meter-bar.muted {
@@ -182,8 +181,7 @@
   }
 
   .voice-meter-bar.speaking .rms-fill {
-    background: linear-gradient(90deg, var(--accent-emerald), var(--accent-emerald-ink));
-    box-shadow: 0 0 8px rgba(16, 185, 129, 0.55);
+    background: var(--accent-emerald);
   }
 
   .voice-meter-bar.muted .rms-fill {

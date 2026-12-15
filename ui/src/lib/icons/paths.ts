@@ -38,7 +38,10 @@ export type IconName =
   | 'alert-triangle'
   | 'arrow-up-right'
   | 'moon'
-  | 'sun';
+  | 'sun'
+  | 'maximize'
+  | 'minimize'
+  | 'chevron-down';
 
 export interface IconShape {
   paths: readonly string[];
@@ -301,5 +304,24 @@ export const ICONS: Record<IconName, IconShape> = {
       'M4.9 19.1l1.4-1.4',
       'M17.7 6.3l1.4-1.4',
     ],
+  },
+  maximize: {
+    paths: [
+      'M8 3.5H4.5a1 1 0 0 0-1 1V8',
+      'M16 3.5h3.5a1 1 0 0 1 1 1V8',
+      'M20.5 16v3.5a1 1 0 0 1-1 1H16',
+      'M3.5 16v3.5a1 1 0 0 0 1 1H8',
+    ],
+  },
+  minimize: {
+    paths: [
+      'M3.5 8.5H8a.5.5 0 0 0 .5-.5V3.5',
+      'M20.5 8.5H16a.5.5 0 0 1-.5-.5V3.5',
+      'M15.5 20.5V16a.5.5 0 0 1 .5-.5h4.5',
+      'M8.5 20.5V16a.5.5 0 0 0-.5-.5H3.5',
+    ],
+  },
+  'chevron-down': {
+    paths: ['M6 9l6 6 6-6'],
   },
 };

@@ -232,6 +232,8 @@ export interface BanixIpcTransport {
   openExternalUrl?(url: string): Promise<void>;
   getKeepRunning?(): Promise<boolean>;
   setKeepRunning?(enabled: boolean): Promise<void>;
+  toggleFullscreen?(): Promise<boolean>;
+  isFullscreen?(): Promise<boolean>;
   quitApp?(): Promise<void>;
 }
 
@@ -323,6 +325,16 @@ export const tauriTransport: BanixIpcTransport = {
     if (!isTauri()) return;
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('set_keep_running', { enabled });
+  },
+  async toggleFullscreen() {
+    if (!isTauri()) return false;
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<boolean>('toggle_fullscreen');
+  },
+  async isFullscreen() {
+    if (!isTauri()) return false;
+    const { invoke } = await import('@tauri-apps/api/core');
+    return await invoke<boolean>('is_fullscreen');
   },
   async quitApp() {
     if (!isTauri()) return;

@@ -180,12 +180,12 @@
 </script>
 
 <div class="outputs-hub" data-testid="outputs-hub">
-  <!-- Top Master Control Bar -->
-  <SpotlightCard active={activeCount > 0} accent="indigo" padding="md" testId="outputs-master-card">
+  <!-- Flat Machined Master Section Header -->
+  <section class="master-section" class:active={activeCount > 0} data-testid="outputs-master-card">
     <div class="master-bar">
       <div class="master-info">
         <div class="master-title-row">
-          <div class="title-icon-well">
+          <div class="title-icon-well" class:live={activeCount > 0}>
             <Icon name="layers" size={18} />
           </div>
           <div class="title-text">
@@ -253,7 +253,7 @@
         </div>
       </div>
     </div>
-  </SpotlightCard>
+  </section>
 
   <!-- Physical Playback Devices Bento Grid -->
   {#if physicalDevices.length === 0 && unpluggedBuses.length === 0}
@@ -582,12 +582,12 @@
     </div>
   {/if}
 
-  <!-- Compact Bottom Virtual Mic Status Bar -->
-  <SpotlightCard
-    active={cableReady}
-    accent={cableReady ? 'emerald' : 'amber'}
-    padding="sm"
-    testId="virtual-mic-bar"
+  <!-- Compact Bottom Machined Virtual Mic Status Rail -->
+  <section
+    class="cable-rail"
+    class:ready={cableReady}
+    class:missing={!cableReady}
+    data-testid="virtual-mic-bar"
   >
     <div class="cable-bar">
       <div class="cable-status">
@@ -640,19 +640,24 @@
         </button>
       </div>
     </div>
-  </SpotlightCard>
+  </section>
 </div>
 
 <style>
   .outputs-hub {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 18px;
     width: 100%;
     min-width: 0;
   }
 
-  /* Master Control Bar */
+  /* Flat Machined Master Header */
+  .master-section {
+    padding: 0 2px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
   .master-bar {
     display: flex;
     align-items: center;
@@ -662,7 +667,7 @@
   }
 
   .master-info {
-    flex: 1 1 280px;
+    flex: 1 1 300px;
     min-width: 0;
   }
 
@@ -676,13 +681,23 @@
     width: 38px;
     height: 38px;
     border-radius: var(--radius-md);
-    background: var(--accent-indigo-soft);
-    border: 1px solid var(--accent-indigo-border);
-    color: var(--accent-indigo-ink);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
+
+  .title-icon-well.live {
+    background: var(--accent-indigo-soft);
+    border-color: var(--accent-indigo-border);
+    color: var(--accent-indigo-ink);
   }
 
   .title-text {
@@ -698,14 +713,15 @@
 
   h1 {
     margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-    letter-spacing: -0.015em;
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     color: var(--text-primary);
   }
 
   .subtitle {
-    margin: 3px 0 0;
+    margin: 4px 0 0;
     font-size: 12.5px;
     color: var(--text-secondary);
   }
@@ -728,7 +744,6 @@
     background: var(--accent-indigo-soft);
     border-color: var(--accent-indigo-border);
     color: var(--accent-indigo-ink);
-    box-shadow: 0 0 14px -4px rgba(99, 102, 241, 0.5);
   }
 
   .live-dot {
@@ -740,7 +755,6 @@
 
   .active-pill.live .live-dot {
     background: var(--accent-indigo);
-    box-shadow: 0 0 8px var(--accent-indigo);
   }
 
   .master-controls {
@@ -753,9 +767,9 @@
   }
 
   .master-slider-wrap {
-    flex: 1 1 190px;
-    max-width: 260px;
-    min-width: 150px;
+    flex: 1 1 200px;
+    max-width: 280px;
+    min-width: 160px;
   }
 
   .master-buttons {
@@ -765,10 +779,10 @@
     flex-shrink: 0;
   }
 
-  /* Bento Grid */
+  /* Fluid Hardware Output Grid */
   .devices-bento {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
     gap: 14px;
     align-items: stretch;
   }
@@ -1156,7 +1170,23 @@
     color: var(--text-secondary);
   }
 
-  /* Bottom Virtual Mic Bar */
+  /* Bottom Machined Virtual Mic Status Rail */
+  .cable-rail {
+    margin-top: auto;
+    padding: 12px 16px;
+    border-radius: var(--radius-lg);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .cable-rail.ready {
+    border-color: var(--accent-emerald-border);
+  }
+
+  .cable-rail.missing {
+    border-color: var(--accent-amber-border);
+  }
+
   .cable-bar {
     display: flex;
     align-items: center;
@@ -1175,8 +1205,8 @@
   }
 
   .cable-dot {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     background: var(--accent-amber);
     flex-shrink: 0;
@@ -1184,7 +1214,6 @@
 
   .cable-dot.ready {
     background: var(--accent-emerald);
-    box-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
   }
 
   .cable-label {
@@ -1226,7 +1255,7 @@
     flex-shrink: 0;
   }
 
-  @media (max-width: 720px) {
+  @media (max-width: 760px) {
     .devices-bento {
       grid-template-columns: 1fr;
     }

@@ -109,4 +109,15 @@ TEST(DriftControllerTest, ClampsAtMaxPpmAndResetsCleanly) {
   EXPECT_DOUBLE_EQ(ctrl.lastDeviationPpm(), 0.0);
 }
 
+TEST(DriftControllerTest, IgnoresNormalWasapiPacketJitterWithoutModulatingRate) {
+  DriftController ctrl(2160.0, 500.0);
+  for (int i = 0; i < 500; ++i) {
+    // Alternating +/-14% packet cadence jitter (10-20 ms WASAPI burstiness) with zero mean skew
+    const double fill = (i % 2 == 0) ? (2160.0 * 1.14) : (2160.0 * 0.86);
+    const double r = ctrl.update(fill);
+    EXPECT_DOUBLE_EQ(r, 1.0);
+    EXPECT_DOUBLE_EQ(ctrl.lastDeviationPpm(), 0.0);
+  }
+}
+
 }  // namespace

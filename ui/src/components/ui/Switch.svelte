@@ -52,7 +52,6 @@
 
   .switch-track {
     --sw-accent: var(--accent-indigo);
-    --sw-glow: rgba(99, 102, 241, 0.36);
 
     position: relative;
     display: inline-flex;
@@ -65,28 +64,23 @@
     flex-shrink: 0;
     transition:
       background-color var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
+      border-color var(--dur-fast) var(--ease-out);
   }
 
   .switch-track.accent-indigo {
     --sw-accent: var(--accent-indigo);
-    --sw-glow: rgba(99, 102, 241, 0.38);
   }
 
   .switch-track.accent-emerald {
     --sw-accent: var(--accent-emerald);
-    --sw-glow: rgba(16, 185, 129, 0.36);
   }
 
   .switch-track.accent-amber {
     --sw-accent: var(--accent-amber);
-    --sw-glow: rgba(245, 158, 11, 0.36);
   }
 
   .switch-track.accent-rose {
     --sw-accent: var(--accent-rose);
-    --sw-glow: rgba(244, 63, 94, 0.38);
   }
 
   .switch-track.size-sm {
@@ -106,7 +100,6 @@
   .switch-track.checked {
     background: var(--sw-accent);
     border-color: var(--sw-accent);
-    box-shadow: 0 0 14px -2px var(--sw-glow);
   }
 
   .switch-track:disabled {
