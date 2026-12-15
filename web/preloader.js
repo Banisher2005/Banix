@@ -2,9 +2,10 @@
   'use strict';
 
   const overlay = document.getElementById('banix-preloader');
-  const scopeCanvas = document.getElementById('preloader-scope');
+  const eqContainer = document.getElementById('preloader-eq');
   const pctEl = document.getElementById('preloader-pct');
   const statusEl = document.getElementById('preloader-status');
+  const progressFill = document.getElementById('preloader-progress-fill');
 
   const REDUCED_MOTION =
     typeof window !== 'undefined' &&
@@ -29,8 +30,42 @@
 
   document.documentElement.classList.add('is-preloading');
 
-  const MIN_MS = 760;
-  const MAX_MS = 2000;
+  // Build 24 luminous equalizer bars transitioning Indigo (#6366f1) -> Cyan (#38bdf8) -> Emerald (#10b981)
+  const BAR_COUNT = 24;
+  const bars = [];
+  if (eqContainer) {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < BAR_COUNT; i++) {
+      const t = i / (BAR_COUNT - 1);
+      // Smooth piecewise RGB interpolation matching Banix squircle icon
+      let r;
+      let g;
+      let b;
+      if (t < 0.5) {
+        const k = t * 2;
+        r = Math.round(99 + (56 - 99) * k);
+        g = Math.round(102 + (189 - 102) * k);
+        b = Math.round(241 + (248 - 241) * k);
+      } else {
+        const k = (t - 0.5) * 2;
+        r = Math.round(56 + (16 - 56) * k);
+        g = Math.round(189 + (185 - 189) * k);
+        b = Math.round(248 + (129 - 248) * k);
+      }
+
+      const bar = document.createElement('span');
+      bar.className = 'preloader-eq-bar';
+      bar.style.setProperty('--bar-color', `rgb(${r}, ${g}, ${b})`);
+      bar.style.setProperty('--bar-glow', `rgba(${r}, ${g}, ${b}, 0.55)`);
+      frag.appendChild(bar);
+      bars.push(bar);
+    }
+    eqContainer.innerHTML = '';
+    eqContainer.appendChild(frag);
+  }
+
+  const MIN_MS = 820;
+  const MAX_MS = 2200;
   const startTime = performance.now();
 
   let bgDone = false;
@@ -38,7 +73,6 @@
   let finishing = false;
   let rafId = 0;
 
-  // Wait on background canvas readiness and webfont readiness
   const bgPromise = window.BanixBgReady instanceof Promise ? window.BanixBgReady : Promise.resolve();
   bgPromise.then(() => {
     bgDone = true;
@@ -52,72 +86,31 @@
     fontsDone = true;
   }
 
-  // Setup crisp HiDPI oscilloscope calibration canvas
-  const ctx = scopeCanvas && scopeCanvas.getContext ? scopeCanvas.getContext('2d') : null;
-  let sw = 240;
-  let sh = 56;
-  if (ctx && scopeCanvas) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    sw = scopeCanvas.clientWidth || 240;
-    sh = scopeCanvas.clientHeight || 56;
-    scopeCanvas.width = Math.round(sw * dpr);
-    scopeCanvas.height = Math.round(sh * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
+  function updateEqualizer(progress, elapsedSec, locked) {
+    if (!bars.length) return;
+    for (let i = 0; i < BAR_COUNT; i++) {
+      const u = i / (BAR_COUNT - 1);
+      // Bell-shaped harmonic envelope so center bars feel energetic and edges taper gracefully
+      const arch = Math.sin(u * Math.PI);
+      const env = 0.28 + 0.72 * Math.pow(arch, 0.75);
 
-  function drawCalibrationScope(progress, elapsedSec) {
-    if (!ctx) return;
+      let h;
+      if (locked) {
+        // Balanced studio lock-in chord shape
+        h = 0.34 + 0.58 * env * (0.78 + 0.22 * Math.cos((u - 0.5) * Math.PI * 3));
+      } else {
+        const wave1 = Math.sin(u * Math.PI * 3.4 - elapsedSec * 6.8);
+        const wave2 = Math.sin(u * Math.PI * 6.2 + elapsedSec * 4.4);
+        const wave3 = Math.cos(u * Math.PI * 1.8 - elapsedSec * 2.9);
+        const combined = 0.52 + 0.28 * wave1 + 0.14 * wave2 + 0.06 * wave3;
+        const energyRamp = 0.4 + 0.6 * Math.min(1, progress * 1.15);
+        h = Math.max(0.14, Math.min(1, combined * env * energyRamp + 0.1));
+      }
 
-    ctx.fillStyle = '#090a0d';
-    ctx.fillRect(0, 0, sw, sh);
-
-    const midY = sh / 2;
-
-    // Fine zero-axis reticle & quarter ticks
-    ctx.strokeStyle = '#262932';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, Math.round(midY) + 0.5);
-    ctx.lineTo(sw, Math.round(midY) + 0.5);
-    for (let i = 1; i < 4; i++) {
-      const tx = Math.round((sw / 4) * i) + 0.5;
-      ctx.moveTo(tx, midY - 4);
-      ctx.lineTo(tx, midY + 4);
+      const bar = bars[i];
+      bar.style.transform = `scaleY(${h.toFixed(3)})`;
+      bar.style.opacity = (0.45 + h * 0.55).toFixed(3);
     }
-    ctx.stroke();
-
-    // As progress goes 0 -> 1, two out-of-phase traces converge into clean phase lock
-    const phaseGap = (1 - progress) * 2.15;
-    const amp = 15 * (0.45 + 0.55 * Math.sin(Math.min(1, progress) * Math.PI * 0.5));
-    const samples = 120;
-
-    // Secondary trace (converging)
-    ctx.strokeStyle = 'rgba(152, 157, 168, 0.55)';
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    for (let i = 0; i <= samples; i++) {
-      const u = i / samples;
-      const x = u * sw;
-      const windowEnv = Math.sin(u * Math.PI);
-      const y = midY + Math.sin(u * Math.PI * 4 - elapsedSec * 7.5 + phaseGap) * amp * windowEnv;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-
-    // Primary trace (signal vermilion locking to warm green/white at 100%)
-    ctx.strokeStyle = progress >= 0.99 ? '#22c57e' : '#e85d2a';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    for (let i = 0; i <= samples; i++) {
-      const u = i / samples;
-      const x = u * sw;
-      const windowEnv = Math.sin(u * Math.PI);
-      const y = midY + Math.sin(u * Math.PI * 4 - elapsedSec * 7.5) * amp * windowEnv;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
   }
 
   function finishPreloader() {
@@ -126,8 +119,10 @@
     cancelAnimationFrame(rafId);
 
     if (pctEl) pctEl.textContent = '100%';
-    if (statusEl) statusEl.textContent = '48.0 kHz clock locked';
-    drawCalibrationScope(1, (performance.now() - startTime) * 0.001);
+    if (statusEl) statusEl.textContent = 'Console ready';
+    if (progressFill) progressFill.style.transform = 'scaleX(1)';
+    overlay.classList.add('is-locked');
+    updateEqualizer(1, (performance.now() - startTime) * 0.001, true);
 
     setTimeout(() => {
       document.documentElement.classList.remove('is-preloading');
@@ -138,32 +133,41 @@
 
       setTimeout(() => {
         if (overlay.parentNode) overlay.remove();
-      }, 480);
-    }, 110);
+      }, 620);
+    }, 150);
   }
 
   function tick(now) {
     if (finishing) return;
     const elapsed = now - startTime;
     const elapsedSec = elapsed * 0.001;
-
     const ready = bgDone && fontsDone;
+
     let progress;
     if (ready) {
-      progress = Math.min(1, elapsed / MIN_MS);
+      const linear = Math.min(1, elapsed / MIN_MS);
+      // Smooth ease-out cubic progression
+      progress = 1 - Math.pow(1 - linear, 2.2);
     } else {
-      // Smoothly approach 88% while waiting on assets/fonts
-      const raw = elapsed / MAX_MS;
-      progress = Math.min(0.88, 1 - Math.pow(1 - Math.min(1, raw), 2.2));
+      const raw = Math.min(1, elapsed / MAX_MS);
+      progress = Math.min(0.88, 1 - Math.pow(1 - raw, 2.1));
     }
 
     const pct = Math.min(99, Math.floor(progress * 100));
     if (pctEl) pctEl.textContent = `${String(pct).padStart(2, '0')}%`;
+    if (progressFill) progressFill.style.transform = `scaleX(${Math.max(0.04, progress).toFixed(3)})`;
+
     if (statusEl) {
-      statusEl.textContent = progress > 0.65 ? 'Syncing audio canvas' : 'Calibrating 48.0 kHz deck';
+      if (progress < 0.4) {
+        statusEl.textContent = 'Warming WebGL shader';
+      } else if (progress < 0.86) {
+        statusEl.textContent = 'Locking 48.0 kHz clock';
+      } else {
+        statusEl.textContent = 'Console ready';
+      }
     }
 
-    drawCalibrationScope(progress, elapsedSec);
+    updateEqualizer(progress, elapsedSec, false);
 
     if ((ready && elapsed >= MIN_MS) || elapsed >= MAX_MS) {
       finishPreloader();

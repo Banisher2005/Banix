@@ -8,6 +8,25 @@
     typeof window !== 'undefined' &&
     window.matchMedia &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const COARSE_POINTER =
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(pointer: coarse)').matches;
+
+  function pulseShader(amount = 0.55) {
+    if (window.BanixAudioBus) {
+      window.BanixAudioBus.boost = Math.min(1.2, Math.max(window.BanixAudioBus.boost || 0, amount));
+    }
+  }
+
+  function syncRangeFill(input) {
+    if (!input) return;
+    const min = Number(input.min || 0);
+    const max = Number(input.max || 100);
+    const val = Number(input.value || 0);
+    const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+    input.style.setProperty('--range-pct', `${Math.max(0, Math.min(100, pct)).toFixed(2)}%`);
+  }
 
   // =========================================================================
   // SIMULATOR STATE
@@ -51,7 +70,7 @@
   };
 
   // =========================================================================
-  // REAL WEB AUDIO API DEMO SYNTHESIZER (Muted until user clicks "Listen")
+  // REAL WEB AUDIO API DEMO SYNTHESIZER (Muted until user clicks "Listen to demo")
   // =========================================================================
   class BanixDemoAudio {
     constructor() {
@@ -60,7 +79,6 @@
       this.stepTimer = null;
       this.stepIndex = 0;
 
-      // Audio graph nodes
       this.musicBus = null;
       this.btDelay = null;
       this.btGain = null;
@@ -79,16 +97,16 @@
       this.ctx = new AudioCtx();
 
       this.musicBus = this.ctx.createGain();
-      this.musicBus.gain.value = 0.6;
+      this.musicBus.gain.value = 0.62;
 
       this.duckGain = this.ctx.createGain();
       this.duckGain.gain.value = 1.0;
 
-      // Dual-path output delay demo (Bluetooth fixed 160 ms vs Wired variable 0-500 ms)
+      // Dual-tap delay demo: Bluetooth fixed 160 ms vs Wired variable 0-500 ms
       this.btDelay = this.ctx.createDelay(0.6);
       this.btDelay.delayTime.value = BT_LATENCY_MS / 1000;
       this.btGain = this.ctx.createGain();
-      this.btGain.gain.value = 0.5;
+      this.btGain.gain.value = 0.52;
 
       this.wiredDelay = this.ctx.createDelay(0.6);
       this.wiredDelay.delayTime.value = state.syncDelayMs / 1000;
@@ -101,10 +119,10 @@
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = 0.28;
 
-      // Warm studio low-pass filter for pleasant lo-fi Rhodes timbre
+      // Warm studio low-pass filter for pleasant Rhodes-like timbre
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = 1650;
+      filter.frequency.value = 1750;
       filter.Q.value = 0.7;
 
       this.musicBus.connect(filter);
@@ -153,7 +171,7 @@
       if (!this.isRunning || !this.ctx) return;
       const now = this.ctx.currentTime;
 
-      // Warm lo-fi 4-chord loop: Fmaj7 -> Em7 -> Dm7 -> Cmaj7
+      // Warm lo-fi 4-chord progression: Fmaj7 -> Em7 -> Dm7 -> Cmaj7
       const chords = [
         [174.61, 220.0, 261.63, 329.63],
         [164.81, 196.0, 246.94, 293.66],
@@ -164,8 +182,8 @@
       const beat = this.stepIndex % 8;
       const chord = chords[Math.floor(beat / 2) % chords.length];
 
-      // Soft chord stab on even beats
       if (beat % 2 === 0) {
+        pulseShader(0.45);
         chord.forEach((freq, i) => {
           const osc = this.ctx.createOscillator();
           const g = this.ctx.createGain();
@@ -183,7 +201,7 @@
         });
       }
 
-      // Soft muted woodblock / kick pulse so Bluetooth vs Wired sync delay is super clear to hear!
+      // Crisp kick/percussion pulse so Bluetooth vs Wired sync delay alignment is immediately audible
       const percOsc = this.ctx.createOscillator();
       const percGain = this.ctx.createGain();
       percOsc.type = 'sine';
@@ -200,7 +218,7 @@
       percOsc.start(now);
       percOsc.stop(now + 0.16);
 
-      // Gentle simulated voice cadence pulse when talking in Scenario 2
+      // Simulated voice cadence pulse when talking in Scenario 2
       if (state.scenario === 'mic-apps' && state.talking && !state.micMuted) {
         const vOsc = this.ctx.createOscillator();
         const vFilter = this.ctx.createBiquadFilter();
@@ -238,7 +256,6 @@
         const btDev = state.devices['nord-buds'];
         const btLevel = btDev.on && !btDev.muted ? (btDev.vol / 100) * 0.65 : 0;
 
-        // Combine wired devices for the delayed branch
         let wiredSum = 0;
         ['desk-speakers', 'hyperx-cloud', 'lg-hdmi'].forEach((id) => {
           const d = state.devices[id];
@@ -257,14 +274,12 @@
         this.voiceGain.gain.setTargetAtTime(0.0, now, 0.04);
         this.masterGain.gain.setTargetAtTime(masterScale * 0.36, now, 0.04);
       } else if (state.scenario === 'mic-apps') {
-        // Compute live app send level
         let appLevel = 0;
         Object.values(state.apps).forEach((app) => {
           if (app.live) appLevel += (app.vol / 100) * 0.55;
         });
         appLevel = Math.min(0.9, appLevel);
 
-        // Apply real Auto-Duck reduction in dB when user simulates talking
         let duckScale = 1.0;
         if (state.talking && !state.micMuted && state.autoDuckOn) {
           duckScale = Math.pow(10, state.duckDb / 20);
@@ -278,7 +293,6 @@
         this.voiceGain.gain.setTargetAtTime(state.talking && !state.micMuted ? 0.55 : 0.0, now, 0.04);
         this.masterGain.gain.setTargetAtTime(0.32, now, 0.04);
       } else {
-        // Scenario 3: For Nerds studio mix level
         const anySolo = Object.values(state.channels).some((c) => c.solo);
         let mixSum = 0;
         ['system', 'game', 'media', 'chat'].forEach((k) => {
@@ -334,8 +348,7 @@
     if (!m) return;
 
     const clamped = Math.max(0, Math.min(1, targetLevel));
-    // Fast attack, smooth studio release
-    const rate = clamped > m.current ? 0.42 : 0.16;
+    const rate = clamped > m.current ? 0.44 : 0.16;
     m.current += (clamped - m.current) * rate;
     if (m.current < 0.005) m.current = 0;
 
@@ -346,7 +359,7 @@
         const ratio = (i + 1) / m.count;
         if (ratio > 0.9) {
           seg.className = 'led-seg is-lit-red';
-        } else if (ratio > 0.72) {
+        } else if (ratio > 0.74) {
           seg.className = 'led-seg is-lit-amber';
         } else {
           seg.className = 'led-seg is-lit-green';
@@ -362,7 +375,7 @@
   // =========================================================================
   let phaseScopeCtx = null;
   let scopeW = 420;
-  let scopeH = 76;
+  let scopeH = 78;
 
   function initPhaseScope() {
     const canvas = document.getElementById('phase-scope-canvas');
@@ -372,7 +385,7 @@
     const resizeScope = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       scopeW = canvas.clientWidth || 420;
-      scopeH = canvas.clientHeight || 76;
+      scopeH = canvas.clientHeight || 78;
       canvas.width = Math.max(1, Math.round(scopeW * dpr));
       canvas.height = Math.max(1, Math.round(scopeH * dpr));
       phaseScopeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -386,13 +399,14 @@
     if (!phaseScopeCtx) return;
     const ctx = phaseScopeCtx;
 
-    ctx.fillStyle = '#060709';
+    // Deep obsidian scope backing
+    ctx.fillStyle = '#04060c';
     ctx.fillRect(0, 0, scopeW, scopeH);
 
     const midY = scopeH / 2;
 
-    // Fine reticle
-    ctx.strokeStyle = '#1a1d26';
+    // Subtle calibration reticle
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, Math.round(midY) + 0.5);
@@ -408,14 +422,25 @@
     const absOffset = Math.abs(offsetMs);
     const isAligned = absOffset <= 3;
 
-    // Convert ms offset into visible radians shift across the window
     const phaseShiftRad = (offsetMs / 160) * 2.25;
-    const amp = (scopeH * 0.34) * (0.35 + signalAmp * 0.65);
+    const amp = scopeH * 0.34 * (0.38 + signalAmp * 0.62);
     const samples = 140;
 
-    // Trace 1: Bluetooth Earbuds reference (~160 ms)
-    ctx.strokeStyle = 'rgba(152, 157, 168, 0.72)';
-    ctx.lineWidth = 1.5;
+    // Subtle emerald glow wash when phase-locked at 160 ms
+    if (isAligned) {
+      const lockGrad = ctx.createRadialGradient(scopeW * 0.5, midY, 4, scopeW * 0.5, midY, scopeW * 0.45);
+      lockGrad.addColorStop(0, 'rgba(16, 185, 129, 0.16)');
+      lockGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+      ctx.fillStyle = lockGrad;
+      ctx.fillRect(0, 0, scopeW, scopeH);
+    }
+
+    // Trace 1: Bluetooth Earbuds reference (~160 ms) in Electric Indigo
+    ctx.save();
+    ctx.strokeStyle = isAligned ? 'rgba(99, 102, 241, 0.45)' : 'rgba(99, 102, 241, 0.85)';
+    ctx.shadowColor = 'rgba(99, 102, 241, 0.5)';
+    ctx.shadowBlur = 6;
+    ctx.lineWidth = 1.65;
     ctx.beginPath();
     for (let i = 0; i <= samples; i++) {
       const u = i / samples;
@@ -423,18 +448,21 @@
       const env = Math.sin(u * Math.PI);
       const y =
         midY +
-        (Math.sin(u * Math.PI * 5 - tSec * 4.6) * 0.72 +
-          Math.sin(u * Math.PI * 10 - tSec * 4.6) * 0.28) *
+        (Math.sin(u * Math.PI * 5 - tSec * 4.6) * 0.72 + Math.sin(u * Math.PI * 10 - tSec * 4.6) * 0.28) *
           amp *
           env;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
+    ctx.restore();
 
-    // Trace 2: Wired Speakers (shifted by user's Sync Delay slider; locks to LED Green when aligned)
-    ctx.strokeStyle = isAligned ? '#22c57e' : '#e85d2a';
-    ctx.lineWidth = isAligned ? 2.0 : 1.6;
+    // Trace 2: Wired Speakers (Cyan when offsetting -> luminous Emerald when locked at 160 ms)
+    ctx.save();
+    ctx.strokeStyle = isAligned ? '#10b981' : '#38bdf8';
+    ctx.shadowColor = isAligned ? 'rgba(16, 185, 129, 0.8)' : 'rgba(56, 189, 248, 0.65)';
+    ctx.shadowBlur = isAligned ? 10 : 6;
+    ctx.lineWidth = isAligned ? 2.1 : 1.7;
     ctx.beginPath();
     for (let i = 0; i <= samples; i++) {
       const u = i / samples;
@@ -450,10 +478,117 @@
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
+    ctx.restore();
   }
 
   // =========================================================================
-  // UI BINDINGS & INTERACTIVITY
+  // 21ST.DEV MICRO-INTERACTIONS: SLIDING PILL, GLOWING CARDS, MAGNETIC BUTTONS
+  // =========================================================================
+  let refreshSlidingPill = () => {};
+
+  function initSlidingPillTabs(tabBar, tabs) {
+    const indicator = tabBar ? tabBar.querySelector('[data-pill-indicator]') : null;
+    if (!tabBar || !indicator || !tabs.length) return;
+
+    const positionIndicator = () => {
+      const active = tabs.find((t) => t.classList.contains('is-active')) || tabs[0];
+      if (!active) return;
+      const x = active.offsetLeft;
+      const w = active.offsetWidth;
+      indicator.style.width = `${w}px`;
+      indicator.style.transform = `translate3d(${x}px, 0, 0)`;
+    };
+
+    refreshSlidingPill = positionIndicator;
+    positionIndicator();
+
+    window.addEventListener('resize', positionIndicator);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(positionIndicator);
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(positionIndicator);
+      ro.observe(tabBar);
+    }
+  }
+
+  function initGlowCards() {
+    if (COARSE_POINTER || REDUCED_MOTION) return;
+    const cards = Array.from(document.querySelectorAll('[data-glow-card]'));
+    if (!cards.length) return;
+
+    cards.forEach((card) => {
+      let rafPending = false;
+      let lastX = 0;
+      let lastY = 0;
+
+      const applyGlow = () => {
+        rafPending = false;
+        card.style.setProperty('--glow-x', `${lastX}px`);
+        card.style.setProperty('--glow-y', `${lastY}px`);
+        card.style.setProperty('--glow-opacity', '1');
+      };
+
+      card.addEventListener('pointermove', (ev) => {
+        const rect = card.getBoundingClientRect();
+        lastX = ev.clientX - rect.left;
+        lastY = ev.clientY - rect.top;
+        if (!rafPending) {
+          rafPending = true;
+          requestAnimationFrame(applyGlow);
+        }
+      });
+
+      card.addEventListener('pointerleave', () => {
+        card.style.setProperty('--glow-opacity', '0');
+      });
+    });
+  }
+
+  function initMagneticButtons() {
+    if (COARSE_POINTER || REDUCED_MOTION) return;
+    document.querySelectorAll('[data-magnetic]').forEach((btn) => {
+      btn.addEventListener('pointermove', (ev) => {
+        const rect = btn.getBoundingClientRect();
+        const relX = (ev.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
+        const relY = (ev.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
+        const tx = (relX * 8).toFixed(2);
+        const ty = (relY * 6).toFixed(2);
+        btn.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+      });
+
+      btn.addEventListener('pointerleave', () => {
+        btn.style.transform = '';
+      });
+    });
+  }
+
+  function initScrollReveals() {
+    const items = Array.from(document.querySelectorAll('.reveal-item'));
+    if (!items.length) return;
+
+    if (REDUCED_MOTION || typeof IntersectionObserver === 'undefined') {
+      items.forEach((el) => el.classList.add('is-visible'));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' },
+    );
+
+    items.forEach((el) => observer.observe(el));
+  }
+
+  // =========================================================================
+  // CONSOLE UI SYNC & INTERACTIONS
   // =========================================================================
   function updateOutputsUI() {
     const activeCount = Object.values(state.devices).filter((d) => d.on).length;
@@ -474,7 +609,6 @@
       masterMuteBtn.textContent = state.masterMuted ? 'Muted' : 'Mute';
     }
 
-    // Sync delay & phase readout
     const delayLabel = document.querySelector('[data-sync-delay-label]');
     if (delayLabel) delayLabel.textContent = `${state.syncDelayMs} ms`;
 
@@ -490,7 +624,7 @@
       }
     }
 
-    document.querySelectorAll('[data-sync-preset]').forEach((btn) => {
+    document.querySelectorAll('.preset-btn[data-sync-preset]').forEach((btn) => {
       const val = Number(btn.getAttribute('data-sync-preset'));
       btn.classList.toggle('is-selected', val === state.syncDelayMs);
     });
@@ -627,11 +761,19 @@
   }
 
   function initConsoleInteractions() {
-    // 1. Scenario Tabs
+    // Initialize range fill tracks for every slider
+    document.querySelectorAll('input[type="range"]').forEach((input) => {
+      syncRangeFill(input);
+      input.addEventListener('input', () => syncRangeFill(input));
+    });
+
+    // 1. Animated Sliding Pill Scenario Tabs
     const tabBar = document.querySelector('[data-scenario-tabs]');
     if (tabBar) {
       const tabs = Array.from(tabBar.querySelectorAll('[data-scenario]'));
       const panels = Array.from(document.querySelectorAll('[data-panel]'));
+
+      initSlidingPillTabs(tabBar, tabs);
 
       const selectScenario = (targetKey) => {
         state.scenario = targetKey;
@@ -645,6 +787,8 @@
           panel.hidden = !active;
           panel.classList.toggle('is-active', active);
         });
+        refreshSlidingPill();
+        pulseShader(0.45);
         if (window.BanixAudioBus) {
           window.BanixAudioBus.scenario = targetKey;
         }
@@ -674,6 +818,7 @@
         if (!state.demoPlaying) {
           const started = demoAudio.start();
           state.demoPlaying = Boolean(started);
+          pulseShader(0.85);
         } else {
           demoAudio.stop();
           state.demoPlaying = false;
@@ -695,6 +840,7 @@
       masterVolSlider.addEventListener('input', () => {
         state.masterVol = Number(masterVolSlider.value);
         if (state.masterMuted && state.masterVol > 0) state.masterMuted = false;
+        pulseShader(0.35);
         updateOutputsUI();
       });
     }
@@ -703,6 +849,7 @@
     if (masterMuteBtn) {
       masterMuteBtn.addEventListener('click', () => {
         state.masterMuted = !state.masterMuted;
+        pulseShader(0.3);
         updateOutputsUI();
       });
     }
@@ -711,10 +858,13 @@
     if (syncSlider) {
       syncSlider.addEventListener('input', () => {
         let val = Number(syncSlider.value);
-        // Gentle tactile detent right at 160 ms so visitors feel the lock
-        if (Math.abs(val - BT_LATENCY_MS) <= 2) {
+        if (Math.abs(val - BT_LATENCY_MS) <= 3) {
           val = BT_LATENCY_MS;
           syncSlider.value = String(val);
+          syncRangeFill(syncSlider);
+          pulseShader(0.7);
+        } else {
+          pulseShader(0.28);
         }
         state.syncDelayMs = val;
         updateOutputsUI();
@@ -724,7 +874,11 @@
     document.querySelectorAll('[data-sync-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.syncDelayMs = Number(btn.getAttribute('data-sync-preset'));
-        if (syncSlider) syncSlider.value = String(state.syncDelayMs);
+        if (syncSlider) {
+          syncSlider.value = String(state.syncDelayMs);
+          syncRangeFill(syncSlider);
+        }
+        pulseShader(state.syncDelayMs === BT_LATENCY_MS ? 0.78 : 0.42);
         updateOutputsUI();
       });
     });
@@ -747,6 +901,7 @@
           dev.on = !dev.on;
           toggleBtn.setAttribute('aria-checked', String(dev.on));
           row.classList.toggle('is-on', dev.on);
+          pulseShader(0.42);
           updateOutputsUI();
         });
       }
@@ -763,6 +918,7 @@
               muteBtn.textContent = 'Mute';
             }
           }
+          pulseShader(0.25);
           demoAudio.syncParameters();
         });
       }
@@ -773,6 +929,7 @@
           muteBtn.classList.toggle('is-muted', dev.muted);
           muteBtn.setAttribute('aria-pressed', String(dev.muted));
           muteBtn.textContent = dev.muted ? 'Muted' : 'Mute';
+          pulseShader(0.28);
           demoAudio.syncParameters();
         });
       }
@@ -781,11 +938,15 @@
         fixBtn.addEventListener('click', () => {
           dev.winLow = false;
           dev.vol = 80;
-          if (volSlider) volSlider.value = '80';
+          if (volSlider) {
+            volSlider.value = '80';
+            syncRangeFill(volSlider);
+          }
           if (volLabel) volLabel.textContent = '80%';
           warnBox.hidden = true;
           row.classList.remove('has-warning');
           if (subText) subText.textContent = 'Windows volume restored to 80% — full output active';
+          pulseShader(0.72);
           demoAudio.syncParameters();
         });
       }
@@ -796,6 +957,7 @@
     if (rnBtn) {
       rnBtn.addEventListener('click', () => {
         state.rnnoise = !state.rnnoise;
+        pulseShader(0.32);
         updateMicAppsUI();
       });
     }
@@ -804,6 +966,7 @@
     if (micMuteBtn) {
       micMuteBtn.addEventListener('click', () => {
         state.micMuted = !state.micMuted;
+        pulseShader(0.32);
         updateMicAppsUI();
       });
     }
@@ -813,6 +976,7 @@
       talkBtn.addEventListener('click', () => {
         if (state.micMuted) state.micMuted = false;
         state.talking = !state.talking;
+        pulseShader(state.talking ? 0.9 : 0.3);
         updateMicAppsUI();
       });
     }
@@ -822,6 +986,7 @@
       autoDuckSwitch.addEventListener('click', () => {
         state.autoDuckOn = !state.autoDuckOn;
         autoDuckSwitch.setAttribute('aria-checked', String(state.autoDuckOn));
+        pulseShader(0.32);
         updateMicAppsUI();
       });
     }
@@ -829,6 +994,7 @@
     document.querySelectorAll('[data-duck-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.duckDb = Number(btn.getAttribute('data-duck-preset'));
+        pulseShader(0.36);
         updateMicAppsUI();
       });
     });
@@ -839,6 +1005,7 @@
         Object.values(state.apps).forEach((app) => {
           app.live = false;
         });
+        pulseShader(0.65);
         updateMicAppsUI();
       });
     }
@@ -855,6 +1022,7 @@
       if (sendBtn) {
         sendBtn.addEventListener('click', () => {
           app.live = !app.live;
+          pulseShader(0.5);
           updateMicAppsUI();
         });
       }
@@ -863,6 +1031,7 @@
         volSlider.addEventListener('input', () => {
           app.vol = Number(volSlider.value);
           if (volLabel) volLabel.textContent = `${app.vol}%`;
+          pulseShader(0.24);
           demoAudio.syncParameters();
         });
       }
@@ -884,6 +1053,7 @@
       if (fader) {
         fader.addEventListener('input', () => {
           ch.db = Number(fader.value);
+          pulseShader(0.32);
           updateStudioUI();
         });
       }
@@ -891,6 +1061,7 @@
       if (soloBtn) {
         soloBtn.addEventListener('click', () => {
           ch.solo = !ch.solo;
+          pulseShader(0.35);
           updateStudioUI();
         });
       }
@@ -898,6 +1069,7 @@
       if (muteBtn) {
         muteBtn.addEventListener('click', () => {
           ch.mute = !ch.mute;
+          pulseShader(0.35);
           updateStudioUI();
         });
       }
@@ -908,6 +1080,7 @@
           if (ch.b1Locked && bus === 'B1') {
             if (mixMinusBanner) mixMinusBanner.hidden = false;
             pill.classList.add('is-locked-flash');
+            pulseShader(0.75);
             if (lockFlashTimer) clearTimeout(lockFlashTimer);
             lockFlashTimer = setTimeout(() => {
               pill.classList.remove('is-locked-flash');
@@ -915,6 +1088,7 @@
             return;
           }
           ch.buses[bus] = !ch.buses[bus];
+          pulseShader(0.36);
           updateStudioUI();
         });
       });
@@ -944,19 +1118,15 @@
 
       const t = now * 0.001;
 
-      // Realistic musical envelope (mimics rhythmic playback even when muted)
       const beatPulse = Math.pow(Math.max(0, Math.sin(t * Math.PI * 1.47)), 3);
       const chordSwell = 0.5 + 0.5 * Math.sin(t * 2.1 + 0.4);
       const musicEnv = Math.min(0.92, 0.34 + beatPulse * 0.44 + chordSwell * 0.14);
 
-      // Realistic voice cadence when Simulate Talking is active
-      const voiceSyllable =
-        0.5 +
-        0.3 * Math.sin(t * 14.5) +
-        0.2 * Math.sin(t * 23.0 + 1.1);
-      const voiceEnv = state.talking && !state.micMuted ? Math.max(0.28, Math.min(0.94, 0.48 + voiceSyllable * 0.44)) : 0;
+      const voiceSyllable = 0.5 + 0.3 * Math.sin(t * 14.5) + 0.2 * Math.sin(t * 23.0 + 1.1);
+      const voiceEnv =
+        state.talking && !state.micMuted ? Math.max(0.28, Math.min(0.94, 0.48 + voiceSyllable * 0.44)) : 0;
 
-      // Update Scenario 1 meters & phase scope
+      // Scenario 1 meters & phase scope
       const masterScale = state.masterMuted ? 0 : state.masterVol / 100;
       let maxOut = 0;
       Object.entries(state.devices).forEach(([id, dev]) => {
@@ -974,7 +1144,7 @@
         drawPhaseScope(REDUCED_MOTION ? 0 : t, maxOut);
       }
 
-      // Update Scenario 2 meters
+      // Scenario 2 meters
       const noiseFloor = state.micMuted ? 0 : state.rnnoise ? 0.025 : 0.14 + 0.04 * Math.sin(t * 19);
       const micLvl = Math.max(noiseFloor, voiceEnv);
       setMeterValue('mic-voice', micLvl);
@@ -984,9 +1154,7 @@
       }
 
       const duckLinear =
-        state.talking && !state.micMuted && state.autoDuckOn
-          ? Math.pow(10, state.duckDb / 20)
-          : 1.0;
+        state.talking && !state.micMuted && state.autoDuckOn ? Math.pow(10, state.duckDb / 20) : 1.0;
 
       let maxApp = 0;
       Object.entries(state.apps).forEach(([id, app]) => {
@@ -1002,7 +1170,7 @@
         setMeterValue(`app-${id}`, lvl);
       });
 
-      // Update Scenario 3 studio strip meters
+      // Scenario 3 studio strip meters
       const anySolo = Object.values(state.channels).some((c) => c.solo);
       let maxStrip = 0;
       Object.entries(state.channels).forEach(([key, ch]) => {
@@ -1020,7 +1188,6 @@
         setMeterValue(`strip-${key}`, lvl);
       });
 
-      // Active headline master dB readout & gentle CPU telemetry jitter
       const activePeak =
         state.scenario === 'outputs' ? maxOut : state.scenario === 'mic-apps' ? Math.max(micLvl, maxApp) : maxStrip;
 
@@ -1035,13 +1202,13 @@
 
       if (cpuEl && Math.floor(t * 2) % 3 === 0) {
         const activeStreams = Object.values(state.devices).filter((d) => d.on).length;
-        const cpuVal = 0.38 + activeStreams * 0.03 + (state.demoPlaying ? 0.04 : 0);
+        const cpuVal = 0.38 + activeStreams * 0.025 + (state.demoPlaying ? 0.04 : 0);
         cpuEl.textContent = `${cpuVal.toFixed(2)}% CPU`;
       }
 
-      // Feed subtle live energy into the full-viewport acoustic phase background
+      // Feed live acoustic energy into the WebGL background shader
       if (window.BanixAudioBus) {
-        window.BanixAudioBus.energy = activePeak;
+        window.BanixAudioBus.energy = state.demoPlaying ? activePeak * 1.15 : activePeak * 0.48;
         window.BanixAudioBus.talking = state.scenario === 'mic-apps' ? voiceEnv : 0;
         window.BanixAudioBus.phaseOffsetNorm = Math.min(1, Math.abs(state.syncDelayMs - BT_LATENCY_MS) / 220);
       }
@@ -1099,7 +1266,8 @@
         tmp.remove();
       }
       btn.classList.add('is-copied');
-      label.textContent = 'Copied to clipboard';
+      label.textContent = 'Link copied!';
+      pulseShader(0.55);
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         btn.classList.remove('is-copied');
@@ -1144,7 +1312,7 @@
         const pMeta = document.querySelector('[data-portable-meta]');
         if (pMeta) {
           const sz = formatBytes(portable.size);
-          pMeta.textContent = `${portable.name}${sz ? `, ${sz}` : ''}, Windows 10/11 64-bit, recommended portable build`;
+          pMeta.textContent = `${portable.name}${sz ? ` · ${sz}` : ''} · Windows 10/11 64-bit · portable build`;
         }
       }
 
@@ -1169,8 +1337,15 @@
     initMeters();
     initPhaseScope();
     initConsoleInteractions();
+    initGlowCards();
+    initMagneticButtons();
+    initScrollReveals();
     startMeterLoop();
     initShareCopy();
     void hydrateLatestRelease();
+  });
+
+  window.addEventListener('banix:revealed', () => {
+    refreshSlidingPill();
   });
 })();

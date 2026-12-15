@@ -105,7 +105,9 @@
 <style>
   .slider-root {
     --sl-accent: var(--accent-indigo);
+    --sl-grad: linear-gradient(90deg, var(--accent-indigo) 0%, var(--accent-cyan) 100%);
     --sl-ring: var(--accent-indigo-soft);
+    --sl-glow: rgba(99, 102, 241, 0.55);
 
     display: flex;
     flex-direction: column;
@@ -116,22 +118,30 @@
 
   .slider-root.accent-indigo {
     --sl-accent: var(--accent-indigo);
+    --sl-grad: linear-gradient(90deg, var(--accent-indigo) 0%, var(--accent-cyan) 100%);
     --sl-ring: var(--accent-indigo-soft);
+    --sl-glow: rgba(99, 102, 241, 0.52);
   }
 
   .slider-root.accent-emerald {
     --sl-accent: var(--accent-emerald);
+    --sl-grad: linear-gradient(90deg, var(--accent-emerald) 0%, #34d399 100%);
     --sl-ring: var(--accent-emerald-soft);
+    --sl-glow: rgba(16, 185, 129, 0.52);
   }
 
   .slider-root.accent-amber {
     --sl-accent: var(--accent-amber);
+    --sl-grad: linear-gradient(90deg, var(--accent-amber) 0%, #fbbf24 100%);
     --sl-ring: var(--accent-amber-soft);
+    --sl-glow: rgba(245, 158, 11, 0.5);
   }
 
   .slider-root.accent-rose {
     --sl-accent: var(--accent-rose);
+    --sl-grad: linear-gradient(90deg, var(--accent-rose) 0%, #fb7185 100%);
     --sl-ring: var(--accent-rose-soft);
+    --sl-glow: rgba(244, 63, 94, 0.52);
   }
 
   .slider-root.disabled {
@@ -156,9 +166,10 @@
 
   .slider-value {
     font-size: 11.5px;
-    font-weight: 500;
+    font-weight: 600;
     color: var(--text-primary);
     flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
   }
 
   .slider-control {
@@ -184,8 +195,13 @@
     bottom: -1px;
     left: -1px;
     border-radius: var(--radius-pill);
-    background: var(--sl-accent);
+    background: var(--sl-grad);
+    box-shadow: 0 0 10px -1px var(--sl-glow);
     pointer-events: none;
+  }
+
+  :global(:root[data-theme='light']) .slider-fill {
+    box-shadow: none;
   }
 
   .zero-detent {
@@ -207,20 +223,23 @@
     border-radius: var(--radius-pill);
     background: var(--fader-thumb);
     border: 2px solid var(--sl-accent);
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+    box-shadow:
+      0 2px 6px rgba(0, 0, 0, 0.5),
+      0 0 8px -1px var(--sl-glow);
     transform: translate(-50%, -50%) scale(1);
     pointer-events: none;
     transition:
-      transform 130ms var(--ease-spring),
-      box-shadow 130ms var(--ease-out);
+      transform 140ms var(--ease-spring),
+      box-shadow 140ms var(--ease-out);
   }
 
   .slider-control:hover .slider-thumb,
   .slider-root.dragging .slider-thumb {
-    transform: translate(-50%, -50%) scale(1.14);
+    transform: translate(-50%, -50%) scale(1.16);
     box-shadow:
-      0 2px 6px rgba(0, 0, 0, 0.55),
-      0 0 0 3px var(--sl-ring);
+      0 2px 8px rgba(0, 0, 0, 0.55),
+      0 0 0 4px var(--sl-ring),
+      0 0 14px var(--sl-glow);
   }
 
   .slider-root.disabled .slider-control:hover .slider-thumb {
@@ -246,7 +265,8 @@
   .slider-native:focus-visible + .slider-thumb {
     box-shadow:
       0 0 0 2px var(--bg-card),
-      0 0 0 4px var(--sl-accent);
+      0 0 0 4px var(--sl-accent),
+      0 0 12px var(--sl-glow);
   }
 
   @media (prefers-reduced-motion: reduce) {

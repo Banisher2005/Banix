@@ -10,7 +10,7 @@
 </script>
 
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte';
+  import { createEventDispatcher, onDestroy, onMount, tick } from 'svelte';
   import { ICONS, Icon, type IconName } from '../../lib/icons';
 
   export let tabs: SegmentedTabItem[] = [];
@@ -19,6 +19,13 @@
   const dispatch = createEventDispatcher<{
     select: { id: string };
   }>();
+
+  let tablistEl: HTMLDivElement | null = null;
+  let tabEls: Array<HTMLButtonElement | null> = [];
+  let pillLeft = 0;
+  let pillWidth = 0;
+  let pillReady = false;
+  let resizeObserver: ResizeObserver | null = null;
 
   function isValidIcon(name?: string): name is IconName {
     return Boolean(name && name in ICONS);
@@ -33,6 +40,60 @@
     dispatch('select', { id });
   }
 
+  function measureActivePill() {
+    const activeIdx = tabs.findIndex((t) => t.id === activeId);
+    const el = activeIdx >= 0 ? tabEls[activeIdx] : null;
+    if (!el || el.offsetWidth <= 0) {
+      pillWidth = 0;
+      pillReady = false;
+      return;
+    }
+    pillLeft = el.offsetLeft;
+    pillWidth = el.offsetWidth;
+    pillReady = true;
+  }
+
+  async function syncPill() {
+    await tick();
+    measureActivePill();
+  }
+
+  // Re-measure whenever activeId or tabs (labels/badges) change
+  $: activeId, tabs, void syncPill();
+
+  onMount(() => {
+    void syncPill();
+
+    if (typeof ResizeObserver !== 'undefined' && tablistEl) {
+      try {
+        resizeObserver = new ResizeObserver(() => {
+          measureActivePill();
+        });
+        resizeObserver.observe(tablistEl);
+      } catch {
+        resizeObserver = null;
+      }
+    }
+
+    const onResize = () => measureActivePill();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', onResize, { passive: true });
+    }
+
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('resize', onResize);
+      }
+    };
+  });
+
+  onDestroy(() => {
+    if (resizeObserver) {
+      resizeObserver.disconnect();
+      resizeObserver = null;
+    }
+  });
+
   function handleKeyDown(event: KeyboardEvent, idx: number) {
     if (tabs.length < 2) return;
     let nextIdx = -1;
@@ -46,19 +107,25 @@
       const target = tabs[nextIdx];
       if (target) {
         dispatch('select', { id: target.id });
-        const parent = (event.currentTarget as HTMLElement).parentElement;
-        const buttons = parent?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-        buttons?.[nextIdx]?.focus();
+        tabEls[nextIdx]?.focus();
       }
     }
   }
 </script>
 
-<div class="segmented-tabs" role="tablist">
+<div bind:this={tablistEl} class="segmented-tabs" role="tablist">
+  <span
+    class="sliding-pill"
+    class:ready={pillReady}
+    style={`transform:translateX(${pillLeft}px);width:${pillWidth}px;`}
+    aria-hidden="true"
+  ></span>
+
   {#each tabs as tab, idx (tab.id)}
     {@const active = tab.id === activeId}
     {@const tone = tab.badgeTone ?? 'neutral'}
     <button
+      bind:this={tabEls[idx]}
       type="button"
       role="tab"
       aria-selected={active}
@@ -66,6 +133,7 @@
       data-testid={tab.testId || undefined}
       class="seg-tab"
       class:active
+      class:fallback-active={active && !pillReady}
       on:click={() => selectTab(tab.id)}
       on:keydown={(e) => handleKeyDown(e, idx)}
     >
@@ -82,6 +150,7 @@
 
 <style>
   .segmented-tabs {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 3px;
@@ -89,12 +158,54 @@
     border-radius: var(--radius-md);
     background: var(--bg-well);
     border: 1px solid var(--border-subtle);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
     max-width: 100%;
     overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  /* 21st.dev Animated Sliding Frosted Pill */
+  .sliding-pill {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 0;
+    border-radius: calc(var(--radius-md) - 3px);
+    background: linear-gradient(
+      180deg,
+      rgba(99, 102, 241, 0.2) 0%,
+      rgba(26, 29, 46, 0.92) 100%
+    );
+    border: 1px solid rgba(147, 160, 255, 0.32);
+    box-shadow:
+      0 2px 10px -2px rgba(99, 102, 241, 0.34),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0;
+    will-change: transform, width;
+    transition:
+      transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms ease;
+  }
+
+  .sliding-pill.ready {
+    opacity: 1;
+  }
+
+  :global(:root[data-theme='light']) .sliding-pill {
+    background: linear-gradient(180deg, #ffffff 0%, #f8f9fe 100%);
+    border-color: rgba(79, 70, 229, 0.22);
+    box-shadow:
+      0 2px 8px -2px rgba(79, 70, 229, 0.16),
+      0 1px 2px rgba(12, 13, 20, 0.06),
+      inset 0 1px 0 #ffffff;
   }
 
   .seg-tab {
     position: relative;
+    z-index: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -111,9 +222,7 @@
     cursor: pointer;
     transition:
       color var(--dur-fast) var(--ease-out),
-      background-color var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
+      background-color var(--dur-fast) var(--ease-out);
   }
 
   .seg-tab:hover:not(.active) {
@@ -122,29 +231,33 @@
   }
 
   :global(:root[data-theme='light']) .seg-tab:hover:not(.active) {
-    background: rgba(9, 9, 11, 0.04);
+    background: rgba(12, 13, 20, 0.04);
   }
 
   .seg-tab.active {
     color: var(--text-primary);
-    background: var(--bg-elevated);
-    border-color: var(--border-strong);
-    box-shadow:
-      0 1px 2px rgba(0, 0, 0, 0.32),
-      inset 0 1px 0 var(--border-specular);
+    font-weight: 600;
   }
 
-  :global(:root[data-theme='light']) .seg-tab.active {
-    background: #ffffff;
-    box-shadow: 0 1px 3px rgba(20, 21, 24, 0.08);
+  /* Fallback highlight when offsetWidth is 0 (e.g., jsdom / SSR before layout) */
+  .seg-tab.fallback-active {
+    background: var(--bg-elevated);
+    border-color: var(--accent-indigo-border);
+    box-shadow: inset 0 1px 0 var(--border-specular);
   }
 
   .seg-tab :global(.seg-icon) {
-    opacity: 0.78;
-    transition: opacity var(--dur-fast) var(--ease-out);
+    opacity: 0.72;
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
   }
 
-  .seg-tab.active :global(.seg-icon),
+  .seg-tab.active :global(.seg-icon) {
+    opacity: 1;
+    color: var(--accent-indigo-ink);
+  }
+
   .seg-tab:hover :global(.seg-icon) {
     opacity: 1;
   }
@@ -168,7 +281,7 @@
   }
 
   :global(:root[data-theme='light']) .seg-badge.tone-neutral {
-    background: rgba(9, 9, 11, 0.06);
+    background: rgba(12, 13, 20, 0.06);
   }
 
   .seg-badge.tone-indigo {
@@ -196,6 +309,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .sliding-pill,
     .seg-tab,
     .seg-tab :global(.seg-icon) {
       transition: none;

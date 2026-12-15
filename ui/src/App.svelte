@@ -10,7 +10,13 @@
   import OutputsHub from './components/OutputsHub.svelte';
   import PresetsBar from './components/PresetsBar.svelte';
   import SetupWizard from './components/SetupWizard.svelte';
-  import { SegmentedTabs, Switch, type SegmentedTabItem } from './components/ui';
+  import {
+    InteractiveBg,
+    SegmentedTabs,
+    SplashLoader,
+    Switch,
+    type SegmentedTabItem,
+  } from './components/ui';
   import { Icon } from './lib/icons';
   import { createMockDaemonTransport } from './lib/mockDaemon';
   import {
@@ -49,6 +55,7 @@
 
   let connected = false;
   let engineState: 'connecting' | 'online' | 'offline' = 'connecting';
+  let initialBootSettled = false;
   let startingEngine = false;
   let standby = false;
   let keepRunning = false;
@@ -154,6 +161,24 @@
     const dev = devices.find((d) => d.id === deviceId || d.name === deviceId);
     return dev?.name || deviceId || 'Output device';
   }
+
+  $: if (engineState !== 'connecting' && !initialBootSettled) {
+    initialBootSettled = true;
+  }
+
+  $: showBootSplash = !skipWizardOnMount && !initialBootSettled && engineState === 'connecting';
+
+  $: liveAudioEnergy = (() => {
+    if (!connected || standby) return 0;
+    let peak = meters.mic_raw_level ?? meters.source_peak[0] ?? 0;
+    for (let i = 0; i < meters.bus_peak.length; i++) {
+      if (meters.bus_peak[i] > peak) peak = meters.bus_peak[i];
+    }
+    for (let i = 0; i < meters.source_peak.length; i++) {
+      if (meters.source_peak[i] > peak) peak = meters.source_peak[i];
+    }
+    return Math.min(1, Math.max(0, peak));
+  })();
 
   $: renderDevices = devices.filter((d) => d.flow === 'render');
   $: captureDevices = devices.filter((d) => d.flow === 'capture');
@@ -1337,6 +1362,9 @@
   }
 </script>
 
+<InteractiveBg {theme} audioEnergy={liveAudioEnergy} />
+<SplashLoader visible={showBootSplash} statusText="Connecting to audio engine..." />
+
 <main class="console">
   <header class="topbar">
     <div class="brand-group">
@@ -1924,7 +1952,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: var(--bg-canvas);
+    background: transparent;
     min-width: 0;
   }
 
@@ -1942,7 +1970,7 @@
   }
 
   /* =========================================================================
-   * Topbar — Pinned Edge-to-Edge Hardware Transport Bar
+   * Topbar — Pinned Frosted Glass 21st.dev Studio Transport Bar
    * ========================================================================= */
   .topbar {
     flex-shrink: 0;
@@ -1952,8 +1980,12 @@
     gap: 12px;
     padding: 9px 20px;
     background: var(--bg-panel);
+    backdrop-filter: blur(18px) saturate(145%);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
     border-bottom: 1px solid var(--border-subtle);
-    box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+    box-shadow:
+      inset 0 -1px 0 rgba(255, 255, 255, 0.03),
+      0 6px 24px -14px rgba(0, 0, 0, 0.65);
     min-width: 0;
     width: 100%;
   }
@@ -1967,20 +1999,23 @@
   }
 
   .logo-mark {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
     display: grid;
     place-items: center;
     flex-shrink: 0;
     overflow: hidden;
-    border: 1px solid var(--border-subtle);
+    border: 1px solid rgba(147, 160, 255, 0.24);
     background: var(--bg-well);
+    box-shadow:
+      0 4px 14px -4px rgba(99, 102, 241, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
   }
 
   .logo-img {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     display: block;
     object-fit: contain;
   }
@@ -2204,9 +2239,12 @@
     gap: 12px;
     flex-wrap: wrap;
     padding: 8px 12px;
-    background: var(--bg-panel);
+    background: var(--bg-card-glass);
+    backdrop-filter: blur(16px) saturate(135%);
+    -webkit-backdrop-filter: blur(16px) saturate(135%);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
   }
 
   .toolbar-right {
@@ -2280,9 +2318,12 @@
     gap: 8px;
     overflow-x: auto;
     padding: 12px;
-    background: var(--bg-panel);
+    background: var(--bg-card-glass);
+    backdrop-filter: blur(16px) saturate(135%);
+    -webkit-backdrop-filter: blur(16px) saturate(135%);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-card);
   }
 
   .strips-row > :global(*) {
@@ -2376,7 +2417,9 @@
    * Offline / Standby State Cards
    * ========================================================================= */
   .state-card {
-    background: var(--bg-panel);
+    background: var(--bg-card-glass);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-xl);
     box-shadow: var(--shadow-elevated);
@@ -2518,6 +2561,8 @@
     width: 100%;
     max-width: 700px;
     background: var(--bg-panel);
+    backdrop-filter: blur(20px) saturate(145%);
+    -webkit-backdrop-filter: blur(20px) saturate(145%);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-xl);
     box-shadow: var(--shadow-modal);
@@ -2594,6 +2639,8 @@
     padding: 10px 14px;
     border-radius: var(--radius-lg);
     background: var(--bg-panel);
+    backdrop-filter: blur(18px) saturate(145%);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
     border: 1px solid var(--border-strong);
     color: var(--text-primary);
     font-size: 12.5px;
