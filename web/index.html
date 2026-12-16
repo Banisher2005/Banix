@@ -306,194 +306,1101 @@
                   aria-labelledby="mode-tab-outputs"
                   data-stage-viewport
                 >
-                  <img
-                    src="/assets/ui-outputs.png"
-                    alt="Banix Multi-Output view routing Windows audio to Bluetooth earbuds, USB headset, and desk speakers simultaneously with per-device sync delay"
-                    width="1280"
-                    height="820"
-                    class="stage-shot is-active"
-                    data-shot-mode="outputs"
-                    decoding="async"
-                    fetchpriority="high"
-                  />
-                  <img
-                    src="/assets/ui-mic-apps.png"
-                    alt="Banix App-to-Mic view with 48 kHz Crystal Clock, RNNoise Voice Clarity, Auto-Ducking, and per-app mic routing for Spotify and YouTube"
-                    width="1280"
-                    height="820"
-                    class="stage-shot"
-                    data-shot-mode="mic-apps"
-                    decoding="async"
-                  />
-                  <img
-                    src="/assets/ui-studio.png"
-                    alt="Banix For Nerds studio mixer with 6-channel calibrated dB faders, P1 Mix-Minus Chat B1 echo lock, and A1 to A14 physical outputs rack"
-                    width="1280"
-                    height="820"
-                    class="stage-shot"
-                    data-shot-mode="studio"
-                    decoding="async"
-                  />
-                  <img
-                    src="/assets/ui-light.png"
-                    alt="Banix Daylight Light Mode theme with WCAG AA contrast, linked master volume slider, and one-click virtual mic copy dock"
-                    width="1280"
-                    height="820"
-                    class="stage-shot"
-                    data-shot-mode="light"
-                    decoding="async"
-                  />
+                  <!-- Living Interactive Banix v1.0.0 Desktop Console -->
+                  <div class="bapp-shell" data-bapp-shell data-bapp-theme="dark">
+                    <!-- Authentic Banix Topbar -->
+                    <div class="bapp-topbar">
+                      <div class="bapp-brand-group">
+                        <img
+                          src="/assets/banix-icon.png"
+                          alt=""
+                          width="22"
+                          height="22"
+                          class="bapp-logo"
+                        />
+                        <span class="bapp-brand-name">Banix</span>
+                        <span class="bapp-status-pill bapp-pill-emerald" data-bapp-daemon-pill>
+                          <span class="bapp-dot" aria-hidden="true"></span>
+                          <span data-bapp-daemon-text>banixd online</span>
+                        </span>
+                        <span class="bapp-status-pill bapp-pill-teal bapp-hide-md">
+                          <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                            <rect x="5.75" y="2" width="4.5" height="7.5" rx="2.25" stroke="currentColor" stroke-width="1.5" />
+                            <path d="M3.5 7.5C3.5 10 5.5 11.75 8 11.75C10.5 11.75 12.5 10 12.5 7.5M8 11.75V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                          </svg>
+                          <span>Virtual mic ready</span>
+                        </span>
+                      </div>
 
-                  <!-- Interactive Feature Hotspot Beacons (3 per mode, zero inline styles) -->
-                  <div class="stage-hotspots-layer" data-hotspots-layer>
-                    <!-- Multi-Output hotspots -->
-                    <button
-                      type="button"
-                      class="hotspot-beacon hs-outputs-1 is-visible is-active"
-                      data-hotspot-mode="outputs"
-                      data-hotspot-index="0"
-                      aria-label="Inspect feature: 14 Simultaneous Outputs"
-                      aria-pressed="true"
-                    >
-                      <span class="hotspot-ring" aria-hidden="true"></span>
-                      <span class="hotspot-core mono" aria-hidden="true">1</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="hotspot-beacon hs-outputs-2 is-visible"
-                      data-hotspot-mode="outputs"
-                      data-hotspot-index="1"
-                      aria-label="Inspect feature: 0 to 500 ms Bluetooth Sync"
-                      aria-pressed="false"
-                    >
-                      <span class="hotspot-ring" aria-hidden="true"></span>
-                      <span class="hotspot-core mono" aria-hidden="true">2</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="hotspot-beacon hs-outputs-3 is-visible"
-                      data-hotspot-mode="outputs"
-                      data-hotspot-index="2"
-                      aria-label="Inspect feature: Windows Volume Boost"
-                      aria-pressed="false"
-                    >
-                      <span class="hotspot-ring" aria-hidden="true"></span>
-                      <span class="hotspot-core mono" aria-hidden="true">3</span>
-                    </button>
+                      <div class="bapp-nav-seg" role="tablist" aria-label="Banix app views">
+                        <button
+                          type="button"
+                          role="tab"
+                          class="bapp-nav-btn is-active"
+                          aria-selected="true"
+                          data-bapp-tab="outputs"
+                        >
+                          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                            <path d="M2.5 6H5.2L8.5 3.2V12.8L5.2 10H2.5V6Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+                            <path d="M11 5.4C12 6.3 12 9.7 11 10.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                          </svg>
+                          <span>Outputs</span>
+                          <span class="bapp-count-badge bapp-badge-indigo mono" data-bapp-outputs-badge>3</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          class="bapp-nav-btn"
+                          aria-selected="false"
+                          data-bapp-tab="mic-apps"
+                        >
+                          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                            <rect x="5.75" y="2" width="4.5" height="7.2" rx="2.25" stroke="currentColor" stroke-width="1.4" />
+                            <path d="M3.6 7.5C3.6 9.9 5.5 11.6 8 11.6C10.5 11.6 12.4 9.9 12.4 7.5M8 11.6V14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                          </svg>
+                          <span>Mic &amp; Apps</span>
+                          <span class="bapp-count-badge bapp-badge-emerald mono" data-bapp-live-badge>2 live</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          class="bapp-nav-btn"
+                          aria-selected="false"
+                          data-bapp-tab="studio"
+                        >
+                          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                            <path d="M4 2.5V13.5M8 2.5V13.5M12 2.5V13.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+                            <rect x="2.6" y="4.5" width="2.8" height="2" rx="0.8" fill="currentColor" />
+                            <rect x="6.6" y="9" width="2.8" height="2" rx="0.8" fill="currentColor" />
+                            <rect x="10.6" y="5.8" width="2.8" height="2" rx="0.8" fill="currentColor" />
+                          </svg>
+                          <span>For Nerds</span>
+                        </button>
+                      </div>
 
-                    <!-- App -> Mic hotspots -->
-                    <button
-                      type="button"
-                      class="hotspot-beacon hs-mic-1"
-                      data-hotspot-mode="mic-apps"
-                      data-hotspot-index="0"
-                      aria-label="Inspect feature: 48 kHz Crystal Clock"
-                      aria-pressed="false"
-                      hidden
-                    >
-                      <span class="hotspot-ring" aria-hidden="true"></span>
-                      <span class="hotspot-core mono" aria-hidden="true">1</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="hotspot-beacon hs-mic-2"
-                      data-hotspot-mode="mic-apps"
-                      data-hotspot-index="1"
-                      aria-label="Inspect feature: One-Click App to Mic"
-                      aria-pressed="false"
-                      hidden
-                    >
-                      <span class="hotspot-ring" aria-hidden="true"></span>
-                      <span class="hotspot-core mono" aria-hidden="true">2</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="hotspot-beacon hs-mic-3"
-                      data-hotspot-mode="mic-apps"
-                      data-hotspot-index="2"
-                      aria-label="Inspect feature: Auto-Duck and RNNoise"
-                      aria-pressed="false"
-                      hidden
-                    >
-                      <span class="hotspot-ring" aria-hidden="true"></span>
-                      <span class="hotspot-core mono" aria-hidden="true">3</span>
-                    </button>
+                      <div class="bapp-topbar-actions">
+                        <button
+                          type="button"
+                          class="bapp-top-btn"
+                          data-bapp-standby-btn
+                          aria-pressed="false"
+                        >
+                          <span data-bapp-standby-label>Back to normal</span>
+                        </button>
+                        <button
+                          type="button"
+                          class="bapp-icon-btn"
+                          data-bapp-theme-toggle
+                          data-spotlight="light-theme"
+                          aria-label="Switch to Daylight Light Mode"
+                          aria-pressed="false"
+                          title="Toggle Dark / Light Mode"
+                        >
+                          <svg class="bapp-icon-sun" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                            <circle cx="8" cy="8" r="2.8" stroke="currentColor" stroke-width="1.4" />
+                            <path d="M8 1.8V3.2M8 12.8V14.2M1.8 8H3.2M12.8 8H14.2M3.6 3.6L4.6 4.6M11.4 11.4L12.4 12.4M12.4 3.6L11.4 4.6M4.6 11.4L3.6 12.4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" />
+                          </svg>
+                          <svg class="bapp-icon-moon" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                            <path d="M12.8 9.9A5.2 5.2 0 0 1 6.1 3.2a5.4 5.4 0 1 0 6.7 6.7Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
 
-                    <!-- For Nerds hotspots -->
-                    <button
-                      type="button"
-                      class="hotspot-beacon hs-studio-1"
-                      data-hotspot-mode="studio"
-                      data-hotspot-index="0"
-                      aria-label="Inspect feature: P1 Mix-Minus Echo Lock"
-                      aria-pressed="false"
-                      hidden
-                    >
-                      <span class="hotspot-ring" aria-hidden="true"></span>
-                      <span class="hotspot-core mono" aria-hidden="true">1</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="hotspot-beacon hs-studio-2"
-                      data-hotspot-mode="studio"
-                      data-hotspot-index="1"
-                      aria-label="Inspect feature: 6-Channel Fader Deck"
-                      aria-pressed="false"
-                      hidden
-                    >
-                      <span class="hotspot-ring" aria-hidden="true"></span>
-                      <span class="hotspot-core mono" aria-hidden="true">2</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="hotspot-beacon hs-studio-3"
-                      data-hotspot-mode="studio"
-                      data-hotspot-index="2"
-                      aria-label="Inspect feature: Unlimited Physical Rack"
-                      aria-pressed="false"
-                      hidden
-                    >
-                      <span class="hotspot-ring" aria-hidden="true"></span>
-                      <span class="hotspot-core mono" aria-hidden="true">3</span>
-                    </button>
+                    <!-- Standby Banner (toggled by "Back to normal") -->
+                    <div class="bapp-standby-banner" data-bapp-standby-banner hidden>
+                      <div class="bapp-standby-copy">
+                        <span class="bapp-dot-amber" aria-hidden="true"></span>
+                        <span>Banix is paused in Standby mode. Windows audio is restored to normal.</span>
+                      </div>
+                      <button type="button" class="bapp-resume-btn" data-bapp-resume-btn>
+                        Turn Banix On
+                      </button>
+                    </div>
 
-                    <!-- Light Mode hotspots -->
-                    <button
-                      type="button"
-                      class="hotspot-beacon hs-light-1"
-                      data-hotspot-mode="light"
-                      data-hotspot-index="0"
-                      aria-label="Inspect feature: Daylight WCAG AA Theme"
-                      aria-pressed="false"
-                      hidden
-                    >
-                      <span class="hotspot-ring" aria-hidden="true"></span>
-                      <span class="hotspot-core mono" aria-hidden="true">1</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="hotspot-beacon hs-light-2"
-                      data-hotspot-mode="light"
-                      data-hotspot-index="1"
-                      aria-label="Inspect feature: Linked Master Volume"
-                      aria-pressed="false"
-                      hidden
-                    >
-                      <span class="hotspot-ring" aria-hidden="true"></span>
-                      <span class="hotspot-core mono" aria-hidden="true">2</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="hotspot-beacon hs-light-3"
-                      data-hotspot-mode="light"
-                      data-hotspot-index="2"
-                      aria-label="Inspect feature: One-Click Mic Copy"
-                      aria-pressed="false"
-                      hidden
-                    >
-                      <span class="hotspot-ring" aria-hidden="true"></span>
-                      <span class="hotspot-core mono" aria-hidden="true">3</span>
-                    </button>
+                    <!-- Main App Content Area -->
+                    <div class="bapp-body">
+                      <!-- ==================== VIEW 1: OUTPUTS ==================== -->
+                      <div class="bapp-view is-active" data-bapp-view="outputs">
+                        <!-- Master Bar -->
+                        <div class="bapp-card bapp-master-card" data-spotlight="master-bar">
+                          <div class="bapp-master-left">
+                            <div class="bapp-master-icon" aria-hidden="true">
+                              <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
+                                <circle cx="4.5" cy="10" r="2.2" stroke="currentColor" stroke-width="1.5" />
+                                <circle cx="15" cy="5.5" r="2" stroke="currentColor" stroke-width="1.5" />
+                                <circle cx="15" cy="14.5" r="2" stroke="currentColor" stroke-width="1.5" />
+                                <path d="M6.7 9.1L13 6.3M6.7 10.9L13 13.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                              </svg>
+                            </div>
+                            <div class="bapp-master-copy">
+                              <div class="bapp-master-title-row">
+                                <span class="bapp-title-lg">Multi-Output Audio</span>
+                                <span class="bapp-pill-mini bapp-pill-indigo mono" data-bapp-active-pill>
+                                  <span class="bapp-dot-indigo" aria-hidden="true"></span>
+                                  <span data-bapp-active-count>3 active</span>
+                                </span>
+                              </div>
+                              <span class="bapp-subtitle" data-bapp-active-sub>Streaming simultaneously to 3 outputs</span>
+                            </div>
+                          </div>
+
+                          <div class="bapp-master-controls">
+                            <div class="bapp-slider-wrap bapp-master-slider-wrap">
+                              <div class="bapp-slider-head">
+                                <span class="bapp-field-label">Master Volume</span>
+                                <span class="bapp-readout mono" data-bapp-master-readout>0.0 dB</span>
+                              </div>
+                              <input
+                                type="range"
+                                class="bapp-range bapp-range-indigo"
+                                min="-36"
+                                max="0"
+                                step="0.5"
+                                value="0"
+                                aria-label="Master Volume in decibels"
+                                data-bapp-master-slider
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              class="bapp-btn-neutral"
+                              data-bapp-mute-all
+                              aria-pressed="false"
+                            >
+                              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                <path d="M2.5 6H5L8.2 3.2V12.8L5 10H2.5V6Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+                                <path d="M10.8 6L13.8 10M13.8 6L10.8 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                              </svg>
+                              <span data-bapp-mute-all-label>Mute All</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <!-- 4 Interactive Device Cards -->
+                        <div class="bapp-device-grid" data-spotlight="outputs-grid">
+                          <!-- Device 1: OnePlus Nord Buds 3 (Bluetooth) -->
+                          <article class="bapp-card bapp-device-card is-enabled" data-device-card="dev-bt">
+                            <div class="bapp-device-head">
+                              <div class="bapp-device-title-wrap">
+                                <span class="bapp-dev-icon" aria-hidden="true">
+                                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                                    <path d="M5.5 4.5L10.8 10L8 13V3L10.8 6L5.5 11.5" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" />
+                                  </svg>
+                                </span>
+                                <div class="bapp-dev-meta">
+                                  <h3 class="bapp-dev-name">OnePlus Nord Buds 3 (Bluetooth)</h3>
+                                  <div class="bapp-tag-row">
+                                    <span class="bapp-tag bapp-tag-emerald">Windows Default</span>
+                                    <span class="bapp-tag bapp-tag-indigo mono">Slot A1</span>
+                                    <span class="bapp-tag bapp-tag-muted">Bluetooth</span>
+                                  </div>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                class="bapp-switch is-on"
+                                role="switch"
+                                aria-checked="true"
+                                aria-label="Toggle OnePlus Nord Buds 3"
+                                data-device-toggle="dev-bt"
+                              >
+                                <span class="bapp-switch-track"><span class="bapp-switch-thumb"></span></span>
+                              </button>
+                            </div>
+
+                            <div class="bapp-led-bar" data-led-meter="dev-bt" data-led-count="20" aria-hidden="true"></div>
+
+                            <div class="bapp-device-controls" data-device-body="dev-bt">
+                              <div class="bapp-slider-wrap">
+                                <div class="bapp-slider-head">
+                                  <span class="bapp-field-label">Volume</span>
+                                  <span class="bapp-readout mono" data-device-vol-readout="dev-bt">85%</span>
+                                </div>
+                                <input
+                                  type="range"
+                                  class="bapp-range bapp-range-indigo"
+                                  min="0"
+                                  max="100"
+                                  step="1"
+                                  value="85"
+                                  aria-label="OnePlus Nord Buds 3 volume"
+                                  data-device-vol="dev-bt"
+                                />
+                              </div>
+
+                              <div class="bapp-btn-row">
+                                <button type="button" class="bapp-chip-btn" data-device-mute="dev-bt" aria-pressed="false">
+                                  <span>Mute</span>
+                                </button>
+                                <button type="button" class="bapp-chip-btn is-linked" data-device-link="dev-bt" aria-pressed="true">
+                                  <span>Linked</span>
+                                </button>
+                              </div>
+
+                              <div class="bapp-delay-block">
+                                <div class="bapp-slider-head">
+                                  <span class="bapp-field-label">Sync Delay</span>
+                                  <span class="bapp-readout mono" data-device-delay-readout="dev-bt">0 ms</span>
+                                </div>
+                                <input
+                                  type="range"
+                                  class="bapp-range bapp-range-amber"
+                                  min="0"
+                                  max="300"
+                                  step="10"
+                                  value="0"
+                                  aria-label="OnePlus Nord Buds 3 sync delay in milliseconds"
+                                  data-device-delay="dev-bt"
+                                />
+                                <div class="bapp-preset-row">
+                                  <button type="button" class="bapp-preset-chip is-selected mono" data-delay-preset="dev-bt:0">0 ms</button>
+                                  <button type="button" class="bapp-preset-chip mono" data-delay-preset="dev-bt:120">120 ms</button>
+                                  <button type="button" class="bapp-preset-chip mono" data-delay-preset="dev-bt:200">200 ms</button>
+                                  <button type="button" class="bapp-preset-chip mono" data-delay-preset="dev-bt:300">300 ms</button>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div class="bapp-device-off-note" data-device-off="dev-bt" hidden>
+                              Toggle on to mirror Windows audio here
+                            </div>
+                          </article>
+
+                          <!-- Device 2: HyperX Cloud III Wireless (USB) -->
+                          <article class="bapp-card bapp-device-card is-enabled" data-device-card="dev-usb" data-spotlight="win-boost">
+                            <div class="bapp-device-head">
+                              <div class="bapp-device-title-wrap">
+                                <span class="bapp-dev-icon" aria-hidden="true">
+                                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                                    <path d="M3 9V7.8C3 5 5.2 2.8 8 2.8C10.8 2.8 13 5 13 7.8V9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                                    <rect x="2.2" y="8.4" width="2.6" height="4.4" rx="1.1" stroke="currentColor" stroke-width="1.35" />
+                                    <rect x="11.2" y="8.4" width="2.6" height="4.4" rx="1.1" stroke="currentColor" stroke-width="1.35" />
+                                  </svg>
+                                </span>
+                                <div class="bapp-dev-meta">
+                                  <h3 class="bapp-dev-name">HyperX Cloud III Wireless (USB)</h3>
+                                  <div class="bapp-tag-row">
+                                    <span class="bapp-tag bapp-tag-indigo mono">Slot A2</span>
+                                    <span class="bapp-tag bapp-tag-muted mono">Win 85%</span>
+                                  </div>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                class="bapp-switch is-on"
+                                role="switch"
+                                aria-checked="true"
+                                aria-label="Toggle HyperX Cloud III Wireless"
+                                data-device-toggle="dev-usb"
+                              >
+                                <span class="bapp-switch-track"><span class="bapp-switch-thumb"></span></span>
+                              </button>
+                            </div>
+
+                            <div class="bapp-led-bar" data-led-meter="dev-usb" data-led-count="20" aria-hidden="true"></div>
+
+                            <div class="bapp-device-controls" data-device-body="dev-usb">
+                              <div class="bapp-slider-wrap">
+                                <div class="bapp-slider-head">
+                                  <span class="bapp-field-label">Volume</span>
+                                  <span class="bapp-readout mono" data-device-vol-readout="dev-usb">0.0 dB</span>
+                                </div>
+                                <input
+                                  type="range"
+                                  class="bapp-range bapp-range-indigo"
+                                  min="0"
+                                  max="100"
+                                  step="1"
+                                  value="85"
+                                  aria-label="HyperX Cloud III Wireless volume"
+                                  data-device-vol="dev-usb"
+                                />
+                              </div>
+
+                              <div class="bapp-btn-row">
+                                <button type="button" class="bapp-chip-btn" data-device-mute="dev-usb" aria-pressed="false">
+                                  <span>Mute</span>
+                                </button>
+                                <button type="button" class="bapp-chip-btn is-linked" data-device-link="dev-usb" aria-pressed="true">
+                                  <span>Linked</span>
+                                </button>
+                              </div>
+
+                              <div class="bapp-delay-block">
+                                <div class="bapp-slider-head">
+                                  <span class="bapp-field-label">Sync Delay</span>
+                                  <span class="bapp-readout mono" data-device-delay-readout="dev-usb">0 ms</span>
+                                </div>
+                                <input
+                                  type="range"
+                                  class="bapp-range bapp-range-amber"
+                                  min="0"
+                                  max="300"
+                                  step="10"
+                                  value="0"
+                                  aria-label="HyperX Cloud III Wireless sync delay in milliseconds"
+                                  data-device-delay="dev-usb"
+                                />
+                                <div class="bapp-preset-row">
+                                  <button type="button" class="bapp-preset-chip is-selected mono" data-delay-preset="dev-usb:0">0 ms</button>
+                                  <button type="button" class="bapp-preset-chip mono" data-delay-preset="dev-usb:120">120 ms</button>
+                                  <button type="button" class="bapp-preset-chip mono" data-delay-preset="dev-usb:200">200 ms</button>
+                                  <button type="button" class="bapp-preset-chip mono" data-delay-preset="dev-usb:300">300 ms</button>
+                                </div>
+                                <span class="bapp-delay-hint">Delay wired speakers to match Bluetooth lag</span>
+                              </div>
+                            </div>
+
+                            <div class="bapp-device-off-note" data-device-off="dev-usb" hidden>
+                              Toggle on to mirror Windows audio here
+                            </div>
+                          </article>
+
+                          <!-- Device 3: Realtek Desk Speakers (3.5mm) -->
+                          <article class="bapp-card bapp-device-card is-enabled" data-device-card="dev-speakers" data-spotlight="sync-delay">
+                            <div class="bapp-device-head">
+                              <div class="bapp-device-title-wrap">
+                                <span class="bapp-dev-icon" aria-hidden="true">
+                                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                                    <rect x="4" y="2" width="8" height="12" rx="1.8" stroke="currentColor" stroke-width="1.4" />
+                                    <circle cx="8" cy="9.5" r="2.1" stroke="currentColor" stroke-width="1.35" />
+                                    <circle cx="8" cy="4.8" r="0.8" fill="currentColor" />
+                                  </svg>
+                                </span>
+                                <div class="bapp-dev-meta">
+                                  <h3 class="bapp-dev-name">Realtek Desk Speakers (3.5mm)</h3>
+                                  <div class="bapp-tag-row">
+                                    <span class="bapp-tag bapp-tag-indigo mono">Slot A3</span>
+                                    <span class="bapp-tag bapp-tag-muted mono">Win 85%</span>
+                                  </div>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                class="bapp-switch is-on"
+                                role="switch"
+                                aria-checked="true"
+                                aria-label="Toggle Realtek Desk Speakers"
+                                data-device-toggle="dev-speakers"
+                              >
+                                <span class="bapp-switch-track"><span class="bapp-switch-thumb"></span></span>
+                              </button>
+                            </div>
+
+                            <div class="bapp-led-bar" data-led-meter="dev-speakers" data-led-count="20" aria-hidden="true"></div>
+
+                            <div class="bapp-device-controls" data-device-body="dev-speakers">
+                              <div class="bapp-slider-wrap">
+                                <div class="bapp-slider-head">
+                                  <span class="bapp-field-label">Volume</span>
+                                  <span class="bapp-readout mono" data-device-vol-readout="dev-speakers">0.0 dB</span>
+                                </div>
+                                <input
+                                  type="range"
+                                  class="bapp-range bapp-range-indigo"
+                                  min="0"
+                                  max="100"
+                                  step="1"
+                                  value="85"
+                                  aria-label="Realtek Desk Speakers volume"
+                                  data-device-vol="dev-speakers"
+                                />
+                              </div>
+
+                              <div class="bapp-btn-row">
+                                <button type="button" class="bapp-chip-btn" data-device-mute="dev-speakers" aria-pressed="false">
+                                  <span>Mute</span>
+                                </button>
+                                <button type="button" class="bapp-chip-btn is-linked" data-device-link="dev-speakers" aria-pressed="true">
+                                  <span>Linked</span>
+                                </button>
+                              </div>
+
+                              <div class="bapp-delay-block">
+                                <div class="bapp-slider-head">
+                                  <span class="bapp-field-label">Sync Delay</span>
+                                  <span class="bapp-readout mono" data-device-delay-readout="dev-speakers">160 ms</span>
+                                </div>
+                                <input
+                                  type="range"
+                                  class="bapp-range bapp-range-amber"
+                                  min="0"
+                                  max="300"
+                                  step="10"
+                                  value="160"
+                                  aria-label="Realtek Desk Speakers sync delay in milliseconds"
+                                  data-device-delay="dev-speakers"
+                                />
+                                <div class="bapp-preset-row">
+                                  <button type="button" class="bapp-preset-chip mono" data-delay-preset="dev-speakers:0">0 ms</button>
+                                  <button type="button" class="bapp-preset-chip mono" data-delay-preset="dev-speakers:120">120 ms</button>
+                                  <button type="button" class="bapp-preset-chip mono" data-delay-preset="dev-speakers:200">200 ms</button>
+                                  <button type="button" class="bapp-preset-chip mono" data-delay-preset="dev-speakers:300">300 ms</button>
+                                </div>
+                                <span class="bapp-delay-hint">Delay wired speakers to match Bluetooth lag</span>
+                              </div>
+                            </div>
+
+                            <div class="bapp-device-off-note" data-device-off="dev-speakers" hidden>
+                              Toggle on to mirror Windows audio here
+                            </div>
+                          </article>
+
+                          <!-- Device 4: LG UltraGear HDMI Audio (Default OFF) -->
+                          <article class="bapp-card bapp-device-card" data-device-card="dev-hdmi">
+                            <div class="bapp-device-head">
+                              <div class="bapp-device-title-wrap">
+                                <span class="bapp-dev-icon" aria-hidden="true">
+                                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                                    <rect x="2" y="2.8" width="12" height="8.4" rx="1.6" stroke="currentColor" stroke-width="1.4" />
+                                    <path d="M5.5 13.5H10.5M8 11.2V13.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                                  </svg>
+                                </span>
+                                <div class="bapp-dev-meta">
+                                  <h3 class="bapp-dev-name">LG UltraGear HDMI Audio</h3>
+                                  <div class="bapp-tag-row">
+                                    <span class="bapp-tag bapp-tag-indigo mono">Slot A4</span>
+                                    <span class="bapp-tag bapp-tag-muted">HDMI Display</span>
+                                  </div>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                class="bapp-switch"
+                                role="switch"
+                                aria-checked="false"
+                                aria-label="Toggle LG UltraGear HDMI Audio"
+                                data-device-toggle="dev-hdmi"
+                              >
+                                <span class="bapp-switch-track"><span class="bapp-switch-thumb"></span></span>
+                              </button>
+                            </div>
+
+                            <div class="bapp-led-bar" data-led-meter="dev-hdmi" data-led-count="20" aria-hidden="true"></div>
+
+                            <div class="bapp-device-controls" data-device-body="dev-hdmi" hidden>
+                              <div class="bapp-slider-wrap">
+                                <div class="bapp-slider-head">
+                                  <span class="bapp-field-label">Volume</span>
+                                  <span class="bapp-readout mono" data-device-vol-readout="dev-hdmi">0.0 dB</span>
+                                </div>
+                                <input
+                                  type="range"
+                                  class="bapp-range bapp-range-indigo"
+                                  min="0"
+                                  max="100"
+                                  step="1"
+                                  value="80"
+                                  aria-label="LG UltraGear HDMI Audio volume"
+                                  data-device-vol="dev-hdmi"
+                                />
+                              </div>
+
+                              <div class="bapp-btn-row">
+                                <button type="button" class="bapp-chip-btn" data-device-mute="dev-hdmi" aria-pressed="false">
+                                  <span>Mute</span>
+                                </button>
+                                <button type="button" class="bapp-chip-btn is-linked" data-device-link="dev-hdmi" aria-pressed="true">
+                                  <span>Linked</span>
+                                </button>
+                              </div>
+                            </div>
+
+                            <div class="bapp-device-off-note" data-device-off="dev-hdmi">
+                              Toggle on to mirror Windows audio here
+                            </div>
+                          </article>
+                        </div>
+
+                        <!-- Bottom Virtual Mic Dock -->
+                        <div class="bapp-card bapp-mic-dock" data-spotlight="mic-dock">
+                          <div class="bapp-dock-left">
+                            <span class="bapp-dot-emerald" aria-hidden="true"></span>
+                            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                              <rect x="5.75" y="2" width="4.5" height="7.2" rx="2.25" stroke="currentColor" stroke-width="1.4" />
+                              <path d="M3.6 7.5C3.6 9.9 5.5 11.6 8 11.6C10.5 11.6 12.4 9.9 12.4 7.5M8 11.6V14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                            </svg>
+                            <span class="bapp-dock-label">Virtual Mic Ready:</span>
+                            <code class="bapp-mic-code mono">CABLE Output (VB-Audio Virtual Cable)</code>
+                          </div>
+                          <div class="bapp-dock-right">
+                            <div class="bapp-led-bar bapp-led-mini" data-led-meter="dock-b1" data-led-count="12" aria-hidden="true"></div>
+                            <button type="button" class="bapp-btn-neutral" data-bapp-copy-mic>
+                              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                <rect x="5" y="5" width="8.5" height="8.5" rx="1.6" stroke="currentColor" stroke-width="1.4" />
+                                <path d="M11 5V3.6C11 2.7 10.3 2 9.4 2H3.6C2.7 2 2 2.7 2 3.6V9.4C2 10.3 2.7 11 3.6 11H5" stroke="currentColor" stroke-width="1.4" />
+                              </svg>
+                              <span>Copy mic name</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- ==================== VIEW 2: MIC & APPS ==================== -->
+                      <div class="bapp-view" data-bapp-view="mic-apps" hidden>
+                        <!-- Your Microphone Card -->
+                        <div class="bapp-card bapp-mic-hero" data-spotlight="mic-clock">
+                          <div class="bapp-mic-hero-top">
+                            <div class="bapp-master-left">
+                              <div class="bapp-master-icon bapp-icon-emerald" aria-hidden="true">
+                                <svg width="17" height="17" viewBox="0 0 16 16" fill="none">
+                                  <rect x="5.75" y="2" width="4.5" height="7.5" rx="2.25" stroke="currentColor" stroke-width="1.5" />
+                                  <path d="M3.5 7.5C3.5 10 5.5 11.75 8 11.75C10.5 11.75 12.5 10 12.5 7.5M8 11.75V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                                </svg>
+                              </div>
+                              <div class="bapp-master-copy">
+                                <div class="bapp-master-title-row">
+                                  <span class="bapp-title-lg">Your Microphone</span>
+                                  <span class="bapp-pill-mini bapp-pill-emerald" data-bapp-speaking-pill>
+                                    <span class="bapp-dot-emerald" aria-hidden="true"></span>
+                                    <span data-bapp-speaking-text>Speaking</span>
+                                  </span>
+                                </div>
+                                <span class="bapp-subtitle">Cleaned voice &amp; app mix sent to your virtual mic</span>
+                              </div>
+                            </div>
+
+                            <div class="bapp-mic-hero-right">
+                              <span class="bapp-device-select-pill">HyperX SoloCast (USB Mic)</span>
+                              <button type="button" class="bapp-btn-neutral" data-bapp-copy-mic>
+                                <span>Copy mic name</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          <div class="bapp-mic-controls-row">
+                            <div class="bapp-voice-meter-box" aria-hidden="true">
+                              <div class="bapp-voice-bars" data-voice-meter></div>
+                              <div class="bapp-voice-rail"><span class="bapp-voice-rail-fill" data-voice-rail></span></div>
+                            </div>
+
+                            <div class="bapp-toggle-tile">
+                              <div class="bapp-toggle-tile-copy">
+                                <span class="bapp-tile-title">Voice Clarity</span>
+                                <span class="bapp-tile-sub">RNNoise + Gate + Limiter</span>
+                              </div>
+                              <button
+                                type="button"
+                                class="bapp-switch bapp-switch-emerald is-on"
+                                role="switch"
+                                aria-checked="true"
+                                aria-label="Toggle Voice Clarity RNNoise"
+                                data-bapp-voice-clarity
+                              >
+                                <span class="bapp-switch-track"><span class="bapp-switch-thumb"></span></span>
+                              </button>
+                            </div>
+
+                            <div class="bapp-toggle-tile">
+                              <div class="bapp-toggle-tile-copy">
+                                <span class="bapp-tile-title">Hear Myself</span>
+                                <span class="bapp-tile-sub bapp-text-amber">BT ~0.2s echo delay</span>
+                              </div>
+                              <button
+                                type="button"
+                                class="bapp-switch"
+                                role="switch"
+                                aria-checked="false"
+                                aria-label="Toggle Hear Myself monitoring"
+                                data-bapp-hear-myself
+                              >
+                                <span class="bapp-switch-track"><span class="bapp-switch-thumb"></span></span>
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              class="bapp-btn-neutral bapp-mute-mic-btn"
+                              data-bapp-mute-mic
+                              aria-pressed="false"
+                            >
+                              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                <rect x="5.75" y="2" width="4.5" height="7.2" rx="2.25" stroke="currentColor" stroke-width="1.4" />
+                                <path d="M3.6 7.5C3.6 9.9 5.5 11.6 8 11.6C10.5 11.6 12.4 9.9 12.4 7.5M8 11.6V14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                              </svg>
+                              <span data-bapp-mute-mic-label>Mute Mic</span>
+                            </button>
+                          </div>
+
+                          <div class="bapp-clock-strip">
+                            <span class="bapp-dot-emerald" aria-hidden="true"></span>
+                            <span class="bapp-clock-pill mono">48 kHz Stereo · Crystal Clock</span>
+                            <span class="bapp-clock-note">Full-bandwidth stereo feed ready for Discord, Valorant &amp; OBS</span>
+                          </div>
+                        </div>
+
+                        <!-- Stream Apps Header -->
+                        <div class="bapp-section-bar">
+                          <div class="bapp-section-bar-left">
+                            <div class="bapp-master-title-row">
+                              <span class="bapp-title-md">Stream Apps to Your Mic</span>
+                              <span class="bapp-pill-mini bapp-pill-emerald mono" data-bapp-apps-live-pill>
+                                <span class="bapp-dot-emerald" aria-hidden="true"></span>
+                                <span data-bapp-apps-live-text>2 apps live on mic</span>
+                              </span>
+                            </div>
+                            <span class="bapp-subtitle">Click once to play music or soundboard audio through your mic in Valorant, Discord, or OBS.</span>
+                          </div>
+                          <button type="button" class="bapp-kill-btn" data-bapp-kill-all>
+                            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                              <path d="M8 2.2V7.5M5.1 4.2A4.8 4.8 0 1 0 10.9 4.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                            </svg>
+                            <span>Kill All to Mic</span>
+                          </button>
+                        </div>
+
+                        <!-- Auto-Duck Strip -->
+                        <div class="bapp-card bapp-duck-strip" data-spotlight="auto-duck">
+                          <div class="bapp-duck-left">
+                            <div class="bapp-duck-head">
+                              <button
+                                type="button"
+                                class="bapp-switch bapp-switch-amber is-on"
+                                role="switch"
+                                aria-checked="true"
+                                aria-label="Toggle Auto-Duck when I talk"
+                                data-bapp-autoduck
+                              >
+                                <span class="bapp-switch-track"><span class="bapp-switch-thumb"></span></span>
+                              </button>
+                              <span class="bapp-tile-title">Auto-Duck when I talk</span>
+                              <span class="bapp-tag bapp-tag-amber" data-bapp-ducking-badge>Ducking active</span>
+                            </div>
+                            <div class="bapp-duck-presets" role="group" aria-label="Auto-duck attenuation">
+                              <button type="button" class="bapp-preset-chip mono" data-duck-preset="-8">-8 dB</button>
+                              <button type="button" class="bapp-preset-chip is-selected mono" data-duck-preset="-10">-10 dB</button>
+                              <button type="button" class="bapp-preset-chip mono" data-duck-preset="-14">-14 dB</button>
+                            </div>
+                          </div>
+
+                          <div class="bapp-duck-right">
+                            <div class="bapp-slider-head">
+                              <span class="bapp-field-label">Voice vs Apps Balance</span>
+                              <span class="bapp-readout" data-bapp-balance-readout>Balanced</span>
+                            </div>
+                            <input
+                              type="range"
+                              class="bapp-range bapp-range-emerald"
+                              min="0"
+                              max="100"
+                              step="5"
+                              value="50"
+                              aria-label="Voice versus apps balance"
+                              data-bapp-balance-slider
+                            />
+                            <div class="bapp-balance-ends">
+                              <span>More voice</span>
+                              <span>Balanced</span>
+                              <span>More apps</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <!-- 4 Interactive App Cards -->
+                        <div class="bapp-apps-grid" data-spotlight="apps-grid">
+                          <!-- App 1: Spotify -->
+                          <article class="bapp-card bapp-app-card is-live" data-app-card="spotify">
+                            <div class="bapp-app-top">
+                              <div class="bapp-app-id">
+                                <span class="bapp-app-avatar mono">SP</span>
+                                <div class="bapp-dev-meta">
+                                  <h3 class="bapp-dev-name">Spotify</h3>
+                                  <span class="bapp-app-pid mono">PID 4242 · <span class="bapp-playing">Playing</span></span>
+                                </div>
+                              </div>
+                              <button type="button" class="bapp-live-btn is-live" data-app-toggle="spotify" aria-pressed="true">
+                                <span class="bapp-live-dot" aria-hidden="true"></span>
+                                <span data-app-toggle-label="spotify">Live on Mic</span>
+                              </button>
+                            </div>
+                            <div class="bapp-app-meter-wrap" data-app-controls="spotify">
+                              <div class="bapp-led-bar" data-led-meter="app-spotify" data-led-count="18" aria-hidden="true"></div>
+                              <div class="bapp-slider-head">
+                                <span class="bapp-field-label">Mic Send Volume</span>
+                                <span class="bapp-readout mono" data-app-vol-readout="spotify">-6.0 dB</span>
+                              </div>
+                              <input
+                                type="range"
+                                class="bapp-range bapp-range-emerald"
+                                min="-24"
+                                max="6"
+                                step="0.5"
+                                value="-6"
+                                aria-label="Spotify mic send volume"
+                                data-app-vol="spotify"
+                              />
+                            </div>
+                          </article>
+
+                          <!-- App 2: YouTube - Brave -->
+                          <article class="bapp-card bapp-app-card is-live" data-app-card="youtube">
+                            <div class="bapp-app-top">
+                              <div class="bapp-app-id">
+                                <span class="bapp-app-avatar mono">YB</span>
+                                <div class="bapp-dev-meta">
+                                  <h3 class="bapp-dev-name">YouTube - Brave</h3>
+                                  <span class="bapp-app-pid mono">PID 7788 · <span class="bapp-playing">Playing</span></span>
+                                </div>
+                              </div>
+                              <button type="button" class="bapp-live-btn is-live" data-app-toggle="youtube" aria-pressed="true">
+                                <span class="bapp-live-dot" aria-hidden="true"></span>
+                                <span data-app-toggle-label="youtube">Live on Mic</span>
+                              </button>
+                            </div>
+                            <div class="bapp-app-meter-wrap" data-app-controls="youtube">
+                              <div class="bapp-led-bar" data-led-meter="app-youtube" data-led-count="18" aria-hidden="true"></div>
+                              <div class="bapp-slider-head">
+                                <span class="bapp-field-label">Mic Send Volume</span>
+                                <span class="bapp-readout mono" data-app-vol-readout="youtube">0.0 dB</span>
+                              </div>
+                              <input
+                                type="range"
+                                class="bapp-range bapp-range-emerald"
+                                min="-24"
+                                max="6"
+                                step="0.5"
+                                value="0"
+                                aria-label="YouTube Brave mic send volume"
+                                data-app-vol="youtube"
+                              />
+                            </div>
+                          </article>
+
+                          <!-- App 3: Soundpad -->
+                          <article class="bapp-card bapp-app-card" data-app-card="soundpad">
+                            <div class="bapp-app-top">
+                              <div class="bapp-app-id">
+                                <span class="bapp-app-avatar mono">SO</span>
+                                <div class="bapp-dev-meta">
+                                  <h3 class="bapp-dev-name">Soundpad</h3>
+                                  <span class="bapp-app-pid mono">PID 5510</span>
+                                </div>
+                              </div>
+                              <button type="button" class="bapp-live-btn" data-app-toggle="soundpad" aria-pressed="false">
+                                <span class="bapp-live-dot" aria-hidden="true"></span>
+                                <span data-app-toggle-label="soundpad">Send to Mic</span>
+                              </button>
+                            </div>
+                            <div class="bapp-app-meter-wrap" data-app-controls="soundpad" hidden>
+                              <div class="bapp-led-bar" data-led-meter="app-soundpad" data-led-count="18" aria-hidden="true"></div>
+                              <div class="bapp-slider-head">
+                                <span class="bapp-field-label">Mic Send Volume</span>
+                                <span class="bapp-readout mono" data-app-vol-readout="soundpad">-2.0 dB</span>
+                              </div>
+                              <input
+                                type="range"
+                                class="bapp-range bapp-range-emerald"
+                                min="-24"
+                                max="6"
+                                step="0.5"
+                                value="-2"
+                                aria-label="Soundpad mic send volume"
+                                data-app-vol="soundpad"
+                              />
+                            </div>
+                          </article>
+
+                          <!-- App 4: Discord (Mix-Minus Protected) -->
+                          <article class="bapp-card bapp-app-card bapp-app-chat" data-app-card="discord">
+                            <div class="bapp-app-top">
+                              <div class="bapp-app-id">
+                                <span class="bapp-app-avatar mono">DI</span>
+                                <div class="bapp-dev-meta">
+                                  <h3 class="bapp-dev-name">Discord</h3>
+                                  <span class="bapp-app-pid mono">PID 6100 · <span class="bapp-playing">Playing</span></span>
+                                </div>
+                              </div>
+                              <button type="button" class="bapp-live-btn" data-app-toggle="discord" aria-pressed="false">
+                                <span>Send to Mic</span>
+                              </button>
+                            </div>
+                            <div class="bapp-tag-row">
+                              <span class="bapp-tag bapp-tag-amber">Chat app (avoid echo)</span>
+                            </div>
+                          </article>
+                        </div>
+                      </div>
+
+                      <!-- ==================== VIEW 3: FOR NERDS ==================== -->
+                      <div class="bapp-view" data-bapp-view="studio" hidden>
+                        <!-- Studio Top Bar -->
+                        <div class="bapp-card bapp-studio-bar">
+                          <div class="bapp-studio-bar-left">
+                            <span class="bapp-preset-badge mono">default</span>
+                            <span class="bapp-tag bapp-tag-indigo mono">6×5 Bus Matrix</span>
+                            <span class="bapp-tag bapp-tag-rose mono">P1 Mix-Minus Active</span>
+                          </div>
+                          <div class="bapp-studio-bar-right">
+                            <span class="bapp-status-pill bapp-pill-emerald mono">
+                              <span class="bapp-dot" aria-hidden="true"></span>
+                              <span>xruns: 0</span>
+                            </span>
+                            <span class="bapp-subtitle mono bapp-hide-sm">48.0 kHz · 0 RT allocs</span>
+                          </div>
+                        </div>
+
+                        <div class="bapp-studio-layout">
+                          <!-- Left: 5 Interactive Studio Channel Strips -->
+                          <div class="bapp-strips-grid" data-spotlight="studio-strips">
+                            <!-- Strip 1: Mic -->
+                            <div class="bapp-strip" data-strip="mic">
+                              <div class="bapp-strip-head">
+                                <span class="bapp-strip-name">Mic</span>
+                                <span class="bapp-strip-db mono" data-strip-db="mic">0.0 dB</span>
+                              </div>
+                              <div class="bapp-strip-meter-row">
+                                <div class="bapp-strip-fader-col">
+                                  <input
+                                    type="range"
+                                    class="bapp-range bapp-range-indigo bapp-strip-range"
+                                    min="-36"
+                                    max="12"
+                                    step="0.5"
+                                    value="0"
+                                    aria-label="Mic channel gain"
+                                    data-strip-gain="mic"
+                                  />
+                                </div>
+                                <div class="bapp-vmeter" data-vmeter="strip-mic" data-led-count="16" aria-hidden="true"></div>
+                              </div>
+                              <div class="bapp-bus-grid">
+                                <button type="button" class="bapp-bus-btn mono" data-strip-bus="mic:a1" aria-pressed="false">A1</button>
+                                <button type="button" class="bapp-bus-btn mono" data-strip-bus="mic:a2" aria-pressed="false">A2</button>
+                                <button type="button" class="bapp-bus-btn mono" data-strip-bus="mic:a3" aria-pressed="false">A3</button>
+                                <button type="button" class="bapp-bus-btn bapp-bus-b1 is-on mono" data-strip-bus="mic:b1" aria-pressed="true">B1</button>
+                              </div>
+                              <div class="bapp-sm-row">
+                                <button type="button" class="bapp-sm-btn mono" data-strip-solo="mic" aria-pressed="false" aria-label="Solo Mic">S</button>
+                                <button type="button" class="bapp-sm-btn mono" data-strip-mute="mic" aria-pressed="false" aria-label="Mute Mic">M</button>
+                              </div>
+                            </div>
+
+                            <!-- Strip 2: System -->
+                            <div class="bapp-strip" data-strip="system">
+                              <div class="bapp-strip-head">
+                                <span class="bapp-strip-name">System</span>
+                                <span class="bapp-strip-db mono" data-strip-db="system">0.0 dB</span>
+                              </div>
+                              <div class="bapp-strip-meter-row">
+                                <div class="bapp-strip-fader-col">
+                                  <input
+                                    type="range"
+                                    class="bapp-range bapp-range-indigo bapp-strip-range"
+                                    min="-36"
+                                    max="12"
+                                    step="0.5"
+                                    value="0"
+                                    aria-label="System channel gain"
+                                    data-strip-gain="system"
+                                  />
+                                </div>
+                                <div class="bapp-vmeter" data-vmeter="strip-system" data-led-count="16" aria-hidden="true"></div>
+                              </div>
+                              <div class="bapp-bus-grid">
+                                <button type="button" class="bapp-bus-btn is-on mono" data-strip-bus="system:a1" aria-pressed="true">A1</button>
+                                <button type="button" class="bapp-bus-btn is-on mono" data-strip-bus="system:a2" aria-pressed="true">A2</button>
+                                <button type="button" class="bapp-bus-btn is-on mono" data-strip-bus="system:a3" aria-pressed="true">A3</button>
+                                <button type="button" class="bapp-bus-btn bapp-bus-b1 mono" data-strip-bus="system:b1" aria-pressed="false">B1</button>
+                              </div>
+                              <div class="bapp-sm-row">
+                                <button type="button" class="bapp-sm-btn mono" data-strip-solo="system" aria-pressed="false" aria-label="Solo System">S</button>
+                                <button type="button" class="bapp-sm-btn mono" data-strip-mute="system" aria-pressed="false" aria-label="Mute System">M</button>
+                              </div>
+                            </div>
+
+                            <!-- Strip 3: Game -->
+                            <div class="bapp-strip" data-strip="game">
+                              <div class="bapp-strip-head">
+                                <span class="bapp-strip-name">Game</span>
+                                <span class="bapp-strip-db mono" data-strip-db="game">-2.0 dB</span>
+                              </div>
+                              <div class="bapp-strip-meter-row">
+                                <div class="bapp-strip-fader-col">
+                                  <input
+                                    type="range"
+                                    class="bapp-range bapp-range-indigo bapp-strip-range"
+                                    min="-36"
+                                    max="12"
+                                    step="0.5"
+                                    value="-2"
+                                    aria-label="Game channel gain"
+                                    data-strip-gain="game"
+                                  />
+                                </div>
+                                <div class="bapp-vmeter" data-vmeter="strip-game" data-led-count="16" aria-hidden="true"></div>
+                              </div>
+                              <div class="bapp-bus-grid">
+                                <button type="button" class="bapp-bus-btn is-on mono" data-strip-bus="game:a1" aria-pressed="true">A1</button>
+                                <button type="button" class="bapp-bus-btn is-on mono" data-strip-bus="game:a2" aria-pressed="true">A2</button>
+                                <button type="button" class="bapp-bus-btn mono" data-strip-bus="game:a3" aria-pressed="false">A3</button>
+                                <button type="button" class="bapp-bus-btn bapp-bus-b1 mono" data-strip-bus="game:b1" aria-pressed="false">B1</button>
+                              </div>
+                              <div class="bapp-sm-row">
+                                <button type="button" class="bapp-sm-btn mono" data-strip-solo="game" aria-pressed="false" aria-label="Solo Game">S</button>
+                                <button type="button" class="bapp-sm-btn mono" data-strip-mute="game" aria-pressed="false" aria-label="Mute Game">M</button>
+                              </div>
+                            </div>
+
+                            <!-- Strip 4: Chat (B1 Mix-Minus Locked!) -->
+                            <div class="bapp-strip" data-strip="chat">
+                              <div class="bapp-strip-head">
+                                <span class="bapp-strip-name">Chat</span>
+                                <span class="bapp-strip-db mono" data-strip-db="chat">0.0 dB</span>
+                              </div>
+                              <div class="bapp-strip-meter-row">
+                                <div class="bapp-strip-fader-col">
+                                  <input
+                                    type="range"
+                                    class="bapp-range bapp-range-indigo bapp-strip-range"
+                                    min="-36"
+                                    max="12"
+                                    step="0.5"
+                                    value="0"
+                                    aria-label="Chat channel gain"
+                                    data-strip-gain="chat"
+                                  />
+                                </div>
+                                <div class="bapp-vmeter" data-vmeter="strip-chat" data-led-count="16" aria-hidden="true"></div>
+                              </div>
+                              <div class="bapp-bus-grid">
+                                <button type="button" class="bapp-bus-btn is-on mono" data-strip-bus="chat:a1" aria-pressed="true">A1</button>
+                                <button type="button" class="bapp-bus-btn mono" data-strip-bus="chat:a2" aria-pressed="false">A2</button>
+                                <button type="button" class="bapp-bus-btn mono" data-strip-bus="chat:a3" aria-pressed="false">A3</button>
+                                <button
+                                  type="button"
+                                  class="bapp-bus-btn bapp-bus-locked mono"
+                                  data-strip-bus="chat:b1"
+                                  data-spotlight="mix-minus-lock"
+                                  aria-label="Chat B1 Mix-Minus echo lock"
+                                >
+                                  <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                    <path d="M8 1.8L13 4V7.8C13 11 10.8 13.6 8 14.5C5.2 13.6 3 11 3 7.8V4L8 1.8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                                  </svg>
+                                  <span>B1</span>
+                                </button>
+                              </div>
+                              <div class="bapp-sm-row">
+                                <button type="button" class="bapp-sm-btn mono" data-strip-solo="chat" aria-pressed="false" aria-label="Solo Chat">S</button>
+                                <button type="button" class="bapp-sm-btn mono" data-strip-mute="chat" aria-pressed="false" aria-label="Mute Chat">M</button>
+                              </div>
+                            </div>
+
+                            <!-- Strip 5: Media -->
+                            <div class="bapp-strip" data-strip="media">
+                              <div class="bapp-strip-head">
+                                <span class="bapp-strip-name">Media</span>
+                                <span class="bapp-strip-db mono" data-strip-db="media">-6.0 dB</span>
+                              </div>
+                              <div class="bapp-strip-meter-row">
+                                <div class="bapp-strip-fader-col">
+                                  <input
+                                    type="range"
+                                    class="bapp-range bapp-range-indigo bapp-strip-range"
+                                    min="-36"
+                                    max="12"
+                                    step="0.5"
+                                    value="-6"
+                                    aria-label="Media channel gain"
+                                    data-strip-gain="media"
+                                  />
+                                </div>
+                                <div class="bapp-vmeter" data-vmeter="strip-media" data-led-count="16" aria-hidden="true"></div>
+                              </div>
+                              <div class="bapp-bus-grid">
+                                <button type="button" class="bapp-bus-btn is-on mono" data-strip-bus="media:a1" aria-pressed="true">A1</button>
+                                <button type="button" class="bapp-bus-btn mono" data-strip-bus="media:a2" aria-pressed="false">A2</button>
+                                <button type="button" class="bapp-bus-btn mono" data-strip-bus="media:a3" aria-pressed="false">A3</button>
+                                <button type="button" class="bapp-bus-btn bapp-bus-b1 is-on mono" data-strip-bus="media:b1" aria-pressed="true">B1</button>
+                              </div>
+                              <div class="bapp-sm-row">
+                                <button type="button" class="bapp-sm-btn mono" data-strip-solo="media" aria-pressed="false" aria-label="Solo Media">S</button>
+                                <button type="button" class="bapp-sm-btn mono" data-strip-mute="media" aria-pressed="false" aria-label="Mute Media">M</button>
+                              </div>
+                            </div>
+                          </div>
+
+                          <!-- Right: Compact Outputs Rack -->
+                          <aside class="bapp-card bapp-rack" data-spotlight="studio-rack" aria-label="Physical outputs rack">
+                            <div class="bapp-rack-head">
+                              <div class="bapp-master-title-row">
+                                <span class="bapp-title-md">Outputs Rack</span>
+                                <span class="bapp-tag bapp-tag-indigo mono" data-rack-count>3 physical</span>
+                              </div>
+                              <span class="bapp-subtitle">Unlimited physical outputs (A1-A14) &amp; virtual buses</span>
+                            </div>
+
+                            <div class="bapp-rack-list">
+                              <!-- Rack A1 -->
+                              <div class="bapp-rack-item" data-rack-item="dev-bt">
+                                <div class="bapp-rack-top">
+                                  <div class="bapp-rack-label">
+                                    <span class="bapp-rack-slot mono">A1</span>
+                                    <span class="bapp-rack-title">Headphones</span>
+                                  </div>
+                                  <div class="bapp-rack-actions">
+                                    <button type="button" class="bapp-rack-btn is-linked" data-rack-link="dev-bt" aria-pressed="true">Link Master</button>
+                                    <button type="button" class="bapp-rack-btn" data-rack-mute="dev-bt" aria-pressed="false">Mute</button>
+                                  </div>
+                                </div>
+                                <div class="bapp-rack-dev mono">OnePlus Nord Buds 3 (Bluetooth)</div>
+                                <div class="bapp-led-bar bapp-led-rack" data-led-meter="rack-bt" data-led-count="16" aria-hidden="true"></div>
+                                <div class="bapp-rack-stats mono">
+                                  <span>Gain <strong data-rack-gain="dev-bt">85%</strong></span>
+                                  <span>Delay <strong data-rack-delay="dev-bt">0 ms</strong></span>
+                                </div>
+                              </div>
+
+                              <!-- Rack A2 -->
+                              <div class="bapp-rack-item" data-rack-item="dev-usb">
+                                <div class="bapp-rack-top">
+                                  <div class="bapp-rack-label">
+                                    <span class="bapp-rack-slot mono">A2</span>
+                                    <span class="bapp-rack-title">USB Headset</span>
+                                  </div>
+                                  <div class="bapp-rack-actions">
+                                    <button type="button" class="bapp-rack-btn is-linked" data-rack-link="dev-usb" aria-pressed="true">Link Master</button>
+                                    <button type="button" class="bapp-rack-btn" data-rack-mute="dev-usb" aria-pressed="false">Mute</button>
+                                  </div>
+                                </div>
+                                <div class="bapp-rack-dev mono">HyperX Cloud III Wireless (USB)</div>
+                                <div class="bapp-led-bar bapp-led-rack" data-led-meter="rack-usb" data-led-count="16" aria-hidden="true"></div>
+                                <div class="bapp-rack-stats mono">
+                                  <span>Gain <strong data-rack-gain="dev-usb">0.0 dB</strong></span>
+                                  <span>Delay <strong data-rack-delay="dev-usb">0 ms</strong></span>
+                                </div>
+                              </div>
+
+                              <!-- Rack A3 -->
+                              <div class="bapp-rack-item" data-rack-item="dev-speakers">
+                                <div class="bapp-rack-top">
+                                  <div class="bapp-rack-label">
+                                    <span class="bapp-rack-slot mono">A3</span>
+                                    <span class="bapp-rack-title">Desk Speakers</span>
+                                  </div>
+                                  <div class="bapp-rack-actions">
+                                    <button type="button" class="bapp-rack-btn is-linked" data-rack-link="dev-speakers" aria-pressed="true">Link Master</button>
+                                    <button type="button" class="bapp-rack-btn" data-rack-mute="dev-speakers" aria-pressed="false">Mute</button>
+                                  </div>
+                                </div>
+                                <div class="bapp-rack-dev mono">Realtek Desk Speakers (3.5mm)</div>
+                                <div class="bapp-led-bar bapp-led-rack" data-led-meter="rack-speakers" data-led-count="16" aria-hidden="true"></div>
+                                <div class="bapp-rack-stats mono">
+                                  <span>Gain <strong data-rack-gain="dev-speakers">0.0 dB</strong></span>
+                                  <span>Delay <strong data-rack-delay="dev-speakers">160 ms</strong></span>
+                                </div>
+                              </div>
+                            </div>
+                          </aside>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Frosted In-App Toast Notification -->
+                    <div class="bapp-toast" role="status" aria-live="polite" data-bapp-toast hidden>
+                      <span class="bapp-toast-icon" aria-hidden="true"></span>
+                      <span data-bapp-toast-text></span>
+                    </div>
                   </div>
                 </div>
 

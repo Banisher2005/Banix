@@ -21,26 +21,30 @@
   }
 
   // =========================================================================
-  // SHOWCASE MODE & HOTSPOT DEFINITIONS (REAL BANIX DESKTOP SCREENS)
+  // SHOWCASE MODE & CALLOUT DEFINITIONS (LIVE INTERACTIVE BANIX CONSOLE)
   // =========================================================================
   const SHOWCASE_MODES = {
     outputs: {
       label: 'Multi-Output',
       tabId: 'mode-tab-outputs',
-      src: '/assets/ui-outputs.png',
+      view: 'outputs',
+      theme: 'dark',
       shaderEnergy: 0.24,
       hotspots: [
         {
           title: '14 Simultaneous Outputs',
           desc: 'Toggle Bluetooth earbuds, USB headsets, desk speakers, and HDMI outputs at once with independent level sliders and master linking.',
+          spotlight: 'outputs-grid',
         },
         {
-          title: '0–500 ms Bluetooth Sync',
+          title: '0-500 ms Bluetooth Sync',
           desc: 'Delay wired speakers to match Bluetooth latency so earbuds and room speakers stay phase-locked with zero echo.',
+          spotlight: 'sync-delay',
         },
         {
           title: 'Windows Volume Boost',
           desc: 'Detects muted or 2% Windows speaker endpoints automatically and restores usable volume in a single click.',
+          spotlight: 'win-boost',
         },
       ],
       routing: {
@@ -48,37 +52,29 @@
         caption:
           'Windows Audio mirrors simultaneously to A1 Bluetooth Earbuds, A2 Desk Speakers (+160 ms sync delay), and A3 USB Headset with zero echo.',
         showMixMinus: false,
-        nodes: {
-          'src-windows': 'is-active',
-          'out-bt': 'is-active',
-          'out-speakers': 'is-active-cyan',
-          'out-usb': 'is-active',
-        },
-        inLinks: [{ from: 'src-windows', tone: 'indigo', active: true }],
-        outLinks: [
-          { to: 'out-bt', tone: 'indigo', active: true },
-          { to: 'out-speakers', tone: 'cyan', active: true },
-          { to: 'out-usb', tone: 'indigo', active: true },
-        ],
       },
     },
     'mic-apps': {
       label: 'App → Mic',
       tabId: 'mode-tab-mic-apps',
-      src: '/assets/ui-mic-apps.png',
+      view: 'mic-apps',
+      theme: 'dark',
       shaderEnergy: 0.34,
       hotspots: [
         {
           title: '48 kHz Crystal Clock',
           desc: 'Locks Virtual Mic B1 to crystal master timing so Spotify and browser music sound full-bandwidth and smooth in Discord or Valorant.',
+          spotlight: 'mic-clock',
         },
         {
           title: 'One-Click App to Mic',
           desc: 'Per-process WASAPI loopback isolation sends only Spotify, YouTube, or Soundpad to your mic without leaking desktop audio.',
+          spotlight: 'apps-grid',
         },
         {
           title: 'Auto-Duck + RNNoise',
           desc: 'Lowers music by -8 to -14 dB automatically the moment you talk, paired with real-time RNNoise voice clarity.',
+          spotlight: 'auto-duck',
         },
       ],
       routing: {
@@ -86,87 +82,59 @@
         caption:
           'Spotify / YouTube and RNNoise-cleaned Voice merge into Virtual Mic B1 with automatic -8 to -14 dB ducking whenever you speak.',
         showMixMinus: false,
-        nodes: {
-          'src-apps': 'is-active-cyan',
-          'src-mic': 'is-active-emerald',
-          'out-b1': 'is-active-emerald',
-          'out-bt': 'is-active',
-        },
-        inLinks: [
-          { from: 'src-apps', tone: 'cyan', active: true },
-          { from: 'src-mic', tone: 'emerald', active: true },
-        ],
-        outLinks: [
-          { to: 'out-bt', tone: 'indigo', active: true },
-          { to: 'out-b1', tone: 'emerald', active: true },
-        ],
       },
     },
     studio: {
       label: 'For Nerds',
       tabId: 'mode-tab-studio',
-      src: '/assets/ui-studio.png',
+      view: 'studio',
+      theme: 'dark',
       shaderEnergy: 0.3,
       hotspots: [
         {
           title: 'P1 Mix-Minus Echo Lock',
           desc: 'Hardware-blocks Discord and team chat from feeding back into Virtual Mic B1 so teammates never hear themselves echo.',
+          spotlight: 'mix-minus-lock',
         },
         {
           title: '6-Channel Fader Deck',
           desc: 'Independent calibrated dB faders, Solo, Mute, and per-bus routing matrix across Mic, System, Game, Chat, Media, and Aux.',
+          spotlight: 'studio-strips',
         },
         {
           title: 'Unlimited Physical Rack',
-          desc: 'Add A1–A14 physical outputs in the right rack with individual delay sync, gain sliders, and master volume linking.',
+          desc: 'Add A1-A14 physical outputs in the right rack with individual delay sync, gain sliders, and master volume linking.',
+          spotlight: 'studio-rack',
         },
       ],
       routing: {
         badge: 'For Nerds · 6×5 Matrix + Mix-Minus',
         caption:
-          'Full 6-channel bus routing across A1–A3 and B1 while P1 Mix-Minus hardware-blocks Discord Chat from looping into Virtual Mic B1.',
+          'Full studio bus routing across A1-A3 and B1 while P1 Mix-Minus hardware-blocks Discord Chat from looping into Virtual Mic B1.',
         showMixMinus: true,
-        nodes: {
-          'src-windows': 'is-active',
-          'src-apps': 'is-active-cyan',
-          'src-mic': 'is-active-emerald',
-          'src-chat': 'is-blocked-rose',
-          'out-bt': 'is-active',
-          'out-speakers': 'is-active-cyan',
-          'out-usb': 'is-active',
-          'out-b1': 'is-active-emerald',
-        },
-        inLinks: [
-          { from: 'src-windows', tone: 'indigo', active: true },
-          { from: 'src-apps', tone: 'cyan', active: true },
-          { from: 'src-mic', tone: 'emerald', active: true },
-          { from: 'src-chat', tone: 'indigo', active: true },
-        ],
-        outLinks: [
-          { to: 'out-bt', tone: 'indigo', active: true },
-          { to: 'out-speakers', tone: 'cyan', active: true },
-          { to: 'out-usb', tone: 'indigo', active: true },
-          { to: 'out-b1', tone: 'emerald', active: true },
-        ],
       },
     },
     light: {
       label: 'Light Mode',
       tabId: 'mode-tab-light',
-      src: '/assets/ui-light.png',
+      view: 'outputs',
+      theme: 'light',
       shaderEnergy: 0.22,
       hotspots: [
         {
           title: 'Daylight WCAG AA Theme',
           desc: 'Full frosted light surface calibrated for bright rooms with crisp WCAG AA contrast across meters, sliders, and toggles.',
+          spotlight: 'light-theme',
         },
         {
           title: 'Linked Master Volume',
           desc: 'Scales every linked speaker, USB headset, and Bluetooth output together from the top-right master slider.',
+          spotlight: 'master-bar',
         },
         {
           title: 'One-Click Mic Copy',
           desc: 'Copies the exact VB-Cable virtual microphone name from the bottom dock so you can pick it immediately in Discord or Valorant.',
+          spotlight: 'mic-dock',
         },
       ],
       routing: {
@@ -174,19 +142,76 @@
         caption:
           'Linked Master Volume scales A1 Bluetooth Earbuds, A2 Desk Speakers (+160 ms), and A3 USB Headset together in one daylight console.',
         showMixMinus: false,
-        nodes: {
-          'src-windows': 'is-active-cyan',
-          'out-bt': 'is-active-cyan',
-          'out-speakers': 'is-active-cyan',
-          'out-usb': 'is-active-cyan',
-        },
-        inLinks: [{ from: 'src-windows', tone: 'cyan', active: true }],
-        outLinks: [
-          { to: 'out-bt', tone: 'cyan', active: true },
-          { to: 'out-speakers', tone: 'cyan', active: true },
-          { to: 'out-usb', tone: 'cyan', active: true },
-        ],
       },
+    },
+  };
+
+  // =========================================================================
+  // LIVE INTERACTIVE BANIX APP STATE (SHARED WITH SIGNAL GRAPH & METERS)
+  // =========================================================================
+  const BANIX_STATE = {
+    view: 'outputs',
+    theme: 'dark',
+    standby: false,
+    masterDb: 0,
+    muteAll: false,
+    devices: {
+      'dev-bt': {
+        name: 'OnePlus Nord Buds 3 (Bluetooth)',
+        enabled: true,
+        vol: 85,
+        volMode: 'pct',
+        muted: false,
+        linked: true,
+        delay: 0,
+      },
+      'dev-usb': {
+        name: 'HyperX Cloud III Wireless (USB)',
+        enabled: true,
+        vol: 85,
+        volMode: 'db',
+        muted: false,
+        linked: true,
+        delay: 0,
+      },
+      'dev-speakers': {
+        name: 'Realtek Desk Speakers (3.5mm)',
+        enabled: true,
+        vol: 85,
+        volMode: 'db',
+        muted: false,
+        linked: true,
+        delay: 160,
+      },
+      'dev-hdmi': {
+        name: 'LG UltraGear HDMI Audio',
+        enabled: false,
+        vol: 80,
+        volMode: 'db',
+        muted: false,
+        linked: true,
+        delay: 0,
+      },
+    },
+    mic: {
+      clarity: true,
+      hearMyself: false,
+      muted: false,
+      autoDuck: true,
+      duckDb: -10,
+      balance: 50,
+    },
+    apps: {
+      spotify: { name: 'Spotify', live: true, db: -6 },
+      youtube: { name: 'YouTube - Brave', live: true, db: 0 },
+      soundpad: { name: 'Soundpad', live: false, db: -2 },
+    },
+    strips: {
+      mic: { gain: 0, solo: false, muted: false, buses: { a1: false, a2: false, a3: false, b1: true } },
+      system: { gain: 0, solo: false, muted: false, buses: { a1: true, a2: true, a3: true, b1: false } },
+      game: { gain: -2, solo: false, muted: false, buses: { a1: true, a2: true, a3: false, b1: false } },
+      chat: { gain: 0, solo: false, muted: false, buses: { a1: true, a2: false, a3: false, b1: false } },
+      media: { gain: -6, solo: false, muted: false, buses: { a1: true, a2: false, a3: false, b1: true } },
     },
   };
 
@@ -202,16 +227,10 @@
     layoutRefreshes.forEach((fn) => fn());
   }
 
-  // =========================================================================
-  // PRELOAD ALL 4 REAL APP SCREENSHOTS IMMEDIATELY
-  // =========================================================================
-  function preloadShowcaseImages() {
-    Object.values(SHOWCASE_MODES).forEach((cfg) => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = cfg.src;
-    });
-  }
+  let syncAppToOuterMode = () => {};
+  let syncOuterTabsFromApp = () => {};
+  let flashMixMinusBeam = () => {};
+  let spotlightAppFeature = () => {};
 
   // =========================================================================
   // GENERIC ANIMATED SLIDING-PILL HELPER
@@ -370,9 +389,156 @@
   }
 
   // =========================================================================
-  // LIVE ANIMATED AUDIO-ROUTING BEAM DIAGRAM
+  // LIVE ANIMATED AUDIO-ROUTING BEAM DIAGRAM (SYNCED WITH INTERACTIVE APP)
   // =========================================================================
   let updateRoutingMode = () => {};
+
+  function buildLiveRoutingState(modeKey) {
+    const cfg = SHOWCASE_MODES[modeKey] || SHOWCASE_MODES.outputs;
+    const standby = BANIX_STATE.standby;
+    const dBt = BANIX_STATE.devices['dev-bt'];
+    const dSpk = BANIX_STATE.devices['dev-speakers'];
+    const dUsb = BANIX_STATE.devices['dev-usb'];
+    const dHdmi = BANIX_STATE.devices['dev-hdmi'];
+
+    const btLive = !standby && !BANIX_STATE.muteAll && dBt.enabled && !dBt.muted;
+    const spkLive = !standby && !BANIX_STATE.muteAll && dSpk.enabled && !dSpk.muted;
+    const usbLive = !standby && !BANIX_STATE.muteAll && dUsb.enabled && !dUsb.muted;
+    const hdmiLive = !standby && !BANIX_STATE.muteAll && dHdmi.enabled && !dHdmi.muted;
+    const enabledCount =
+      (dBt.enabled ? 1 : 0) +
+      (dUsb.enabled ? 1 : 0) +
+      (dSpk.enabled ? 1 : 0) +
+      (dHdmi.enabled ? 1 : 0);
+
+    const nodes = {};
+    const inLinks = [];
+    const outLinks = [];
+    let badge = cfg.routing.badge;
+    let caption = cfg.routing.caption;
+    let showMixMinus = Boolean(cfg.routing.showMixMinus);
+
+    if (modeKey === 'outputs' || modeKey === 'light') {
+      const primaryTone = modeKey === 'light' ? 'cyan' : 'indigo';
+      const activeCls = modeKey === 'light' ? 'is-active-cyan' : 'is-active';
+      const anyOut = btLive || spkLive || usbLive || hdmiLive;
+
+      if (anyOut) {
+        nodes['src-windows'] = activeCls;
+        inLinks.push({ from: 'src-windows', tone: primaryTone, active: true });
+      }
+      if (btLive) {
+        nodes['out-bt'] = activeCls;
+        outLinks.push({ to: 'out-bt', tone: primaryTone, active: true });
+      }
+      if (spkLive) {
+        nodes['out-speakers'] = 'is-active-cyan';
+        outLinks.push({ to: 'out-speakers', tone: 'cyan', active: true });
+      }
+      if (usbLive) {
+        nodes['out-usb'] = activeCls;
+        outLinks.push({ to: 'out-usb', tone: primaryTone, active: true });
+      }
+
+      if (standby) {
+        badge = 'Standby · Windows audio direct';
+        caption = 'Banix is paused in Standby mode. Click Turn Banix On to resume multi-output audio routing.';
+      } else if (BANIX_STATE.muteAll) {
+        badge = 'Muted · All outputs silenced';
+        caption = 'Master Mute All is engaged. Unmute to restore synchronized multi-output playback.';
+      } else {
+        badge =
+          modeKey === 'light'
+            ? `Daylight Theme · ${enabledCount} active buses`
+            : `Multi-Output · ${enabledCount} active buses`;
+        caption = `Windows Audio mirrors across ${enabledCount} enabled output${enabledCount === 1 ? '' : 's'} with Desk Speakers synced at +${dSpk.delay} ms.`;
+      }
+    } else if (modeKey === 'mic-apps') {
+      const liveApps = Object.values(BANIX_STATE.apps).filter((a) => a.live);
+      const appsLive = !standby && liveApps.length > 0;
+      const micLive = !standby && !BANIX_STATE.mic.muted;
+
+      if (appsLive) {
+        nodes['src-apps'] = 'is-active-cyan';
+        inLinks.push({ from: 'src-apps', tone: 'cyan', active: true });
+      }
+      if (micLive) {
+        nodes['src-mic'] = 'is-active-emerald';
+        inLinks.push({ from: 'src-mic', tone: 'emerald', active: true });
+      }
+      if (appsLive || micLive) {
+        nodes['out-b1'] = 'is-active-emerald';
+        outLinks.push({ to: 'out-b1', tone: 'emerald', active: true });
+      }
+      if (btLive) {
+        nodes['out-bt'] = 'is-active';
+        outLinks.push({ to: 'out-bt', tone: 'indigo', active: true });
+      }
+
+      if (standby) {
+        badge = 'Standby · Virtual mic bypassed';
+        caption = 'Banix is paused in Standby mode. Click Turn Banix On to resume App to Mic routing.';
+      } else {
+        const duckLabel = BANIX_STATE.mic.autoDuck ? `Auto-Duck ${BANIX_STATE.mic.duckDb} dB` : 'Auto-Duck off';
+        badge = `App → Mic · ${liveApps.length} live · ${BANIX_STATE.mic.muted ? 'Mic muted' : '48 kHz Crystal Clock'}`;
+        caption = `${liveApps.length > 0 ? liveApps.map((a) => a.name).join(' + ') : 'No apps'} ${
+          micLive ? '+ RNNoise Voice' : '(Mic muted)'
+        } routed into Virtual Mic B1 (${duckLabel}).`;
+      }
+    } else {
+      // Studio / For Nerds
+      const strips = BANIX_STATE.strips;
+      const anySolo = Object.values(strips).some((s) => s.solo);
+      const isStripAudible = (s) => !standby && !s.muted && (!anySolo || s.solo);
+
+      const sysAud = isStripAudible(strips.system) || isStripAudible(strips.game);
+      const medAud = isStripAudible(strips.media);
+      const micAud = isStripAudible(strips.mic);
+      const chatAud = isStripAudible(strips.chat);
+
+      const busHasSignal = (busKey) =>
+        Object.values(strips).some((s) => isStripAudible(s) && s.buses[busKey]);
+
+      if (sysAud) {
+        nodes['src-windows'] = 'is-active';
+        inLinks.push({ from: 'src-windows', tone: 'indigo', active: true });
+      }
+      if (medAud) {
+        nodes['src-apps'] = 'is-active-cyan';
+        inLinks.push({ from: 'src-apps', tone: 'cyan', active: true });
+      }
+      if (micAud) {
+        nodes['src-mic'] = 'is-active-emerald';
+        inLinks.push({ from: 'src-mic', tone: 'emerald', active: true });
+      }
+      nodes['src-chat'] = 'is-blocked-rose';
+      if (chatAud) {
+        inLinks.push({ from: 'src-chat', tone: 'indigo', active: true });
+      }
+
+      if (btLive && busHasSignal('a1')) {
+        nodes['out-bt'] = 'is-active';
+        outLinks.push({ to: 'out-bt', tone: 'indigo', active: true });
+      }
+      if (usbLive && busHasSignal('a2')) {
+        nodes['out-usb'] = 'is-active';
+        outLinks.push({ to: 'out-usb', tone: 'indigo', active: true });
+      }
+      if (spkLive && busHasSignal('a3')) {
+        nodes['out-speakers'] = 'is-active-cyan';
+        outLinks.push({ to: 'out-speakers', tone: 'cyan', active: true });
+      }
+      if (!standby && busHasSignal('b1')) {
+        nodes['out-b1'] = 'is-active-emerald';
+        outLinks.push({ to: 'out-b1', tone: 'emerald', active: true });
+      }
+
+      showMixMinus = true;
+      badge = anySolo ? 'For Nerds · Solo Active + Mix-Minus' : 'For Nerds · 6×5 Matrix + Mix-Minus';
+    }
+
+    return { badge, caption, showMixMinus, nodes, inLinks, outLinks };
+  }
 
   function initRoutingBeams() {
     const card = document.getElementById('routing-beam');
@@ -382,11 +548,13 @@
     const modeLabel = card ? card.querySelector('[data-beam-mode-label]') : null;
     const mixMinusBadge = card ? card.querySelector('[data-beam-mixminus]') : null;
     const captionEl = card ? card.querySelector('[data-beam-caption]') : null;
+    const speakerNodeName = card ? card.querySelector('[data-node="out-speakers"] .node-name') : null;
 
     if (!card || !stage || !svg || !pathsGroup) return;
 
     const SVG_NS = 'http://www.w3.org/2000/svg';
     let activeModeKey = 'outputs';
+    let mixMinusFlashTimer = null;
 
     function elRectRelative(el, parentRect) {
       const r = el.getBoundingClientRect();
@@ -422,16 +590,20 @@
       return p;
     }
 
-    function renderDiagram() {
-      const cfg = SHOWCASE_MODES[activeModeKey] || SHOWCASE_MODES.outputs;
-      const rt = cfg.routing;
+    function renderDiagram(forceMixMinus = false) {
+      const rt = buildLiveRoutingState(activeModeKey);
+      const showMixMinus = rt.showMixMinus || forceMixMinus;
+
+      if (speakerNodeName) {
+        const delayMs = BANIX_STATE.devices['dev-speakers'].delay;
+        speakerNodeName.textContent = `Desk Speakers +${delayMs}ms (A2)`;
+      }
 
       card.setAttribute('data-routing-mode', activeModeKey);
       if (modeLabel) modeLabel.textContent = rt.badge;
-      if (mixMinusBadge) mixMinusBadge.hidden = !rt.showMixMinus;
+      if (mixMinusBadge) mixMinusBadge.hidden = !showMixMinus;
       if (captionEl) captionEl.textContent = rt.caption;
 
-      // Update active/inactive node styling
       stage.querySelectorAll('[data-node]').forEach((nodeEl) => {
         const key = nodeEl.getAttribute('data-node');
         if (key === 'hub-banix') return;
@@ -454,7 +626,6 @@
       const activeInMap = new Map(rt.inLinks.map((l) => [l.from, l]));
       const activeOutMap = new Map(rt.outLinks.map((l) => [l.to, l]));
 
-      // 1. Source -> Hub paths
       ALL_SOURCES.forEach((srcKey, idx) => {
         const srcEl = stage.querySelector(`[data-node="${srcKey}"]`);
         if (!srcEl) return;
@@ -479,7 +650,6 @@
         }
       });
 
-      // 2. Hub -> Output paths
       ALL_OUTPUTS.forEach((outKey, idx) => {
         const outEl = stage.querySelector(`[data-node="${outKey}"]`);
         if (!outEl) return;
@@ -504,8 +674,7 @@
         }
       });
 
-      // 3. P1 Mix-Minus Blocked rose dashed arc in For Nerds mode (Discord Chat -> Virtual Mic B1)
-      if (rt.showMixMinus) {
+      if (showMixMinus) {
         const chatEl = stage.querySelector('[data-node="src-chat"]');
         const b1El = stage.querySelector('[data-node="out-b1"]');
         if (chatEl && b1El) {
@@ -522,7 +691,6 @@
             const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${midX.toFixed(1)} ${dipY.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
             appendPath(d, 'rt-rail-blocked');
 
-            // Small rose X lock marker at the curve vertex
             const badgeY = (y1 + y2) * 0.25 + dipY * 0.5;
             const g = document.createElementNS(SVG_NS, 'g');
             const circle = document.createElementNS(SVG_NS, 'circle');
@@ -546,32 +714,893 @@
     }
 
     updateRoutingMode = (modeKey) => {
-      activeModeKey = SHOWCASE_MODES[modeKey] ? modeKey : 'outputs';
-      renderDiagram();
+      if (modeKey && SHOWCASE_MODES[modeKey]) {
+        activeModeKey = modeKey;
+      }
+      renderDiagram(false);
     };
 
-    renderDiagram();
-    window.addEventListener('resize', renderDiagram, { passive: true });
+    flashMixMinusBeam = () => {
+      renderDiagram(true);
+      if (mixMinusBadge) {
+        mixMinusBadge.classList.remove('is-mixminus-flash');
+        void mixMinusBadge.offsetWidth;
+        mixMinusBadge.classList.add('is-mixminus-flash');
+      }
+      if (mixMinusFlashTimer) clearTimeout(mixMinusFlashTimer);
+      mixMinusFlashTimer = setTimeout(() => {
+        if (mixMinusBadge) mixMinusBadge.classList.remove('is-mixminus-flash');
+        renderDiagram(false);
+      }, 2200);
+    };
+
+    renderDiagram(false);
+    window.addEventListener('resize', () => renderDiagram(false), { passive: true });
     if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(renderDiagram);
+      const ro = new ResizeObserver(() => renderDiagram(false));
       ro.observe(stage);
     }
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(renderDiagram);
+      document.fonts.ready.then(() => renderDiagram(false));
     }
-    registerRefresh(renderDiagram);
+    registerRefresh(() => renderDiagram(false));
   }
 
   // =========================================================================
-  // INTERACTIVE 3D-TILTING SHOWCASE + RACE-FREE MODE SWITCHER + HOTSPOTS
+  // INTERACTIVE BANIX v1.0.0 DESKTOP CONSOLE CONTROLLER + 24 FPS METER LOOP
+  // =========================================================================
+  function initBanixInteractiveApp() {
+    const shell = document.querySelector('[data-bapp-shell]');
+    const showcaseSection = document.getElementById('showcase');
+    if (!shell) return;
+
+    const views = Array.from(shell.querySelectorAll('[data-bapp-view]'));
+    const innerTabs = Array.from(shell.querySelectorAll('[data-bapp-tab]'));
+    const outputsBadge = shell.querySelector('[data-bapp-outputs-badge]');
+    const liveBadge = shell.querySelector('[data-bapp-live-badge]');
+    const daemonPill = shell.querySelector('[data-bapp-daemon-pill]');
+    const daemonText = shell.querySelector('[data-bapp-daemon-text]');
+    const standbyBtn = shell.querySelector('[data-bapp-standby-btn]');
+    const standbyLabel = shell.querySelector('[data-bapp-standby-label]');
+    const standbyBanner = shell.querySelector('[data-bapp-standby-banner]');
+    const resumeBtn = shell.querySelector('[data-bapp-resume-btn]');
+    const themeToggle = shell.querySelector('[data-bapp-theme-toggle]');
+
+    const toastEl = shell.querySelector('[data-bapp-toast]');
+    const toastTextEl = shell.querySelector('[data-bapp-toast-text]');
+    let toastTimer = null;
+
+    function showToast(message, tone = 'emerald') {
+      if (!toastEl || !toastTextEl) return;
+      toastTextEl.textContent = message;
+      toastEl.classList.remove('is-amber', 'is-rose');
+      if (tone === 'amber') toastEl.classList.add('is-amber');
+      else if (tone === 'rose') toastEl.classList.add('is-rose');
+      toastEl.hidden = false;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.hidden = true;
+      }, 2200);
+    }
+
+    function updateRangeFill(input) {
+      if (!input) return;
+      const min = Number(input.min || 0);
+      const max = Number(input.max || 100);
+      const val = Number(input.value || 0);
+      const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+      input.style.setProperty('--pct', `${Math.max(0, Math.min(100, pct)).toFixed(1)}%`);
+    }
+
+    shell.querySelectorAll('.bapp-range').forEach(updateRangeFill);
+
+    function formatDb(val) {
+      const n = Number(val);
+      return `${n > 0 ? '+' : ''}${n.toFixed(1)} dB`;
+    }
+
+    function volToDbString(vol) {
+      if (vol <= 0) return '-inf dB';
+      const db = ((vol - 85) / 85) * 24;
+      const clamped = Math.max(-36, Math.min(6, db));
+      return `${clamped > 0.05 ? '+' : ''}${Math.abs(clamped) < 0.05 ? '0.0' : clamped.toFixed(1)} dB`;
+    }
+
+    // Build all segmented horizontal & vertical LED meters + 24-bar VoiceMeterBar
+    const ledMeters = new Map();
+    shell.querySelectorAll('[data-led-meter]').forEach((bar) => {
+      const key = bar.getAttribute('data-led-meter');
+      const count = Number(bar.getAttribute('data-led-count')) || 20;
+      const segs = [];
+      for (let i = 0; i < count; i++) {
+        const seg = document.createElement('span');
+        const ratio = (i + 1) / count;
+        seg.className = `bapp-led-seg ${ratio > 0.88 ? 'is-red' : ratio > 0.72 ? 'is-amber' : 'is-green'}`;
+        bar.appendChild(seg);
+        segs.push(seg);
+      }
+      ledMeters.set(key, segs);
+    });
+
+    const vMeters = new Map();
+    shell.querySelectorAll('[data-vmeter]').forEach((bar) => {
+      const key = bar.getAttribute('data-vmeter');
+      const count = Number(bar.getAttribute('data-led-count')) || 16;
+      const segs = [];
+      for (let i = 0; i < count; i++) {
+        const seg = document.createElement('span');
+        const ratio = (i + 1) / count;
+        seg.className = `bapp-led-seg ${ratio > 0.86 ? 'is-red' : ratio > 0.7 ? 'is-amber' : 'is-green'}`;
+        bar.appendChild(seg);
+        segs.push(seg);
+      }
+      vMeters.set(key, segs);
+    });
+
+    const voiceMeterWrap = shell.querySelector('[data-voice-meter]');
+    const voiceRailFill = shell.querySelector('[data-voice-rail]');
+    const voiceBars = [];
+    if (voiceMeterWrap) {
+      for (let i = 0; i < 24; i++) {
+        const bar = document.createElement('span');
+        bar.className = 'bapp-voice-bar vl-1';
+        voiceMeterWrap.appendChild(bar);
+        voiceBars.push(bar);
+      }
+    }
+
+    // Spotlight target ring triggered by docked Feature Callout pills
+    let spotlightTimer = null;
+    spotlightAppFeature = (key) => {
+      shell.querySelectorAll('.is-spotlight-target').forEach((el) => {
+        el.classList.remove('is-spotlight-target');
+      });
+      if (!key) return;
+      const target = shell.querySelector(`[data-spotlight="${key}"]`);
+      if (!target) return;
+      void target.offsetWidth;
+      target.classList.add('is-spotlight-target');
+      if (spotlightTimer) clearTimeout(spotlightTimer);
+      spotlightTimer = setTimeout(() => {
+        target.classList.remove('is-spotlight-target');
+      }, 1750);
+    };
+
+    // Sync full UI from BANIX_STATE
+    function renderAppUI() {
+      shell.setAttribute('data-bapp-theme', BANIX_STATE.theme);
+      shell.classList.toggle('is-standby', BANIX_STATE.standby);
+
+      if (themeToggle) {
+        const isLight = BANIX_STATE.theme === 'light';
+        themeToggle.setAttribute('aria-pressed', String(isLight));
+        themeToggle.setAttribute(
+          'aria-label',
+          isLight ? 'Switch to Dark Obsidian Mode' : 'Switch to Daylight Light Mode',
+        );
+      }
+
+      if (daemonPill && daemonText) {
+        daemonPill.classList.toggle('bapp-pill-emerald', !BANIX_STATE.standby);
+        daemonPill.classList.toggle('bapp-pill-amber', BANIX_STATE.standby);
+        daemonText.textContent = BANIX_STATE.standby ? 'standby' : 'banixd online';
+      }
+      if (standbyBtn && standbyLabel) {
+        standbyBtn.classList.toggle('is-standby', BANIX_STATE.standby);
+        standbyBtn.setAttribute('aria-pressed', String(BANIX_STATE.standby));
+        standbyLabel.textContent = BANIX_STATE.standby ? 'Standby' : 'Back to normal';
+      }
+      if (standbyBanner) {
+        standbyBanner.hidden = !BANIX_STATE.standby;
+      }
+
+      // Views & inner topbar tabs
+      views.forEach((v) => {
+        const match = v.getAttribute('data-bapp-view') === BANIX_STATE.view;
+        v.hidden = !match;
+        v.classList.toggle('is-active', match);
+      });
+      innerTabs.forEach((t) => {
+        const match = t.getAttribute('data-bapp-tab') === BANIX_STATE.view;
+        t.classList.toggle('is-active', match);
+        t.setAttribute('aria-selected', String(match));
+      });
+
+      // Outputs counts & Master bar
+      const enabledCount = Object.values(BANIX_STATE.devices).filter((d) => d.enabled).length;
+      if (outputsBadge) outputsBadge.textContent = String(enabledCount);
+
+      const activeCountEl = shell.querySelector('[data-bapp-active-count]');
+      const activeSubEl = shell.querySelector('[data-bapp-active-sub]');
+      if (activeCountEl) activeCountEl.textContent = `${enabledCount} active`;
+      if (activeSubEl) {
+        activeSubEl.textContent =
+          enabledCount === 0
+            ? 'No active outputs selected'
+            : `Streaming simultaneously to ${enabledCount} output${enabledCount === 1 ? '' : 's'}`;
+      }
+
+      const masterReadout = shell.querySelector('[data-bapp-master-readout]');
+      const masterSlider = shell.querySelector('[data-bapp-master-slider]');
+      if (masterReadout) {
+        masterReadout.textContent = BANIX_STATE.muteAll ? 'Muted' : formatDb(BANIX_STATE.masterDb);
+      }
+      if (masterSlider) {
+        masterSlider.value = String(BANIX_STATE.masterDb);
+        updateRangeFill(masterSlider);
+      }
+
+      const muteAllBtn = shell.querySelector('[data-bapp-mute-all]');
+      const muteAllLbl = shell.querySelector('[data-bapp-mute-all-label]');
+      if (muteAllBtn) {
+        muteAllBtn.classList.toggle('is-muted', BANIX_STATE.muteAll);
+        muteAllBtn.setAttribute('aria-pressed', String(BANIX_STATE.muteAll));
+      }
+      if (muteAllLbl) {
+        muteAllLbl.textContent = BANIX_STATE.muteAll ? 'Unmute All' : 'Mute All';
+      }
+
+      // Sync each output device card + matching studio rack item
+      Object.entries(BANIX_STATE.devices).forEach(([id, dev]) => {
+        const card = shell.querySelector(`[data-device-card="${id}"]`);
+        const toggle = shell.querySelector(`[data-device-toggle="${id}"]`);
+        const body = shell.querySelector(`[data-device-body="${id}"]`);
+        const offNote = shell.querySelector(`[data-device-off="${id}"]`);
+        const volInput = shell.querySelector(`[data-device-vol="${id}"]`);
+        const volReadout = shell.querySelector(`[data-device-vol-readout="${id}"]`);
+        const muteBtn = shell.querySelector(`[data-device-mute="${id}"]`);
+        const linkBtn = shell.querySelector(`[data-device-link="${id}"]`);
+        const delayInput = shell.querySelector(`[data-device-delay="${id}"]`);
+        const delayReadout = shell.querySelector(`[data-device-delay-readout="${id}"]`);
+
+        if (card) card.classList.toggle('is-enabled', dev.enabled);
+        if (toggle) {
+          toggle.classList.toggle('is-on', dev.enabled);
+          toggle.setAttribute('aria-checked', String(dev.enabled));
+        }
+        if (body) body.hidden = !dev.enabled;
+        if (offNote) offNote.hidden = dev.enabled;
+
+        const gainLabel = dev.volMode === 'pct' ? `${dev.vol}%` : volToDbString(dev.vol);
+        if (volInput) {
+          volInput.value = String(dev.vol);
+          updateRangeFill(volInput);
+        }
+        if (volReadout) volReadout.textContent = dev.muted ? 'Muted' : gainLabel;
+        if (muteBtn) {
+          muteBtn.classList.toggle('is-muted', dev.muted);
+          muteBtn.setAttribute('aria-pressed', String(dev.muted));
+        }
+        if (linkBtn) {
+          linkBtn.classList.toggle('is-linked', dev.linked);
+          linkBtn.setAttribute('aria-pressed', String(dev.linked));
+        }
+        if (delayInput) {
+          delayInput.value = String(dev.delay);
+          updateRangeFill(delayInput);
+        }
+        if (delayReadout) delayReadout.textContent = `${dev.delay} ms`;
+
+        shell.querySelectorAll(`[data-delay-preset^="${id}:"]`).forEach((chip) => {
+          const ms = Number(chip.getAttribute('data-delay-preset').split(':')[1]);
+          chip.classList.toggle('is-selected', ms === dev.delay);
+        });
+
+        // Studio Rack sync
+        const rackItem = shell.querySelector(`[data-rack-item="${id}"]`);
+        const rackLink = shell.querySelector(`[data-rack-link="${id}"]`);
+        const rackMute = shell.querySelector(`[data-rack-mute="${id}"]`);
+        const rackGain = shell.querySelector(`[data-rack-gain="${id}"]`);
+        const rackDelay = shell.querySelector(`[data-rack-delay="${id}"]`);
+
+        if (rackItem) rackItem.classList.toggle('is-disabled', !dev.enabled || dev.muted || BANIX_STATE.muteAll);
+        if (rackLink) {
+          rackLink.classList.toggle('is-linked', dev.linked);
+          rackLink.setAttribute('aria-pressed', String(dev.linked));
+        }
+        if (rackMute) {
+          rackMute.classList.toggle('is-muted', dev.muted);
+          rackMute.setAttribute('aria-pressed', String(dev.muted));
+        }
+        if (rackGain) rackGain.textContent = dev.muted ? 'Muted' : gainLabel;
+        if (rackDelay) rackDelay.textContent = `${dev.delay} ms`;
+      });
+
+      // Mic & Apps state
+      const liveAppsCount = Object.values(BANIX_STATE.apps).filter((a) => a.live).length;
+      if (liveBadge) liveBadge.textContent = `${liveAppsCount} live`;
+
+      const appsLiveText = shell.querySelector('[data-bapp-apps-live-text]');
+      if (appsLiveText) {
+        appsLiveText.textContent = `${liveAppsCount} app${liveAppsCount === 1 ? '' : 's'} live on mic`;
+      }
+
+      const speakingPill = shell.querySelector('[data-bapp-speaking-pill]');
+      const speakingText = shell.querySelector('[data-bapp-speaking-text]');
+      if (speakingPill && speakingText) {
+        speakingPill.classList.toggle('bapp-pill-emerald', !BANIX_STATE.mic.muted);
+        speakingPill.classList.toggle('bapp-pill-rose', BANIX_STATE.mic.muted);
+        speakingText.textContent = BANIX_STATE.mic.muted ? 'Muted' : 'Speaking';
+      }
+
+      const vcSwitch = shell.querySelector('[data-bapp-voice-clarity]');
+      if (vcSwitch) {
+        vcSwitch.classList.toggle('is-on', BANIX_STATE.mic.clarity);
+        vcSwitch.setAttribute('aria-checked', String(BANIX_STATE.mic.clarity));
+      }
+      const hmSwitch = shell.querySelector('[data-bapp-hear-myself]');
+      if (hmSwitch) {
+        hmSwitch.classList.toggle('is-on', BANIX_STATE.mic.hearMyself);
+        hmSwitch.setAttribute('aria-checked', String(BANIX_STATE.mic.hearMyself));
+      }
+      const muteMicBtn = shell.querySelector('[data-bapp-mute-mic]');
+      const muteMicLbl = shell.querySelector('[data-bapp-mute-mic-label]');
+      if (muteMicBtn) {
+        muteMicBtn.classList.toggle('is-muted', BANIX_STATE.mic.muted);
+        muteMicBtn.setAttribute('aria-pressed', String(BANIX_STATE.mic.muted));
+      }
+      if (muteMicLbl) muteMicLbl.textContent = BANIX_STATE.mic.muted ? 'Unmute Mic' : 'Mute Mic';
+
+      const duckSwitch = shell.querySelector('[data-bapp-autoduck]');
+      const duckBadge = shell.querySelector('[data-bapp-ducking-badge]');
+      if (duckSwitch) {
+        duckSwitch.classList.toggle('is-on', BANIX_STATE.mic.autoDuck);
+        duckSwitch.setAttribute('aria-checked', String(BANIX_STATE.mic.autoDuck));
+      }
+      if (duckBadge) {
+        duckBadge.textContent = BANIX_STATE.mic.autoDuck ? 'Ducking active' : 'Ducking off';
+      }
+      shell.querySelectorAll('[data-duck-preset]').forEach((chip) => {
+        const db = Number(chip.getAttribute('data-duck-preset'));
+        chip.classList.toggle('is-selected', db === BANIX_STATE.mic.duckDb);
+      });
+
+      const balSlider = shell.querySelector('[data-bapp-balance-slider]');
+      const balReadout = shell.querySelector('[data-bapp-balance-readout]');
+      if (balSlider) {
+        balSlider.value = String(BANIX_STATE.mic.balance);
+        updateRangeFill(balSlider);
+      }
+      if (balReadout) {
+        const b = BANIX_STATE.mic.balance;
+        balReadout.textContent = b < 42 ? 'Voice priority' : b > 58 ? 'Apps priority' : 'Balanced';
+      }
+
+      Object.entries(BANIX_STATE.apps).forEach(([id, app]) => {
+        const card = shell.querySelector(`[data-app-card="${id}"]`);
+        const btn = shell.querySelector(`[data-app-toggle="${id}"]`);
+        const lbl = shell.querySelector(`[data-app-toggle-label="${id}"]`);
+        const controls = shell.querySelector(`[data-app-controls="${id}"]`);
+        const volInput = shell.querySelector(`[data-app-vol="${id}"]`);
+        const volReadout = shell.querySelector(`[data-app-vol-readout="${id}"]`);
+
+        if (card) card.classList.toggle('is-live', app.live);
+        if (btn) {
+          btn.classList.toggle('is-live', app.live);
+          btn.setAttribute('aria-pressed', String(app.live));
+        }
+        if (lbl) lbl.textContent = app.live ? 'Live on Mic' : 'Send to Mic';
+        if (controls) controls.hidden = !app.live;
+        if (volInput) {
+          volInput.value = String(app.db);
+          updateRangeFill(volInput);
+        }
+        if (volReadout) volReadout.textContent = formatDb(app.db);
+      });
+
+      // Studio Channel Strips
+      const anySolo = Object.values(BANIX_STATE.strips).some((s) => s.solo);
+      Object.entries(BANIX_STATE.strips).forEach(([id, strip]) => {
+        const el = shell.querySelector(`[data-strip="${id}"]`);
+        const dbEl = shell.querySelector(`[data-strip-db="${id}"]`);
+        const gainInput = shell.querySelector(`[data-strip-gain="${id}"]`);
+        const soloBtn = shell.querySelector(`[data-strip-solo="${id}"]`);
+        const muteBtn = shell.querySelector(`[data-strip-mute="${id}"]`);
+
+        if (el) {
+          el.classList.toggle('is-solo', strip.solo);
+          el.classList.toggle('is-dimmed', strip.muted || (anySolo && !strip.solo));
+        }
+        if (dbEl) dbEl.textContent = strip.muted ? 'Muted' : formatDb(strip.gain);
+        if (gainInput) {
+          gainInput.value = String(strip.gain);
+          updateRangeFill(gainInput);
+        }
+        if (soloBtn) {
+          soloBtn.classList.toggle('is-solo', strip.solo);
+          soloBtn.setAttribute('aria-pressed', String(strip.solo));
+        }
+        if (muteBtn) {
+          muteBtn.classList.toggle('is-muted', strip.muted);
+          muteBtn.setAttribute('aria-pressed', String(strip.muted));
+        }
+
+        ['a1', 'a2', 'a3', 'b1'].forEach((bus) => {
+          if (id === 'chat' && bus === 'b1') return;
+          const btn = shell.querySelector(`[data-strip-bus="${id}:${bus}"]`);
+          if (btn) {
+            const on = Boolean(strip.buses[bus]);
+            btn.classList.toggle('is-on', on);
+            btn.setAttribute('aria-pressed', String(on));
+          }
+        });
+      });
+
+      updateRoutingMode();
+    }
+
+    // Hook called by outer showcase mode switcher
+    syncAppToOuterMode = (modeKey) => {
+      const cfg = SHOWCASE_MODES[modeKey];
+      if (!cfg) return;
+      BANIX_STATE.view = cfg.view;
+      BANIX_STATE.theme = cfg.theme;
+      renderAppUI();
+    };
+
+    // Inner topbar tab switcher
+    innerTabs.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextView = btn.getAttribute('data-bapp-tab');
+        if (!nextView) return;
+        BANIX_STATE.view = nextView;
+        const outerMode =
+          nextView === 'outputs' ? (BANIX_STATE.theme === 'light' ? 'light' : 'outputs') : nextView;
+        syncOuterTabsFromApp(outerMode);
+        renderAppUI();
+        pulseShader(0.45);
+      });
+    });
+
+    // Theme toggle inside app
+    if (themeToggle) {
+      themeToggle.addEventListener('click', () => {
+        BANIX_STATE.theme = BANIX_STATE.theme === 'dark' ? 'light' : 'dark';
+        if (BANIX_STATE.view === 'outputs') {
+          syncOuterTabsFromApp(BANIX_STATE.theme === 'light' ? 'light' : 'outputs');
+        }
+        renderAppUI();
+        showToast(
+          BANIX_STATE.theme === 'light' ? 'Switched to Daylight Light Mode' : 'Switched to Dark Obsidian Glass',
+        );
+        pulseShader(0.4);
+      });
+    }
+
+    // Standby / Back to normal
+    if (standbyBtn) {
+      standbyBtn.addEventListener('click', () => {
+        BANIX_STATE.standby = !BANIX_STATE.standby;
+        renderAppUI();
+        showToast(
+          BANIX_STATE.standby ? 'Banix paused - Windows audio restored' : 'Banix audio engine active',
+          BANIX_STATE.standby ? 'amber' : 'emerald',
+        );
+      });
+    }
+    if (resumeBtn) {
+      resumeBtn.addEventListener('click', () => {
+        BANIX_STATE.standby = false;
+        renderAppUI();
+        showToast('Banix audio engine active');
+        pulseShader(0.5);
+      });
+    }
+
+    // Master volume & Mute All
+    const masterSlider = shell.querySelector('[data-bapp-master-slider]');
+    if (masterSlider) {
+      masterSlider.addEventListener('input', () => {
+        BANIX_STATE.masterDb = Number(masterSlider.value);
+        if (BANIX_STATE.muteAll && BANIX_STATE.masterDb > -36) {
+          BANIX_STATE.muteAll = false;
+        }
+        renderAppUI();
+      });
+    }
+
+    const muteAllBtn = shell.querySelector('[data-bapp-mute-all]');
+    if (muteAllBtn) {
+      muteAllBtn.addEventListener('click', () => {
+        BANIX_STATE.muteAll = !BANIX_STATE.muteAll;
+        renderAppUI();
+        showToast(BANIX_STATE.muteAll ? 'Muted all physical outputs' : 'Unmuted all outputs', BANIX_STATE.muteAll ? 'amber' : 'emerald');
+      });
+    }
+
+    // Output Device cards (toggle, volume, mute, link, delay slider + presets)
+    Object.keys(BANIX_STATE.devices).forEach((id) => {
+      const toggle = shell.querySelector(`[data-device-toggle="${id}"]`);
+      if (toggle) {
+        toggle.addEventListener('click', () => {
+          const dev = BANIX_STATE.devices[id];
+          dev.enabled = !dev.enabled;
+          renderAppUI();
+          showToast(
+            `${dev.enabled ? 'Enabled' : 'Disabled'} ${dev.name}`,
+            dev.enabled ? 'emerald' : 'amber',
+          );
+          pulseShader(0.42);
+        });
+      }
+
+      const vol = shell.querySelector(`[data-device-vol="${id}"]`);
+      if (vol) {
+        vol.addEventListener('input', () => {
+          const dev = BANIX_STATE.devices[id];
+          dev.vol = Number(vol.value);
+          if (dev.muted && dev.vol > 0) dev.muted = false;
+          renderAppUI();
+        });
+      }
+
+      const mute = shell.querySelector(`[data-device-mute="${id}"]`);
+      if (mute) {
+        mute.addEventListener('click', () => {
+          const dev = BANIX_STATE.devices[id];
+          dev.muted = !dev.muted;
+          renderAppUI();
+          showToast(`${dev.muted ? 'Muted' : 'Unmuted'} ${dev.name}`, dev.muted ? 'amber' : 'emerald');
+        });
+      }
+
+      const link = shell.querySelector(`[data-device-link="${id}"]`);
+      if (link) {
+        link.addEventListener('click', () => {
+          const dev = BANIX_STATE.devices[id];
+          dev.linked = !dev.linked;
+          renderAppUI();
+          showToast(`${dev.linked ? 'Linked' : 'Unlinked'} ${dev.name} to Master`);
+        });
+      }
+
+      const delay = shell.querySelector(`[data-device-delay="${id}"]`);
+      if (delay) {
+        delay.addEventListener('input', () => {
+          BANIX_STATE.devices[id].delay = Number(delay.value);
+          renderAppUI();
+        });
+      }
+
+      shell.querySelectorAll(`[data-delay-preset^="${id}:"]`).forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const ms = Number(chip.getAttribute('data-delay-preset').split(':')[1]);
+          BANIX_STATE.devices[id].delay = ms;
+          renderAppUI();
+          showToast(`Sync delay set to ${ms} ms on ${BANIX_STATE.devices[id].name}`);
+        });
+      });
+
+      // Studio Rack mirror buttons
+      const rackLink = shell.querySelector(`[data-rack-link="${id}"]`);
+      if (rackLink) {
+        rackLink.addEventListener('click', () => {
+          const dev = BANIX_STATE.devices[id];
+          dev.linked = !dev.linked;
+          renderAppUI();
+          showToast(`${dev.linked ? 'Linked' : 'Unlinked'} ${dev.name} to Master`);
+        });
+      }
+
+      const rackMute = shell.querySelector(`[data-rack-mute="${id}"]`);
+      if (rackMute) {
+        rackMute.addEventListener('click', () => {
+          const dev = BANIX_STATE.devices[id];
+          dev.muted = !dev.muted;
+          renderAppUI();
+          showToast(`${dev.muted ? 'Muted' : 'Unmuted'} ${dev.name}`, dev.muted ? 'amber' : 'emerald');
+        });
+      }
+    });
+
+    // Copy virtual mic name buttons
+    shell.querySelectorAll('[data-bapp-copy-mic]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const micName = 'CABLE Output (VB-Audio Virtual Cable)';
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(micName);
+          }
+        } catch {
+          // Clipboard may be unavailable in restricted contexts
+        }
+        showToast(`Copied "${micName}"`);
+        pulseShader(0.4);
+      });
+    });
+
+    // Mic & Apps controls
+    const vcBtn = shell.querySelector('[data-bapp-voice-clarity]');
+    if (vcBtn) {
+      vcBtn.addEventListener('click', () => {
+        BANIX_STATE.mic.clarity = !BANIX_STATE.mic.clarity;
+        renderAppUI();
+        showToast(BANIX_STATE.mic.clarity ? 'Voice Clarity RNNoise enabled' : 'Voice Clarity bypassed');
+      });
+    }
+
+    const hmBtn = shell.querySelector('[data-bapp-hear-myself]');
+    if (hmBtn) {
+      hmBtn.addEventListener('click', () => {
+        BANIX_STATE.mic.hearMyself = !BANIX_STATE.mic.hearMyself;
+        renderAppUI();
+        showToast(
+          BANIX_STATE.mic.hearMyself ? 'Mic monitoring enabled (BT ~0.2s delay)' : 'Mic monitoring off',
+          BANIX_STATE.mic.hearMyself ? 'amber' : 'emerald',
+        );
+      });
+    }
+
+    const muteMicBtn = shell.querySelector('[data-bapp-mute-mic]');
+    if (muteMicBtn) {
+      muteMicBtn.addEventListener('click', () => {
+        BANIX_STATE.mic.muted = !BANIX_STATE.mic.muted;
+        renderAppUI();
+        showToast(BANIX_STATE.mic.muted ? 'Microphone muted' : 'Microphone live', BANIX_STATE.mic.muted ? 'rose' : 'emerald');
+      });
+    }
+
+    const killAllBtn = shell.querySelector('[data-bapp-kill-all]');
+    if (killAllBtn) {
+      killAllBtn.addEventListener('click', () => {
+        Object.values(BANIX_STATE.apps).forEach((a) => {
+          a.live = false;
+        });
+        renderAppUI();
+        showToast('Stopped all apps on virtual mic', 'rose');
+        pulseShader(0.55);
+      });
+    }
+
+    const duckSwitch = shell.querySelector('[data-bapp-autoduck]');
+    if (duckSwitch) {
+      duckSwitch.addEventListener('click', () => {
+        BANIX_STATE.mic.autoDuck = !BANIX_STATE.mic.autoDuck;
+        renderAppUI();
+        showToast(
+          BANIX_STATE.mic.autoDuck
+            ? `Auto-Duck enabled (${BANIX_STATE.mic.duckDb} dB)`
+            : 'Auto-Duck paused',
+          'amber',
+        );
+      });
+    }
+
+    shell.querySelectorAll('[data-duck-preset]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        BANIX_STATE.mic.duckDb = Number(chip.getAttribute('data-duck-preset'));
+        BANIX_STATE.mic.autoDuck = true;
+        renderAppUI();
+        showToast(`Auto-Duck attenuation set to ${BANIX_STATE.mic.duckDb} dB`, 'amber');
+      });
+    });
+
+    const balSlider = shell.querySelector('[data-bapp-balance-slider]');
+    if (balSlider) {
+      balSlider.addEventListener('input', () => {
+        BANIX_STATE.mic.balance = Number(balSlider.value);
+        renderAppUI();
+      });
+    }
+
+    // Per-app toggles & Discord echo guard
+    shell.querySelectorAll('[data-app-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-app-toggle');
+        if (id === 'discord') {
+          showToast('P1 Mix-Minus blocked Discord -> Mic to prevent teammate echo', 'rose');
+          flashMixMinusBeam();
+          pulseShader(0.5);
+          return;
+        }
+        const app = BANIX_STATE.apps[id];
+        if (!app) return;
+        app.live = !app.live;
+        renderAppUI();
+        showToast(
+          app.live ? `${app.name} is now live on your mic` : `Removed ${app.name} from virtual mic`,
+          app.live ? 'emerald' : 'amber',
+        );
+        pulseShader(0.45);
+      });
+    });
+
+    shell.querySelectorAll('[data-app-vol]').forEach((slider) => {
+      slider.addEventListener('input', () => {
+        const id = slider.getAttribute('data-app-vol');
+        if (BANIX_STATE.apps[id]) {
+          BANIX_STATE.apps[id].db = Number(slider.value);
+          renderAppUI();
+        }
+      });
+    });
+
+    // Studio strips (gain, solo, mute, bus routing, Chat B1 Mix-Minus lock)
+    Object.keys(BANIX_STATE.strips).forEach((id) => {
+      const gain = shell.querySelector(`[data-strip-gain="${id}"]`);
+      if (gain) {
+        gain.addEventListener('input', () => {
+          BANIX_STATE.strips[id].gain = Number(gain.value);
+          renderAppUI();
+        });
+      }
+
+      const solo = shell.querySelector(`[data-strip-solo="${id}"]`);
+      if (solo) {
+        solo.addEventListener('click', () => {
+          const s = BANIX_STATE.strips[id];
+          s.solo = !s.solo;
+          renderAppUI();
+          showToast(s.solo ? `Soloed ${id.toUpperCase()} channel` : `Cleared Solo on ${id.toUpperCase()}`, 'amber');
+        });
+      }
+
+      const mute = shell.querySelector(`[data-strip-mute="${id}"]`);
+      if (mute) {
+        mute.addEventListener('click', () => {
+          const s = BANIX_STATE.strips[id];
+          s.muted = !s.muted;
+          renderAppUI();
+          showToast(s.muted ? `Muted ${id.toUpperCase()} channel` : `Unmuted ${id.toUpperCase()} channel`, s.muted ? 'rose' : 'emerald');
+        });
+      }
+    });
+
+    shell.querySelectorAll('[data-strip-bus]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [stripId, bus] = (btn.getAttribute('data-strip-bus') || '').split(':');
+        if (stripId === 'chat' && bus === 'b1') {
+          showToast('P1 Mix-Minus blocks Chat -> B1 to stop teammate echo', 'rose');
+          flashMixMinusBeam();
+          pulseShader(0.55);
+          return;
+        }
+        const strip = BANIX_STATE.strips[stripId];
+        if (!strip) return;
+        strip.buses[bus] = !strip.buses[bus];
+        renderAppUI();
+        showToast(
+          `${stripId.toUpperCase()} -> ${bus.toUpperCase()} ${strip.buses[bus] ? 'enabled' : 'disabled'}`,
+        );
+      });
+    });
+
+    // =====================================================================
+    // SINGLE 24 FPS VISIBILITY-GATED LED METER LOOP (STATIC IF REDUCED MOTION)
+    // =====================================================================
+    function setBarLevel(segs, level01) {
+      if (!segs || !segs.length) return;
+      const lit = Math.round(Math.max(0, Math.min(1, level01)) * segs.length);
+      for (let i = 0; i < segs.length; i++) {
+        segs[i].classList.toggle('is-lit', i < lit);
+      }
+    }
+
+    function paintMeters(tSec) {
+      const masterScale = BANIX_STATE.standby || BANIX_STATE.muteAll ? 0 : Math.max(0, (BANIX_STATE.masterDb + 36) / 36);
+      const baseWave = 0.54 + 0.16 * Math.sin(tSec * 2.9) + 0.11 * Math.sin(tSec * 6.3 + 0.8);
+
+      // Outputs + Rack meters
+      Object.entries(BANIX_STATE.devices).forEach(([id, dev], idx) => {
+        const devScale =
+          BANIX_STATE.standby || !dev.enabled || dev.muted || BANIX_STATE.muteAll
+            ? 0
+            : (dev.vol / 100) * (dev.linked ? masterScale : 1);
+        const ripple = 0.08 * Math.sin(tSec * (4.1 + idx * 0.7) + idx * 1.4);
+        const level = devScale > 0 ? Math.min(0.96, Math.max(0.06, (baseWave + ripple) * devScale)) : 0;
+        setBarLevel(ledMeters.get(id), level);
+
+        const rackKey = id.replace('dev-', 'rack-');
+        if (ledMeters.has(rackKey)) {
+          setBarLevel(ledMeters.get(rackKey), level);
+        }
+      });
+
+      // Voice Meter & Dock B1 meter
+      const micActive = !BANIX_STATE.standby && !BANIX_STATE.mic.muted;
+      const speechPulse = micActive
+        ? 0.45 + 0.28 * Math.max(0, Math.sin(tSec * 3.4)) + 0.16 * Math.sin(tSec * 9.2)
+        : 0;
+
+      if (voiceBars.length) {
+        for (let i = 0; i < voiceBars.length; i++) {
+          let lvlIdx = 0;
+          if (micActive) {
+            const env = Math.sin(((i + 0.5) / voiceBars.length) * Math.PI);
+            const jitter = 0.5 + 0.5 * Math.sin(tSec * 7.8 + i * 0.65);
+            const v = env * (0.28 + 0.72 * speechPulse * jitter);
+            lvlIdx = Math.max(1, Math.min(7, Math.round(v * 7)));
+          }
+          voiceBars[i].className = `bapp-voice-bar vl-${lvlIdx}`;
+        }
+      }
+      if (voiceRailFill) {
+        voiceRailFill.style.transform = `scaleX(${micActive ? Math.min(0.95, Math.max(0.12, speechPulse)).toFixed(3) : '0.04'})`;
+      }
+
+      // Apps on Mic meters
+      let appEnergyMax = 0;
+      const duckFactor = BANIX_STATE.mic.autoDuck && micActive ? 0.76 : 1;
+      Object.entries(BANIX_STATE.apps).forEach(([id, app], idx) => {
+        const gainScale = Math.max(0, (app.db + 24) / 30);
+        const lvl =
+          !BANIX_STATE.standby && app.live
+            ? Math.min(0.92, (0.58 + 0.18 * Math.sin(tSec * (4.4 + idx) + idx)) * gainScale * duckFactor)
+            : 0;
+        appEnergyMax = Math.max(appEnergyMax, lvl);
+        setBarLevel(ledMeters.get(`app-${id}`), lvl);
+      });
+
+      // Bottom Dock B1 mini meter
+      const b1Level = BANIX_STATE.standby ? 0 : Math.max(speechPulse * 0.88, appEnergyMax);
+      setBarLevel(ledMeters.get('dock-b1'), b1Level);
+
+      // Studio Channel Strip vertical meters
+      const anySolo = Object.values(BANIX_STATE.strips).some((s) => s.solo);
+      Object.entries(BANIX_STATE.strips).forEach(([id, strip], idx) => {
+        const audible = !BANIX_STATE.standby && !strip.muted && (!anySolo || strip.solo);
+        const gainScale = Math.max(0, (strip.gain + 36) / 48);
+        const lvl = audible
+          ? Math.min(0.94, (0.52 + 0.22 * Math.sin(tSec * (3.7 + idx * 0.6) + idx * 1.1)) * gainScale)
+          : 0;
+        setBarLevel(vMeters.get(`strip-${id}`), lvl);
+      });
+    }
+
+    renderAppUI();
+
+    if (REDUCED_MOTION) {
+      paintMeters(1.2);
+      return;
+    }
+
+    let meterRaf = 0;
+    let lastTick = 0;
+    let isShowcaseVisible = true;
+    const FRAME_MS = 42; // ~24 FPS lightweight loop
+
+    function tickMeters(now) {
+      meterRaf = 0;
+      if (document.hidden || !isShowcaseVisible) return;
+      if (now - lastTick >= FRAME_MS) {
+        lastTick = now;
+        paintMeters(now * 0.001);
+      }
+      meterRaf = requestAnimationFrame(tickMeters);
+    }
+
+    function syncMeterLoop() {
+      if (!document.hidden && isShowcaseVisible) {
+        if (!meterRaf) meterRaf = requestAnimationFrame(tickMeters);
+      } else if (meterRaf) {
+        cancelAnimationFrame(meterRaf);
+        meterRaf = 0;
+      }
+    }
+
+    document.addEventListener('visibilitychange', syncMeterLoop);
+    if (showcaseSection && typeof IntersectionObserver !== 'undefined') {
+      const io = new IntersectionObserver(
+        (entries) => {
+          isShowcaseVisible = entries.some((e) => e.isIntersecting);
+          syncMeterLoop();
+        },
+        { threshold: 0.02 },
+      );
+      io.observe(showcaseSection);
+    }
+    paintMeters(0.8);
+    syncMeterLoop();
+  }
+
+  // =========================================================================
+  // INTERACTIVE 3D-TILTING SHOWCASE + MODE SWITCHER + CALLOUT SPOTLIGHT
   // =========================================================================
   function initShowcase() {
     const tabBar = document.querySelector('[data-showcase-tabs]');
     const indicator = tabBar ? tabBar.querySelector('[data-showcase-pill]') : null;
     const tabs = tabBar ? Array.from(tabBar.querySelectorAll('[data-mode]')) : [];
     const viewport = document.querySelector('[data-stage-viewport]');
-    const shots = Array.from(document.querySelectorAll('[data-shot-mode]'));
-    const beacons = Array.from(document.querySelectorAll('[data-hotspot-mode]'));
 
     const calloutIndexEl = document.querySelector('[data-callout-index]');
     const calloutTitleEl = document.querySelector('[data-callout-title]');
@@ -582,33 +1611,21 @@
     if (!tabBar || !tabs.length) return;
 
     let currentMode = 'outputs';
-    let currentHotspotIndex = 0;
-    let switchToken = 0;
-    let pendingSwapTimer = null;
 
     const positionShowcasePill = createSlidingPillController(tabBar, indicator, () => {
       return tabs.find((t) => t.classList.contains('is-active')) || tabs[0];
     });
 
-    function selectHotspot(modeKey, hsIndex, shouldPulse = false) {
+    function selectCallout(modeKey, hsIndex, shouldPulse = false) {
       const cfg = SHOWCASE_MODES[modeKey];
       if (!cfg) return;
       const safeIndex = Math.max(0, Math.min(cfg.hotspots.length - 1, hsIndex));
-      currentHotspotIndex = safeIndex;
       const item = cfg.hotspots[safeIndex];
 
       if (calloutIndexEl) calloutIndexEl.textContent = `0${safeIndex + 1}`;
       if (calloutTitleEl) calloutTitleEl.textContent = item.title;
       if (calloutTagEl) calloutTagEl.textContent = cfg.label;
       if (calloutDescEl) calloutDescEl.textContent = item.desc;
-
-      beacons.forEach((btn) => {
-        const sameMode = btn.getAttribute('data-hotspot-mode') === modeKey;
-        const idx = Number(btn.getAttribute('data-hotspot-index'));
-        const active = sameMode && idx === safeIndex;
-        btn.classList.toggle('is-active', active);
-        btn.setAttribute('aria-pressed', String(active));
-      });
 
       calloutButtons.forEach((btn) => {
         const idx = Number(btn.getAttribute('data-callout-select'));
@@ -622,21 +1639,15 @@
       });
 
       if (shouldPulse) {
+        spotlightAppFeature(item.spotlight);
         pulseShader(0.45);
       }
     }
 
-    function selectMode(nextMode, shouldPulse = true) {
-      // Cancel any pending timer BEFORE any early return to guarantee zero race conditions
-      if (pendingSwapTimer) {
-        clearTimeout(pendingSwapTimer);
-        pendingSwapTimer = null;
-      }
-      if (!SHOWCASE_MODES[nextMode]) return;
-
-      const token = ++switchToken;
-      currentMode = nextMode;
+    function applyOuterTabUI(nextMode) {
       const cfg = SHOWCASE_MODES[nextMode];
+      if (!cfg) return;
+      currentMode = nextMode;
 
       tabs.forEach((tab) => {
         const active = tab.getAttribute('data-mode') === nextMode;
@@ -649,45 +1660,29 @@
         viewport.setAttribute('aria-labelledby', cfg.tabId);
       }
 
-      // Stacked instant opacity crossfade guarantees rapid <130ms clicks never mismatch
-      shots.forEach((img) => {
-        const match = img.getAttribute('data-shot-mode') === nextMode;
-        img.classList.toggle('is-active', match);
-      });
-
-      // Reveal only the 3 hotspots belonging to the active mode
-      beacons.forEach((btn) => {
-        const match = btn.getAttribute('data-hotspot-mode') === nextMode;
-        if (match) {
-          btn.hidden = false;
-        } else {
-          btn.classList.remove('is-visible', 'is-active');
-          btn.setAttribute('aria-pressed', 'false');
-          btn.hidden = true;
-        }
-      });
-
-      pendingSwapTimer = window.setTimeout(() => {
-        if (token !== switchToken) return;
-        beacons.forEach((btn) => {
-          if (btn.getAttribute('data-hotspot-mode') === nextMode) {
-            btn.classList.add('is-visible');
-          }
-        });
-        pendingSwapTimer = null;
-      }, 24);
-
-      selectHotspot(nextMode, 0, false);
+      selectCallout(nextMode, 0, false);
       updateRoutingMode(nextMode);
 
       if (window.BanixAudioBus) {
         window.BanixAudioBus.energy = cfg.shaderEnergy;
         window.BanixAudioBus.scenario = nextMode;
       }
+    }
+
+    function selectMode(nextMode, shouldPulse = true) {
+      if (!SHOWCASE_MODES[nextMode]) return;
+      applyOuterTabUI(nextMode);
+      syncAppToOuterMode(nextMode);
       if (shouldPulse) {
         pulseShader(0.62);
       }
     }
+
+    syncOuterTabsFromApp = (nextMode) => {
+      if (SHOWCASE_MODES[nextMode]) {
+        applyOuterTabUI(nextMode);
+      }
+    };
 
     tabs.forEach((tab, idx) => {
       tab.addEventListener('click', () => {
@@ -705,37 +1700,18 @@
       });
     });
 
-    beacons.forEach((btn) => {
-      const activate = () => {
-        const mode = btn.getAttribute('data-hotspot-mode');
-        const idx = Number(btn.getAttribute('data-hotspot-index'));
-        if (mode === currentMode) {
-          selectHotspot(mode, idx, true);
-        }
-      };
-      btn.addEventListener('click', activate);
-      btn.addEventListener('focus', () => {
-        const mode = btn.getAttribute('data-hotspot-mode');
-        const idx = Number(btn.getAttribute('data-hotspot-index'));
-        if (mode === currentMode && idx !== currentHotspotIndex) {
-          selectHotspot(mode, idx, false);
-        }
-      });
-    });
-
     calloutButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         const idx = Number(btn.getAttribute('data-callout-select'));
-        selectHotspot(currentMode, idx, true);
+        selectCallout(currentMode, idx, true);
       });
     });
 
-    // Initialize default view cleanly
     selectMode('outputs', false);
   }
 
   // =========================================================================
-  // SMOOTH DAMPED SPRING 3D PERSPECTIVE TILT + SPECULAR SHEEN
+  // SMOOTH DAMPED SPRING 3D PERSPECTIVE TILT + SLIDER DRAG FLATTENING
   // =========================================================================
   function initStage3DTilt() {
     if (COARSE_POINTER || REDUCED_MOTION) return;
@@ -743,20 +1719,23 @@
     const frame = document.querySelector('[data-stage-3d-frame]');
     if (!wrap || !frame) return;
 
-    const MAX_TILT_DEG = 5.2;
+    const MAX_TILT_DEG = 4.2;
     let targetRx = 0;
     let targetRy = 0;
     let currentRx = 0;
     let currentRy = 0;
     let rafId = 0;
     let hovering = false;
+    let draggingSlider = false;
 
     function tickTilt() {
-      currentRx += (targetRx - currentRx) * 0.11;
-      currentRy += (targetRy - currentRy) * 0.11;
+      currentRx += (targetRx - currentRx) * 0.12;
+      currentRy += (targetRy - currentRy) * 0.12;
 
       const settled =
-        !hovering && Math.abs(currentRx) < 0.015 && Math.abs(currentRy) < 0.015;
+        (!hovering || draggingSlider) &&
+        Math.abs(currentRx) < 0.015 &&
+        Math.abs(currentRy) < 0.015;
 
       if (settled) {
         currentRx = 0;
@@ -776,6 +1755,23 @@
       }
     }
 
+    frame.addEventListener('pointerdown', (ev) => {
+      if (ev.target && ev.target.matches && ev.target.matches('input[type="range"]')) {
+        draggingSlider = true;
+        targetRx = 0;
+        targetRy = 0;
+        ensureTiltLoop();
+      }
+    });
+
+    const releaseSliderDrag = () => {
+      if (!draggingSlider) return;
+      draggingSlider = false;
+      ensureTiltLoop();
+    };
+    window.addEventListener('pointerup', releaseSliderDrag, { passive: true });
+    window.addEventListener('pointercancel', releaseSliderDrag, { passive: true });
+
     wrap.addEventListener(
       'pointerenter',
       (ev) => {
@@ -791,7 +1787,7 @@
     wrap.addEventListener(
       'pointermove',
       (ev) => {
-        if (ev.pointerType === 'touch') return;
+        if (ev.pointerType === 'touch' || draggingSlider) return;
         const rect = frame.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) return;
 
@@ -1130,9 +2126,9 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    preloadShowcaseImages();
     initNavbar();
     initRoutingBeams();
+    initBanixInteractiveApp();
     initShowcase();
     initStage3DTilt();
     initGlowCards();
