@@ -345,10 +345,10 @@ int runWatchdog(int argc, char** argv) {
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
 
-    // Always verify default audio endpoints are safe after child exit
+    // Always verify default audio endpoints are safe after child exit (only if Banix armed them)
     {
       banix::platform::Win32DefaultDeviceBackend backend;
-      banix::platform::DefaultDeviceGuard::recoverFromCrashBackup(backend, defaultBackupPath());
+      banix::platform::DefaultDeviceGuard::recoverArmedBackupOnly(backend, defaultBackupPath());
     }
 
     if (exitCode == 0) {
@@ -432,7 +432,7 @@ int main(int argc, char** argv) {
   banix::platform::disableEcoQos();
   {
     banix::platform::Win32DefaultDeviceBackend backend;
-    banix::platform::DefaultDeviceGuard::recoverFromCrashBackup(backend, defaultBackupPath());
+    banix::platform::DefaultDeviceGuard::recoverArmedBackupOnly(backend, defaultBackupPath());
   }
 
   gStopEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -513,7 +513,12 @@ int main(int argc, char** argv) {
   engineOpts.synthetic = synthetic;
   engineOpts.noDefaultAutoBind = noAutoDevices;
   engineOpts.crashBackupPath = defaultBackupPath();
+  engineOpts.stateMutex = &routerMutex;
+  engineOpts.onStateGenChanged = [&](std::uint64_t nextGen) {
+    cachedStateGen.store(nextGen, std::memory_order_release);
+  };
   engine.start(stateModel, engineOpts);
+  cachedStateGen.store(stateModel.stateGen, std::memory_order_release);
 
   banix::ipc::PipeServer pipeServer(pipeName);
   if (!pipeServer.start([&](const std::uint8_t* data, std::size_t len) {

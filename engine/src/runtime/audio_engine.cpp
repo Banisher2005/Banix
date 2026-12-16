@@ -66,11 +66,20 @@ std::string formatHex(HRESULT hr) {
 }
 
 std::string findDefaultEndpointUtf8(wasapi::EndpointFlow flow) {
-  for (const auto& ep : wasapi::enumerateActiveEndpoints(flow)) {
+  const auto eps = wasapi::enumerateActiveEndpoints(flow);
+  if (flow == wasapi::EndpointFlow::Render) {
+    if (const auto ep = wasapi::selectPreferredDefaultRenderEndpoint(eps)) {
+      return wideToUtf8(ep->id);
+    }
+  } else {
+    if (const auto ep = wasapi::selectPreferredCaptureEndpoint(eps)) {
+      return wideToUtf8(ep->id);
+    }
+  }
+  for (const auto& ep : eps) {
     if (ep.isDefaultConsole) return wideToUtf8(ep.id);
   }
-  const auto all = wasapi::enumerateActiveEndpoints(flow);
-  return all.empty() ? std::string{} : wideToUtf8(all.front().id);
+  return eps.empty() ? std::string{} : wideToUtf8(eps.front().id);
 }
 
 struct SourceSlot {
@@ -130,8 +139,20 @@ struct AudioEngine::Impl {
   std::string micStatusDetail;
   bool micOsMuted{false};
   std::string micDefaultName;
+  bool followDefaultOutput{true};
+  bool followDefaultMic{true};
+  std::string pinnedMicDeviceId;
+  std::string lastKnownDefaultRenderId;
   std::array<SourceBinding, graph::kMaxSources> savedStandbySources{};
   std::array<std::string, graph::kMaxBuses> savedStandbyBuses{};
+
+  void notifyStateChangedLocked() {
+    if (!state) return;
+    ++state->stateGen;
+    if (opts.onStateGenChanged) {
+      opts.onStateGenChanged(state->stateGen);
+    }
+  }
 
   static std::string toLowerAscii(std::string s) {
     for (char& c : s) {
@@ -152,17 +173,11 @@ struct AudioEngine::Impl {
 
   static bool isVirtualCableEndpoint(const std::string& devId, wasapi::EndpointFlow flow) {
     if (devId.empty() || devId == "none") return false;
-    const std::string l = toLowerAscii(devId);
-    if (l.find("cable input") != std::string::npos || l.find("cable output") != std::string::npos ||
-        l.find("vb-audio") != std::string::npos || l.find("banix mic") != std::string::npos) {
+    if (wasapi::isVirtualCableEndpointName(utf8ToWide(devId))) {
       return true;
     }
     if (const auto ep = wasapi::findEndpointByIdOrName(utf8ToWide(devId), flow)) {
-      const std::string fn = toLowerAscii(wideToUtf8(ep->friendlyName));
-      return fn.find("vb-audio") != std::string::npos ||
-             fn.find("cable input") != std::string::npos ||
-             fn.find("cable output") != std::string::npos ||
-             fn.find("banix mic") != std::string::npos;
+      return wasapi::isVirtualCableEndpointName(ep->friendlyName);
     }
     return false;
   }
@@ -460,6 +475,10 @@ struct AudioEngine::Impl {
     if (FAILED(hr) || !dev) {
       ipc::FileLogger::instance().warn("engine", "Bus " + std::to_string(b) +
                                                      " device not found: " + deviceId);
+      if (state) {
+        state->policy.setBusActive(b, false);
+        mixer->publishRouting(state->policy.snapshot());
+      }
       if (wasMaster || activeMasterBus >= graph::kMaxBuses) promoteReplacementMasterLocked();
       return {false, "bus_device_not_found"};
     }
@@ -477,7 +496,10 @@ struct AudioEngine::Impl {
     WAVEFORMATEX* mixFmt = nullptr;
     UINT32 bufFrames = 0, periodFrames = 0;
 
-    hr = wasapi::InitLowLatencyShared(dev.Get(), false, ev, client, &mixFmt, bufFrames, periodFrames);
+    // For Bluetooth A2DP endpoints, use gentle shared-mode init (skipping IAudioClient3 low-period
+    // lock) so already-playing calls/music/games never glitch or re-clock when Banix opens.
+    hr = wasapi::InitLowLatencyShared(dev.Get(), false, ev, client, &mixFmt, bufFrames,
+                                      periodFrames, nullptr, slot.isBluetooth);
     ComPtr<IAudioRenderClient> renderClient;
     if (SUCCEEDED(hr) && client) {
       hr = client->GetService(__uuidof(IAudioRenderClient),
@@ -489,6 +511,10 @@ struct AudioEngine::Impl {
       if (stopEv) CloseHandle(stopEv);
       ipc::FileLogger::instance().warn("engine", "Bus " + std::to_string(b) +
                                                      " render init failed hr=" + formatHex(hr));
+      if (state) {
+        state->policy.setBusActive(b, false);
+        mixer->publishRouting(state->policy.snapshot());
+      }
       if (wasMaster || activeMasterBus >= graph::kMaxBuses) promoteReplacementMasterLocked();
       return {false, "bus_device_init_failed"};
     }
@@ -558,9 +584,10 @@ struct AudioEngine::Impl {
 
     const auto sampleFmt = slot.devSampleFmt;
     const auto devCh = slot.devChannels;
+    const std::string devIdCopy = slot.deviceId;
     slot.worker = std::thread(
-        [this, b, client, renderClient, ev, stopEv, bufFrames, useDirectMaster, sampleFmt,
-         devCh]() mutable {
+        [this, b, client, renderClient, ev, stopEv, bufFrames, useDirectMaster, sampleFmt, devCh,
+         devIdCopy]() mutable {
           if (useDirectMaster) {
             wasapi::RenderLoopWithFormat(client.Get(), renderClient.Get(), ev, stopEv, bufFrames,
                                          &Impl::pullDirectMaster, &buses[b], buses[b].health,
@@ -573,6 +600,10 @@ struct AudioEngine::Impl {
           CloseHandle(ev);
           client.Reset();
           renderClient.Reset();
+          if (buses[b].health.deviceLost.load(std::memory_order_acquire) &&
+              !shuttingDown.load(std::memory_order_acquire) && supervisor) {
+            supervisor->notifyStreamLost(utf8ToWide(devIdCopy));
+          }
         });
 
     if (!useDirectMaster && mixer) {
@@ -765,7 +796,9 @@ struct AudioEngine::Impl {
                                   : (wrongVirtual ? "Microphone is set to VB-Cable Output" : "");
       }
       slot.binding.deviceId = resolvedId;
-      if (state) state->sourceDevices[s] = resolvedId;
+      if (state && (s != 0 || !followDefaultMic)) {
+        state->sourceDevices[s] = resolvedId;
+      }
       sr = mixFmt->nSamplesPerSec;
       ch = mixFmt->nChannels;
       sampleFmt = wasapi::detectSampleFormat(mixFmt);
@@ -773,6 +806,7 @@ struct AudioEngine::Impl {
     }
 
     // Temporarily pause master pump ONLY after capture init succeeded, strictly while rebinding slot.ring
+    const bool engineRunning = started.load(std::memory_order_acquire);
     const std::size_t savedMaster = activeMasterBus;
     const std::string savedMasterDev =
         (savedMaster < graph::kMaxBuses && buses[savedMaster].active) ? buses[savedMaster].deviceId
@@ -802,10 +836,12 @@ struct AudioEngine::Impl {
     slot.ring->writeSilence(static_cast<std::size_t>(targetFill));
     mixer->bindSourceRing(s, slot.ring.get(), static_cast<double>(sr), ch, targetFill);
 
-    if (savedMaster < graph::kMaxBuses && !savedMasterDev.empty() && savedMasterDev != "none") {
-      startBusLocked(savedMaster, savedMasterDev);
-    } else {
-      promoteReplacementMasterLocked();
+    if (engineRunning) {
+      if (savedMaster < graph::kMaxBuses && !savedMasterDev.empty() && savedMasterDev != "none") {
+        startBusLocked(savedMaster, savedMasterDev);
+      } else {
+        promoteReplacementMasterLocked();
+      }
     }
 
     slot.health.deviceLost.store(false, std::memory_order_relaxed);
@@ -820,13 +856,19 @@ struct AudioEngine::Impl {
       mixer->publishRouting(state->policy.snapshot());
     }
 
-    slot.worker = std::thread([this, s, client, capClient, ev, stopEv, ch, sampleFmt]() mutable {
-      wasapi::CaptureLoopWithFormat(client.Get(), capClient.Get(), ev, stopEv, ch, *sources[s].ring,
-                                    sources[s].health, sampleFmt);
-      CloseHandle(ev);
-      client.Reset();
-      capClient.Reset();
-    });
+    const std::string devIdCopy = slot.binding.deviceId;
+    slot.worker = std::thread(
+        [this, s, client, capClient, ev, stopEv, ch, sampleFmt, devIdCopy]() mutable {
+          wasapi::CaptureLoopWithFormat(client.Get(), capClient.Get(), ev, stopEv, ch,
+                                        *sources[s].ring, sources[s].health, sampleFmt);
+          CloseHandle(ev);
+          client.Reset();
+          capClient.Reset();
+          if (sources[s].health.deviceLost.load(std::memory_order_acquire) &&
+              !shuttingDown.load(std::memory_order_acquire) && supervisor) {
+            supervisor->notifyStreamLost(utf8ToWide(devIdCopy));
+          }
+        });
 
     ipc::FileLogger::instance().info(
         "engine", "Started source " + std::to_string(s) + " kind=" +
@@ -834,6 +876,219 @@ struct AudioEngine::Impl {
                       std::to_string(sr) + " ch=" + std::to_string(ch));
 
     return {true, ""};
+  }
+
+  // Guarantees zero double-play echo on the current Windows default render device while keeping
+  // System (1) loopback mirroring active on every secondary physical output bus.
+  void syncDefaultOutputRoutingLocked(const std::string& defaultRenderIdOverride = {}) {
+    if (!state || !mixer || opts.synthetic) return;
+    std::string defRenderId = defaultRenderIdOverride;
+    if (defRenderId.empty()) {
+      const auto renderEps = wasapi::enumerateActiveEndpoints(wasapi::EndpointFlow::Render);
+      if (const auto ep = wasapi::selectPreferredDefaultRenderEndpoint(renderEps)) {
+        defRenderId = wideToUtf8(ep->id);
+      }
+    }
+    if (defRenderId.empty()) return;
+
+    constexpr std::size_t kSysIdx = static_cast<std::size_t>(graph::SourceRole::System);
+    const std::string prevDef = lastKnownDefaultRenderId;
+    lastKnownDefaultRenderId = defRenderId;
+
+    bool changed = false;
+    const auto snap = state->policy.snapshot();
+    for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+      if (!graph::isPhysicalBus(b)) continue;
+      if (!buses[b].active || buses[b].deviceId.empty() || buses[b].deviceId == "none") continue;
+
+      const bool isDefaultNow = (buses[b].deviceId == defRenderId);
+      const bool sysRouted = snap.matrix[kSysIdx][b].enabled;
+
+      if (isDefaultNow) {
+        if (sysRouted) {
+          state->policy.setRoute(kSysIdx, b, 0.0f, false);
+          changed = true;
+        }
+      } else if (!sysRouted && (b != 0 || (!prevDef.empty() && buses[b].deviceId == prevDef))) {
+        state->policy.setRoute(kSysIdx, b, 0.0f, true);
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      mixer->publishRouting(state->policy.snapshot());
+    }
+  }
+
+  bool handleDefaultRenderChangedLocked() {
+    if (standbyMode.load(std::memory_order_acquire) || opts.synthetic) return false;
+    const auto renderEps = wasapi::enumerateActiveEndpoints(wasapi::EndpointFlow::Render);
+    const auto defEp = wasapi::selectPreferredDefaultRenderEndpoint(renderEps);
+    if (!defEp) return false;
+
+    const std::string newDefId = wideToUtf8(defEp->id);
+    if (newDefId.empty() || isVirtualCableEndpoint(newDefId, wasapi::EndpointFlow::Render)) {
+      return false;
+    }
+
+    // Check if the new Windows default output is already active on any physical bus.
+    std::size_t existingBus = graph::kMaxBuses;
+    for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+      if (!graph::isPhysicalBus(b)) continue;
+      if (buses[b].active && buses[b].deviceId == newDefId &&
+          !buses[b].health.deviceLost.load(std::memory_order_acquire)) {
+        existingBus = b;
+        break;
+      }
+    }
+
+    bool changed = false;
+    if (existingBus < graph::kMaxBuses) {
+      // Already active (e.g. Multi-Output): flip anti-echo routing so the new default plays
+      // directly from Windows while the previous default smoothly picks up System loopback.
+      syncDefaultOutputRoutingLocked(newDefId);
+      changed = (lastKnownDefaultRenderId == newDefId);
+    } else if (followDefaultOutput) {
+      // Seamlessly follow Windows default render onto A1 (bus 0) (e.g. putting on Bluetooth buds
+      // or switching back to laptop speakers) with zero manual setup.
+      ipc::FileLogger::instance().info(
+          "supervisor", "Following Windows default output on A1 -> " + wideToUtf8(defEp->friendlyName));
+      const auto res = startBusLocked(0, newDefId);
+      if (res.first) {
+        syncDefaultOutputRoutingLocked(newDefId);
+        changed = true;
+      }
+    } else {
+      syncDefaultOutputRoutingLocked(newDefId);
+    }
+
+    if (changed) {
+      notifyStateChangedLocked();
+    }
+    return changed;
+  }
+
+  bool handleDefaultCaptureChangedLocked() {
+    if (standbyMode.load(std::memory_order_acquire) || opts.synthetic) return false;
+    const auto captureEps = wasapi::enumerateActiveEndpoints(wasapi::EndpointFlow::Capture);
+    const std::wstring pinnedWide = followDefaultMic ? std::wstring{} : utf8ToWide(pinnedMicDeviceId);
+    const auto bestEp = wasapi::selectPreferredCaptureEndpoint(captureEps, pinnedWide);
+    if (!bestEp) return false;
+
+    const std::string targetId = wideToUtf8(bestEp->id);
+    auto& micSlot = sources[0];
+    if (micSlot.running && !micSlot.health.deviceLost.load(std::memory_order_acquire) &&
+        micSlot.health.running.load(std::memory_order_acquire) &&
+        micSlot.binding.deviceId == targetId) {
+      // Already on the best non-BT-HFP physical microphone (e.g. Microphone Array); do nothing so
+      // Bluetooth A2DP stereo headphones remain undisturbed at full 48 kHz bitrate.
+      return false;
+    }
+
+    ipc::FileLogger::instance().info(
+        "supervisor", "Switching Mic (Source 0) -> " + wideToUtf8(bestEp->friendlyName) +
+                          " (anti-HFP protected)");
+    SourceBinding micBind{};
+    micBind.kind = SourceBindingKind::CaptureDevice;
+    micBind.deviceId = targetId;
+    if (startSourceLocked(0, micBind).first) {
+      notifyStateChangedLocked();
+      return true;
+    }
+    return false;
+  }
+
+  bool handleStreamOrDeviceLossLocked() {
+    if (standbyMode.load(std::memory_order_acquire) || opts.synthetic) return false;
+    bool changed = false;
+
+    const auto renderEps = wasapi::enumerateActiveEndpoints(wasapi::EndpointFlow::Render);
+    auto isRenderActive = [&](const std::string& id) {
+      const std::wstring wid = utf8ToWide(id);
+      for (const auto& ep : renderEps) {
+        if (ep.id == wid) return true;
+      }
+      return false;
+    };
+
+    for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+      if (!buses[b].health.deviceLost.load(std::memory_order_acquire)) continue;
+      const std::string devId = buses[b].deviceId;
+      if (devId.empty() || devId == "none") continue;
+
+      if (isRenderActive(devId)) {
+        ipc::FileLogger::instance().info("supervisor", "Rebuilding bus " + std::to_string(b));
+        startBusLocked(b, devId);
+        changed = true;
+      } else if (b == 0 && followDefaultOutput) {
+        if (const auto defEp = wasapi::selectPreferredDefaultRenderEndpoint(renderEps)) {
+          const std::string defId = wideToUtf8(defEp->id);
+          ipc::FileLogger::instance().info(
+              "supervisor", "A1 device removed; switching to active default -> " +
+                                wideToUtf8(defEp->friendlyName));
+          startBusLocked(0, defId);
+          changed = true;
+        } else {
+          stopBusLocked(0);
+          if (state) {
+            state->policy.setBusActive(0, false);
+            mixer->publishRouting(state->policy.snapshot());
+          }
+          promoteReplacementMasterLocked();
+          changed = true;
+        }
+      } else if (b == graph::kBusB1) {
+        const auto cables = wasapi::discoverSystemDriverCables();
+        std::string healedB1;
+        if (!cables.micFeedRenderId.empty()) healedB1 = wideToUtf8(cables.micFeedRenderId);
+        else if (!cables.compatibleCableRenderId.empty()) {
+          healedB1 = wideToUtf8(cables.compatibleCableRenderId);
+        }
+        if (!healedB1.empty()) {
+          startBusLocked(graph::kBusB1, healedB1);
+        } else {
+          stopBusLocked(graph::kBusB1);
+          if (state) {
+            state->policy.setBusActive(graph::kBusB1, false);
+            mixer->publishRouting(state->policy.snapshot());
+          }
+          promoteReplacementMasterLocked();
+        }
+        changed = true;
+      } else {
+        ipc::FileLogger::instance().info("supervisor",
+                                         "Stopping disconnected bus " + std::to_string(b));
+        stopBusLocked(b);
+        if (state) {
+          state->busDevices[b].clear();
+          state->policy.setBusActive(b, false);
+          mixer->publishRouting(state->policy.snapshot());
+        }
+        promoteReplacementMasterLocked();
+        changed = true;
+      }
+    }
+
+    for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
+      if (!sources[s].health.deviceLost.load(std::memory_order_acquire) ||
+          sources[s].binding.kind == SourceBindingKind::None) {
+        continue;
+      }
+      if (s == 0) {
+        changed |= handleDefaultCaptureChangedLocked();
+      } else {
+        ipc::FileLogger::instance().info("supervisor", "Rebuilding source " + std::to_string(s));
+        startSourceLocked(s, sources[s].binding);
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      syncDefaultOutputRoutingLocked();
+      ensureClockMasterLocked();
+      notifyStateChangedLocked();
+    }
+    return changed;
   }
 };
 
@@ -888,38 +1143,69 @@ bool AudioEngine::start(ipc::EngineStateModel& state, const Options& opts) {
 
   if (!opts.crashBackupPath.empty()) {
     impl_->defaultBackend = std::make_unique<platform::Win32DefaultDeviceBackend>();
-    platform::DefaultDeviceGuard::recoverFromCrashBackup(*impl_->defaultBackend,
+    // Only recover if a previous session actually armed DefaultDeviceGuard (non-empty banix_id).
+    // Never overwrite or snapshot/clobber the user's live Windows default devices in No-Driver mode.
+    platform::DefaultDeviceGuard::recoverArmedBackupOnly(*impl_->defaultBackend,
                                                          opts.crashBackupPath);
-    if (!opts.synthetic) {
-      platform::DefaultDeviceGuard::snapshotDefaultsIfMissing(*impl_->defaultBackend,
-                                                              opts.crashBackupPath);
-    }
   }
 
   impl_->supervisor = std::make_unique<platform::Supervisor>();
   impl_->supervisor->start([this](const platform::SupervisorEvent& ev) {
     ipc::FileLogger::instance().info(
         "supervisor", "Event kind=" + std::to_string(static_cast<int>(ev.kind)) +
+                          " flow=" + std::to_string(static_cast<int>(ev.flow)) +
+                          " role=" + std::to_string(static_cast<int>(ev.role)) +
                           " dev=" + wideToUtf8(ev.deviceId));
     if (impl_->shuttingDown.load(std::memory_order_acquire) || impl_->opts.synthetic) return;
-    if (ev.kind == platform::SupervisorEventKind::DeviceAdded ||
-        ev.kind == platform::SupervisorEventKind::DeviceStateChanged ||
-        ev.kind == platform::SupervisorEventKind::PowerResume) {
-      std::lock_guard<std::mutex> lk(impl_->mutex);
-      for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
-        if (impl_->sources[s].health.deviceLost.load() &&
-            impl_->sources[s].binding.kind != SourceBindingKind::None) {
-          ipc::FileLogger::instance().info("supervisor",
-                                           "Rebuilding source " + std::to_string(s));
-          impl_->startSourceLocked(s, impl_->sources[s].binding);
+
+    // Strict lock ordering: acquire stateMutex (if supplied) BEFORE impl_->mutex to match IPC path.
+    std::unique_lock<std::mutex> stateLk;
+    if (impl_->opts.stateMutex) {
+      stateLk = std::unique_lock<std::mutex>(*impl_->opts.stateMutex);
+    }
+    std::lock_guard<std::mutex> lk(impl_->mutex);
+    if (impl_->shuttingDown.load(std::memory_order_acquire) ||
+        impl_->standbyMode.load(std::memory_order_acquire)) {
+      return;
+    }
+
+    using K = platform::SupervisorEventKind;
+    if (ev.kind == K::DefaultDeviceChanged) {
+      if (ev.role == platform::SupervisorRole::Console) {
+        if (ev.flow == platform::SupervisorDataFlow::Render ||
+            ev.flow == platform::SupervisorDataFlow::All) {
+          impl_->handleDefaultRenderChangedLocked();
+        }
+        if (ev.flow == platform::SupervisorDataFlow::Capture ||
+            ev.flow == platform::SupervisorDataFlow::All) {
+          impl_->handleDefaultCaptureChangedLocked();
         }
       }
-      for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
-        if (impl_->buses[b].health.deviceLost.load() && !impl_->buses[b].deviceId.empty() &&
-            impl_->buses[b].deviceId != "none") {
-          ipc::FileLogger::instance().info("supervisor",
-                                           "Rebuilding bus " + std::to_string(b));
-          impl_->startBusLocked(b, impl_->buses[b].deviceId);
+      return;
+    }
+
+    if (ev.kind == K::DeviceRemoved || ev.kind == K::StreamDeviceLost) {
+      impl_->handleStreamOrDeviceLossLocked();
+      return;
+    }
+
+    if (ev.kind == K::DeviceAdded || ev.kind == K::DeviceStateChanged ||
+        ev.kind == K::PowerResume) {
+      impl_->handleStreamOrDeviceLossLocked();
+      if (ev.kind == K::PowerResume) {
+        impl_->handleDefaultRenderChangedLocked();
+        impl_->handleDefaultCaptureChangedLocked();
+      }
+      // If B1 virtual mic was missing and a virtual cable just appeared, auto-bind it cleanly.
+      if (!impl_->buses[graph::kBusB1].active) {
+        const auto cables = wasapi::discoverSystemDriverCables();
+        std::string b1Dev;
+        if (!cables.micFeedRenderId.empty()) b1Dev = wideToUtf8(cables.micFeedRenderId);
+        else if (!cables.compatibleCableRenderId.empty()) {
+          b1Dev = wideToUtf8(cables.compatibleCableRenderId);
+        }
+        if (!b1Dev.empty() && impl_->startBusLocked(graph::kBusB1, b1Dev).first) {
+          impl_->notifyStateChangedLocked();
         }
       }
     }
@@ -951,45 +1237,54 @@ bool AudioEngine::start(ipc::EngineStateModel& state, const Options& opts) {
       }
     });
   } else if (!opts.noDefaultAutoBind) {
-    // Wire real WASAPI endpoints safely across all configured buses 0..kMaxBuses-1
-    std::string a1Dev = state.busDevices[0];
-    if (a1Dev.empty()) {
-      a1Dev = findDefaultEndpointUtf8(wasapi::EndpointFlow::Render);
+    // Non-disruptive startup order:
+    // 1) Enumerate live active endpoints once.
+    // 2) Start Sources FIRST (while no master bus is running -> zero render bus restarts!).
+    // 3) Start B1 (Virtual Mic) FIRST among buses so it immediately becomes directMaster=1.
+    // 4) Start A1 bound to the live Windows default render device + any still-active secondary buses.
+    // 5) Enforce zero-echo System routing invariant and start clock master fallback if needed.
+    const auto allEps = wasapi::enumerateActiveEndpoints();
+    std::vector<wasapi::EndpointInfo> renderEps;
+    std::vector<wasapi::EndpointInfo> captureEps;
+    for (const auto& ep : allEps) {
+      if (ep.flow == wasapi::EndpointFlow::Render) renderEps.push_back(ep);
+      else captureEps.push_back(ep);
     }
 
-    std::string b1Dev = state.busDevices[graph::kBusB1];
-    if (b1Dev.empty()) {
-      const auto cables = wasapi::discoverSystemDriverCables();
-      if (!cables.micFeedRenderId.empty()) {
-        b1Dev = wideToUtf8(cables.micFeedRenderId);
-      } else if (!cables.compatibleCableRenderId.empty()) {
-        b1Dev = wideToUtf8(cables.compatibleCableRenderId);
+    auto isRenderIdActive = [&](const std::string& id) {
+      if (id.empty() || id == "none") return false;
+      const std::wstring wid = utf8ToWide(id);
+      for (const auto& ep : renderEps) {
+        if (ep.id == wid) return true;
       }
+      return false;
+    };
+
+    // Step 2a: Bind Source 0 (Mic) with anti-HFP protection & persisted user preference.
+    const std::string savedMicId = state.sourceDevices[0];
+    std::optional<wasapi::EndpointInfo> selectedMic;
+    if (!savedMicId.empty() && savedMicId != "none") {
+      selectedMic = wasapi::selectPreferredCaptureEndpoint(captureEps, utf8ToWide(savedMicId));
+      const bool matchedPinned =
+          selectedMic && (wideToUtf8(selectedMic->id) == savedMicId ||
+                          Impl::toLowerAscii(wideToUtf8(selectedMic->friendlyName)) ==
+                              Impl::toLowerAscii(savedMicId));
+      impl_->followDefaultMic = !matchedPinned;
+      impl_->pinnedMicDeviceId = matchedPinned ? wideToUtf8(selectedMic->id) : std::string{};
+    } else {
+      impl_->followDefaultMic = true;
+      impl_->pinnedMicDeviceId.clear();
+      selectedMic = wasapi::selectPreferredCaptureEndpoint(captureEps);
     }
 
-    for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
-      std::string dev;
-      if (b == 0) {
-        dev = a1Dev;
-      } else if (b == graph::kBusB1) {
-        dev = b1Dev;
-      } else {
-        dev = state.busDevices[b];
-      }
-      if (!dev.empty() && dev != "none") {
-        impl_->startBusLocked(b, dev);
-      }
-    }
-
-    // Bind Source 0 (Mic) to default console capture (checks E_ACCESSDENIED gracefully)
-    SourceBinding micBind{};
-    micBind.kind = SourceBindingKind::CaptureDevice;
-    micBind.deviceId = findDefaultEndpointUtf8(wasapi::EndpointFlow::Capture);
-    if (!micBind.deviceId.empty()) {
+    if (selectedMic) {
+      SourceBinding micBind{};
+      micBind.kind = SourceBindingKind::CaptureDevice;
+      micBind.deviceId = wideToUtf8(selectedMic->id);
       impl_->startSourceLocked(0, micBind);
     }
 
-    // Bind Source 1 (System) to Process Loopback ExcludeTree of banixd when supported
+    // Step 2b: Bind Source 1 (System) to Process Loopback ExcludeTree of banixd when supported.
     if (wasapi::isProcessLoopbackOsSupported()) {
       SourceBinding sysBind{};
       sysBind.kind = SourceBindingKind::ProcessExclude;
@@ -997,6 +1292,78 @@ bool AudioEngine::start(ipc::EngineStateModel& state, const Options& opts) {
       impl_->startSourceLocked(1, sysBind);
     }
 
+    // Step 3: Start B1 (Virtual Mic) FIRST so it immediately takes directMaster=1 on first open.
+    const auto cables = wasapi::resolveDriverCables(allEps);
+    std::string b1Dev = state.busDevices[graph::kBusB1];
+    if (!isRenderIdActive(b1Dev) || wasapi::isVirtualCable16ChName(utf8ToWide(b1Dev))) {
+      b1Dev.clear();
+      if (!cables.micFeedRenderId.empty()) {
+        b1Dev = wideToUtf8(cables.micFeedRenderId);
+      } else if (!cables.compatibleCableRenderId.empty()) {
+        b1Dev = wideToUtf8(cables.compatibleCableRenderId);
+      }
+      state.busDevices[graph::kBusB1] = b1Dev;
+    }
+    if (!b1Dev.empty() && b1Dev != "none") {
+      impl_->startBusLocked(graph::kBusB1, b1Dev);
+    } else {
+      state.policy.setBusActive(graph::kBusB1, false);
+    }
+
+    // Step 4: Bind A1 (bus 0) to the live Windows default render device so opening Banix while
+    // wearing earphones or using speakers immediately matches Windows with zero friction.
+    std::string liveDefaultRenderId;
+    if (const auto defEp = wasapi::selectPreferredDefaultRenderEndpoint(renderEps)) {
+      liveDefaultRenderId = wideToUtf8(defEp->id);
+    }
+
+    std::string a1Dev = state.busDevices[0];
+    if (!liveDefaultRenderId.empty() && a1Dev != "none") {
+      // Check if another active secondary bus already owns the current Windows default device.
+      bool defaultOnSecondary = false;
+      for (std::size_t b = 1; b < graph::kMaxBuses; ++b) {
+        if (!graph::isPhysicalBus(b)) continue;
+        if (state.policy.snapshot().buses[b].active &&
+            state.busDevices[b] == liveDefaultRenderId && isRenderIdActive(state.busDevices[b])) {
+          defaultOnSecondary = true;
+          break;
+        }
+      }
+      if (!defaultOnSecondary || !isRenderIdActive(a1Dev)) {
+        a1Dev = liveDefaultRenderId;
+        impl_->followDefaultOutput = true;
+      }
+    } else if (!isRenderIdActive(a1Dev)) {
+      a1Dev = liveDefaultRenderId;
+      impl_->followDefaultOutput = !a1Dev.empty();
+    } else if (a1Dev == "none") {
+      impl_->followDefaultOutput = false;
+    }
+
+    if (!a1Dev.empty() && a1Dev != "none") {
+      impl_->startBusLocked(0, a1Dev);
+    } else {
+      state.busDevices[0].clear();
+      state.policy.setBusActive(0, false);
+    }
+
+    // Start any still-connected secondary buses (and cleanly deactivate offline saved buses
+    // instead of failing with AUDCLNT_E_DEVICE_INVALIDATED / ghost disconnected cards).
+    for (std::size_t b = 1; b < graph::kMaxBuses; ++b) {
+      if (b == graph::kBusB1) continue;
+      const std::string dev = state.busDevices[b];
+      if (dev.empty() || dev == "none") continue;
+      if (dev == a1Dev || !isRenderIdActive(dev)) {
+        state.busDevices[b].clear();
+        state.policy.setBusActive(b, false);
+        continue;
+      }
+      impl_->startBusLocked(b, dev);
+    }
+
+    // Step 5: Enforce zero-echo System routing invariant & ensure clock master.
+    impl_->syncDefaultOutputRoutingLocked(liveDefaultRenderId);
+    impl_->mixer->publishRouting(state.policy.snapshot());
     impl_->ensureClockMasterLocked();
   } else {
     impl_->ensureClockMasterLocked();
@@ -1063,6 +1430,22 @@ void AudioEngine::applyState(const graph::RoutingSnapshot& snap, const dsp::MicC
     }
     if (needsSystem) {
       std::lock_guard<std::mutex> lock(impl_->mutex);
+      // Defensive anti-echo guard: never allow System loopback onto the active Windows default
+      // render device (even if requested via For Nerds AddPhysicalOutput with mirror_system=true).
+      if (impl_->state && !impl_->lastKnownDefaultRenderId.empty()) {
+        bool stripped = false;
+        for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+          if (graph::isPhysicalBus(b) && impl_->buses[b].active &&
+              impl_->buses[b].deviceId == impl_->lastKnownDefaultRenderId &&
+              snap.matrix[kSysIdx][b].enabled) {
+            impl_->state->policy.setRoute(kSysIdx, b, 0.0f, false);
+            stripped = true;
+          }
+        }
+        if (stripped) {
+          impl_->mixer->publishRouting(impl_->state->policy.snapshot());
+        }
+      }
       if (!impl_->sources[kSysIdx].running && wasapi::isProcessLoopbackOsSupported()) {
         SourceBinding sysBind{};
         sysBind.kind = SourceBindingKind::ProcessExclude;
@@ -1081,7 +1464,21 @@ std::pair<bool, std::string> AudioEngine::setBusDevice(std::size_t busIdx,
     if (impl_->state) impl_->state->busDevices[busIdx] = deviceIdUtf8;
     return {true, ""};
   }
-  return impl_->startBusLocked(busIdx, deviceIdUtf8);
+  const auto res = impl_->startBusLocked(busIdx, deviceIdUtf8);
+  if (res.first) {
+    if (busIdx == 0) {
+      if (deviceIdUtf8.empty() || deviceIdUtf8 == "none") {
+        impl_->followDefaultOutput = false;
+      } else {
+        const auto renderEps = wasapi::enumerateActiveEndpoints(wasapi::EndpointFlow::Render);
+        const auto defEp = wasapi::selectPreferredDefaultRenderEndpoint(renderEps);
+        impl_->followDefaultOutput =
+            defEp && (wideToUtf8(defEp->id) == impl_->buses[0].deviceId);
+      }
+    }
+    impl_->syncDefaultOutputRoutingLocked();
+  }
+  return res;
 }
 
 std::pair<bool, std::string> AudioEngine::setSourceBinding(std::size_t srcIdx,
@@ -1089,6 +1486,15 @@ std::pair<bool, std::string> AudioEngine::setSourceBinding(std::size_t srcIdx,
   if (srcIdx >= graph::kMaxSources) return {false, "invalid_source"};
   std::lock_guard<std::mutex> lock(impl_->mutex);
   if (impl_->opts.synthetic) return {true, ""};
+  if (srcIdx == 0 && binding.kind == SourceBindingKind::CaptureDevice) {
+    if (binding.deviceId.empty()) {
+      impl_->followDefaultMic = true;
+      impl_->pinnedMicDeviceId.clear();
+    } else {
+      impl_->followDefaultMic = false;
+      impl_->pinnedMicDeviceId = binding.deviceId;
+    }
+  }
   return impl_->startSourceLocked(srcIdx, binding);
 }
 
@@ -1317,13 +1723,14 @@ std::string classifyMicStatus(long hr, const std::string& internalDiag, bool osM
 
 std::pair<bool, std::string> AudioEngine::enterBackToNormal() {
   std::lock_guard<std::mutex> lock(impl_->mutex);
-  if (!impl_->standbyMode.load()) {
-    for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
-      impl_->savedStandbySources[s] = impl_->sources[s].binding;
-    }
-    for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
-      impl_->savedStandbyBuses[b] = impl_->buses[b].deviceId;
-    }
+  if (impl_->standbyMode.load(std::memory_order_acquire)) {
+    return {true, ""};
+  }
+  for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
+    impl_->savedStandbySources[s] = impl_->sources[s].binding;
+  }
+  for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+    impl_->savedStandbyBuses[b] = impl_->buses[b].deviceId;
   }
   impl_->standbyMode.store(true, std::memory_order_release);
 
@@ -1335,12 +1742,17 @@ std::pair<bool, std::string> AudioEngine::enterBackToNormal() {
     for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
       impl_->stopBusLocked(b);
     }
-    if (impl_->defaultBackend && !impl_->opts.crashBackupPath.empty()) {
-      platform::DefaultDeviceGuard::restoreFromBackup(*impl_->defaultBackend,
-                                                      impl_->opts.crashBackupPath, false);
+    // Only restore Windows default endpoints if Banix actually armed DefaultDeviceGuard.
+    // Never clobber the user's active headphones / laptop mic on standby or clean exit!
+    if (impl_->defaultGuard && impl_->defaultGuard->isArmed()) {
+      impl_->defaultGuard->restore();
+    } else if (impl_->defaultBackend && !impl_->opts.crashBackupPath.empty()) {
+      platform::DefaultDeviceGuard::recoverArmedBackupOnly(*impl_->defaultBackend,
+                                                           impl_->opts.crashBackupPath);
     }
   }
-  ipc::FileLogger::instance().info("engine", "Entered Back-to-Normal standby; streams stopped and Windows defaults restored");
+  ipc::FileLogger::instance().info("engine",
+                                   "Entered Back-to-Normal standby; Banix streams stopped cleanly");
   return {true, ""};
 }
 
@@ -1348,16 +1760,38 @@ std::pair<bool, std::string> AudioEngine::leaveBackToNormal() {
   std::lock_guard<std::mutex> lock(impl_->mutex);
   impl_->standbyMode.store(false, std::memory_order_release);
   if (!impl_->opts.synthetic) {
-    for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
-      if (!impl_->savedStandbyBuses[b].empty() && impl_->savedStandbyBuses[b] != "none") {
-        impl_->startBusLocked(b, impl_->savedStandbyBuses[b]);
-      }
-    }
+    // Restore sources first (with live anti-HFP mic fallback), then B1 first among buses.
     for (std::size_t s = 0; s < graph::kMaxSources; ++s) {
       if (impl_->savedStandbySources[s].kind != SourceBindingKind::None) {
-        impl_->startSourceLocked(s, impl_->savedStandbySources[s]);
+        SourceBinding b = impl_->savedStandbySources[s];
+        if (s == 0 && impl_->followDefaultMic) {
+          b.deviceId = findDefaultEndpointUtf8(wasapi::EndpointFlow::Capture);
+        }
+        impl_->startSourceLocked(s, b);
       }
     }
+    if (!impl_->savedStandbyBuses[graph::kBusB1].empty() &&
+        impl_->savedStandbyBuses[graph::kBusB1] != "none") {
+      if (!impl_->startBusLocked(graph::kBusB1, impl_->savedStandbyBuses[graph::kBusB1]).first) {
+        const auto cables = wasapi::discoverSystemDriverCables();
+        std::string healedB1 = !cables.micFeedRenderId.empty()
+                                   ? wideToUtf8(cables.micFeedRenderId)
+                                   : wideToUtf8(cables.compatibleCableRenderId);
+        if (!healedB1.empty()) impl_->startBusLocked(graph::kBusB1, healedB1);
+      }
+    }
+    for (std::size_t b = 0; b < graph::kMaxBuses; ++b) {
+      if (b == graph::kBusB1) continue;
+      std::string target = impl_->savedStandbyBuses[b];
+      if (b == 0 && impl_->followDefaultOutput) {
+        const std::string liveDef = findDefaultEndpointUtf8(wasapi::EndpointFlow::Render);
+        if (!liveDef.empty()) target = liveDef;
+      }
+      if (!target.empty() && target != "none") {
+        impl_->startBusLocked(b, target);
+      }
+    }
+    impl_->syncDefaultOutputRoutingLocked();
     impl_->ensureClockMasterLocked();
   }
   ipc::FileLogger::instance().info("engine", "Left Back-to-Normal standby; Banix streams restored");
@@ -1370,7 +1804,9 @@ std::pair<bool, std::string> AudioEngine::recheckMic() {
     return {true, ""};
   }
   auto& micSlot = impl_->sources[0];
-  if (micSlot.running && micSlot.binding.kind == SourceBindingKind::CaptureDevice &&
+  if (micSlot.running && !micSlot.health.deviceLost.load(std::memory_order_acquire) &&
+      micSlot.health.running.load(std::memory_order_acquire) &&
+      micSlot.binding.kind == SourceBindingKind::CaptureDevice &&
       !micSlot.binding.deviceId.empty()) {
     bool osMuted = false;
     float scalar = 1.0f;
@@ -1384,8 +1820,13 @@ std::pair<bool, std::string> AudioEngine::recheckMic() {
     return {true, ""};
   }
   SourceBinding retry = micSlot.binding;
-  if (retry.kind == SourceBindingKind::None) {
-    retry.kind = SourceBindingKind::CaptureDevice;
+  retry.kind = SourceBindingKind::CaptureDevice;
+  const auto captureEps = wasapi::enumerateActiveEndpoints(wasapi::EndpointFlow::Capture);
+  const std::wstring pinnedWide =
+      impl_->followDefaultMic ? std::wstring{} : utf8ToWide(impl_->pinnedMicDeviceId);
+  if (const auto best = wasapi::selectPreferredCaptureEndpoint(captureEps, pinnedWide)) {
+    retry.deviceId = wideToUtf8(best->id);
+  } else {
     retry.deviceId = findDefaultEndpointUtf8(wasapi::EndpointFlow::Capture);
   }
   if (retry.deviceId.empty()) {
@@ -1440,10 +1881,11 @@ nlohmann::json AudioEngine::checkCableStatusJson() const {
   for (const auto& ep : eps) {
     const std::string nameL = Impl::toLowerAscii(wideToUtf8(ep.friendlyName));
     if (ep.flow == wasapi::EndpointFlow::Render) {
-      if (nameL.find("16ch") != std::string::npos && nameL.find("cable") != std::string::npos) {
+      if (wasapi::isVirtualCable16ChName(ep.friendlyName)) {
         has16ch = true;
       } else if (nameL.find("cable input") != std::string::npos ||
-                 nameL.find("banix mic feed") != std::string::npos) {
+                 nameL.find("banix mic feed") != std::string::npos ||
+                 (!hasInput && nameL.find("vb-audio") != std::string::npos)) {
         hasInput = true;
         inputId = wideToUtf8(ep.id);
         devRate = ep.deviceSampleRate > 0 ? ep.deviceSampleRate : ep.mixFormat.sampleRate;
@@ -1454,7 +1896,9 @@ nlohmann::json AudioEngine::checkCableStatusJson() const {
     } else if (ep.flow == wasapi::EndpointFlow::Capture) {
       if (nameL.find("cable output") != std::string::npos ||
           (nameL.find("banix mic") != std::string::npos &&
-           nameL.find("mic feed") == std::string::npos)) {
+           nameL.find("mic feed") == std::string::npos) ||
+          (!hasOutput && nameL.find("vb-audio") != std::string::npos &&
+           !wasapi::isVirtualCable16ChName(ep.friendlyName))) {
         hasOutput = true;
         outputName = wideToUtf8(ep.friendlyName);
       }
@@ -1466,13 +1910,11 @@ nlohmann::json AudioEngine::checkCableStatusJson() const {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     b1DevId = impl_->buses[2].deviceId;
   }
-  const std::string b1Lower = Impl::toLowerAscii(b1DevId);
-  bool using16ch = (b1Lower.find("16ch") != std::string::npos);
+  bool using16ch = wasapi::isVirtualCable16ChName(utf8ToWide(b1DevId));
   if (!using16ch && !b1DevId.empty()) {
     for (const auto& ep : eps) {
       if (ep.flow == wasapi::EndpointFlow::Render && wideToUtf8(ep.id) == b1DevId) {
-        const std::string fn = Impl::toLowerAscii(wideToUtf8(ep.friendlyName));
-        if (fn.find("16ch") != std::string::npos) using16ch = true;
+        if (wasapi::isVirtualCable16ChName(ep.friendlyName)) using16ch = true;
       }
     }
   }

@@ -28,9 +28,23 @@ enum class SupervisorEventKind : std::uint8_t {
   PowerResume,
 };
 
+enum class SupervisorDataFlow : std::uint8_t {
+  All = 0,
+  Render,
+  Capture,
+};
+
+enum class SupervisorRole : std::uint8_t {
+  Console = 0,
+  Multimedia,
+  Communications,
+};
+
 struct SupervisorEvent {
   SupervisorEventKind kind{SupervisorEventKind::DeviceStateChanged};
   std::wstring deviceId;
+  SupervisorDataFlow flow{SupervisorDataFlow::All};
+  SupervisorRole role{SupervisorRole::Console};
 };
 
 // Monitors IMMDeviceEnumerator notifications (Pitfall P4), power suspend/resume (Pitfall P8),

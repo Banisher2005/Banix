@@ -617,6 +617,9 @@ nlohmann::json CommandRouter::handle(const DecodedMessage& msg) {
     if (ok) {
       state_.sourceDevices[ch] = devId;
       ++state_.stateGen;
+      if (ch == 0) {
+        saveActivePreset();
+      }
     }
     return makeResponse(ok, reqId, err);
   }

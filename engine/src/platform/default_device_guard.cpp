@@ -335,4 +335,31 @@ bool DefaultDeviceGuard::recoverFromCrashBackup(IDefaultDeviceBackend& backend,
   return restoreFromBackup(backend, backupJsonPath, true);
 }
 
+bool DefaultDeviceGuard::recoverArmedBackupOnly(IDefaultDeviceBackend& backend,
+                                                  const std::filesystem::path& backupJsonPath) {
+  std::error_code ec;
+  if (!std::filesystem::exists(backupJsonPath, ec)) {
+    return false;
+  }
+  nlohmann::json j;
+  {
+    std::ifstream ifs(backupJsonPath);
+    if (!ifs) return false;
+    j = nlohmann::json::parse(ifs, nullptr, false);
+  }
+  if (j.is_discarded() || !j.is_object()) {
+    std::filesystem::remove(backupJsonPath, ec);
+    return false;
+  }
+  const auto it = j.find("banix_id");
+  const std::string banixId = (it != j.end() && it->is_string()) ? it->get<std::string>() : "";
+  if (banixId.empty()) {
+    // Unarmed snapshot (e.g., from No-Driver Edition): remove stale file without clobbering
+    // the user's live Windows default playback/recording endpoints.
+    std::filesystem::remove(backupJsonPath, ec);
+    return false;
+  }
+  return restoreFromBackup(backend, backupJsonPath, true);
+}
+
 }  // namespace banix::platform

@@ -157,6 +157,7 @@ bool PresetStore::save(const std::filesystem::path& dir, const std::string& name
            {"gain_db", snap.physicalMasterGainDb},
            {"muted", snap.physicalMasterMuted},
        }},
+      {"source_devices", state.sourceDevices},
       {"sources", std::move(sourcesJson)},
       {"buses", std::move(busesJson)},
       {"routes", std::move(routesJson)},
@@ -224,6 +225,23 @@ bool PresetStore::load(const std::filesystem::path& dir, const std::string& name
     EngineStateModel candidate = outState;
     candidate.policy = graph::RoutingPolicy();
     candidate.busDevices.fill(std::string{});
+    candidate.sourceDevices.fill(std::string{});
+
+    if (const auto sdIt = root.find("source_devices"); sdIt != root.end()) {
+      if (!sdIt->is_array()) {
+        corrupted = true;
+      } else {
+        std::size_t idx = 0;
+        for (const auto& item : *sdIt) {
+          if (idx >= graph::kMaxSources) break;
+          if (!item.is_string()) {
+            corrupted = true;
+            break;
+          }
+          candidate.sourceDevices[idx++] = item.get<std::string>();
+        }
+      }
+    }
 
     const bool duckEn = readBool(root, "auto_duck_enabled", true, corrupted);
     const float duckDb = readFloat(root, "auto_duck_db", -10.0f, corrupted);

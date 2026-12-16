@@ -208,4 +208,79 @@ TEST(DefaultDeviceGuardTest, SnapshotsAndRestoresBothRenderAndCaptureEndpoints) 
   EXPECT_FALSE(std::filesystem::exists(backupFile));
 }
 
+TEST(DefaultDeviceGuardTest, RecoverArmedBackupOnlyNeverClobbersLiveDefaultsWhenUnarmed) {
+  const auto backupFile =
+      std::filesystem::temp_directory_path() / "banix_unarmed_v2_backup_test.json";
+  std::filesystem::remove(backupFile);
+
+  MockDefaultDeviceBackend backend;
+  ASSERT_TRUE(banix::platform::DefaultDeviceGuard::snapshotDefaultsIfMissing(backend, backupFile));
+
+  // User later puts on Bluetooth headphones and keeps laptop Microphone Array.
+  backend.consoleId = L"{bt-headphones}";
+  backend.commId = L"{bt-headphones}";
+  backend.captureConsoleId = L"{laptop-mic-array}";
+  backend.captureCommId = L"{laptop-mic-array}";
+
+  // Opening Banix must NOT revert Windows defaults back to the stale previous-session snapshot!
+  EXPECT_FALSE(
+      banix::platform::DefaultDeviceGuard::recoverArmedBackupOnly(backend, backupFile));
+  EXPECT_EQ(backend.consoleId, L"{bt-headphones}");
+  EXPECT_EQ(backend.commId, L"{bt-headphones}");
+  EXPECT_EQ(backend.captureConsoleId, L"{laptop-mic-array}");
+  EXPECT_EQ(backend.captureCommId, L"{laptop-mic-array}");
+  EXPECT_FALSE(std::filesystem::exists(backupFile));
+
+  // However, if Banix actually armed DefaultDeviceGuard (non-empty banix_id), recovery still works!
+  {
+    banix::platform::DefaultDeviceGuard guard(backend, backupFile);
+    ASSERT_TRUE(guard.arm(L"{banix-system}"));
+    std::filesystem::copy_file(
+        backupFile, std::filesystem::temp_directory_path() / "banix_armed_crash_copy.json",
+        std::filesystem::copy_options::overwrite_existing);
+  }
+  const auto armedCopy = std::filesystem::temp_directory_path() / "banix_armed_crash_copy.json";
+  backend.consoleId = L"{banix-system}";
+  backend.commId = L"{banix-system}";
+  EXPECT_TRUE(banix::platform::DefaultDeviceGuard::recoverArmedBackupOnly(backend, armedCopy));
+  EXPECT_EQ(backend.consoleId, L"{bt-headphones}");
+  EXPECT_EQ(backend.commId, L"{bt-headphones}");
+  EXPECT_FALSE(std::filesystem::exists(armedCopy));
+}
+
+TEST(SupervisorTest, PreservesFlowAndRoleAndDeduplicatesDefaultChangedBursts) {
+  banix::platform::Supervisor sup;
+  std::atomic<int> renderConsoleCount{0};
+  std::atomic<int> captureConsoleCount{0};
+  ASSERT_TRUE(sup.start([&](const banix::platform::SupervisorEvent& ev) {
+    if (ev.kind == banix::platform::SupervisorEventKind::DefaultDeviceChanged &&
+        ev.role == banix::platform::SupervisorRole::Console) {
+      if (ev.flow == banix::platform::SupervisorDataFlow::Render) {
+        renderConsoleCount.fetch_add(1);
+      } else if (ev.flow == banix::platform::SupervisorDataFlow::Capture) {
+        captureConsoleCount.fetch_add(1);
+      }
+    }
+  }));
+
+  // Burst of duplicate Render/Console notifications should coalesce to 1 callback
+  sup.notifyEventForTest({banix::platform::SupervisorEventKind::DefaultDeviceChanged, L"{buds}",
+                          banix::platform::SupervisorDataFlow::Render,
+                          banix::platform::SupervisorRole::Console});
+  sup.notifyEventForTest({banix::platform::SupervisorEventKind::DefaultDeviceChanged, L"{buds}",
+                          banix::platform::SupervisorDataFlow::Render,
+                          banix::platform::SupervisorRole::Console});
+  sup.notifyEventForTest({banix::platform::SupervisorEventKind::DefaultDeviceChanged, L"{mic}",
+                          banix::platform::SupervisorDataFlow::Capture,
+                          banix::platform::SupervisorRole::Console});
+
+  for (int i = 0; i < 40 && (renderConsoleCount.load() == 0 || captureConsoleCount.load() == 0);
+       ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  EXPECT_EQ(renderConsoleCount.load(), 1);
+  EXPECT_EQ(captureConsoleCount.load(), 1);
+  sup.stop();
+}
+
 }  // namespace

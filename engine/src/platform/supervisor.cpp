@@ -70,11 +70,20 @@ public:
     return S_OK;
   }
 
-  HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow /*flow*/, ERole /*role*/,
+  HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow, ERole role,
                                                    LPCWSTR pwstrDefaultDeviceId) override {
     if (pushFn_) {
+      SupervisorDataFlow mappedFlow = SupervisorDataFlow::All;
+      if (flow == eRender) mappedFlow = SupervisorDataFlow::Render;
+      else if (flow == eCapture) mappedFlow = SupervisorDataFlow::Capture;
+
+      SupervisorRole mappedRole = SupervisorRole::Console;
+      if (role == eMultimedia) mappedRole = SupervisorRole::Multimedia;
+      else if (role == eCommunications) mappedRole = SupervisorRole::Communications;
+
       pushFn_(SupervisorEvent{SupervisorEventKind::DefaultDeviceChanged,
-                              pwstrDefaultDeviceId ? pwstrDefaultDeviceId : L""});
+                              pwstrDefaultDeviceId ? pwstrDefaultDeviceId : L"", mappedFlow,
+                              mappedRole});
     }
     return S_OK;
   }
@@ -173,7 +182,19 @@ struct Supervisor::Impl {
         std::lock_guard<std::mutex> lock(queueMutex);
         batch.swap(queue);
       }
-      for (const auto& ev : batch) {
+      // Deduplicate identical consecutive events within a coalesced PnP burst.
+      std::deque<SupervisorEvent> deduped;
+      for (auto& ev : batch) {
+        if (!deduped.empty()) {
+          const auto& prev = deduped.back();
+          if (prev.kind == ev.kind && prev.deviceId == ev.deviceId && prev.flow == ev.flow &&
+              prev.role == ev.role) {
+            continue;
+          }
+        }
+        deduped.push_back(std::move(ev));
+      }
+      for (const auto& ev : deduped) {
         if (callback) {
           callback(ev);
         }

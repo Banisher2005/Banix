@@ -811,4 +811,56 @@ TEST(IpcProtocolTest, SetDeviceOsVolumeValidatesClampsAndDispatches) {
   EXPECT_EQ(rFail.value("error", ""), "os_volume_set_failed");
 }
 
+TEST(IpcProtocolTest, SetSourceDevicePersistsMicSelectionInDefaultPreset) {
+  const auto tmpDir =
+      std::filesystem::temp_directory_path() / "banix_source_device_preset_roundtrip";
+  std::error_code ec;
+  std::filesystem::remove_all(tmpDir, ec);
+  std::filesystem::create_directories(tmpDir, ec);
+
+  banix::ipc::EngineStateModel state;
+  banix::ipc::RuntimeCallbacks cb;
+  cb.setSourceDevice = [](std::size_t, const std::string&, const std::string&,
+                          std::uint32_t) -> std::pair<bool, std::string> { return {true, ""}; };
+  banix::ipc::CommandRouter router(state, tmpDir, cb);
+
+  auto send = [&](const nlohmann::json& obj) {
+    const auto frame = banix::ipc::encodeFrame(obj);
+    return router.handleRawPayload(frame.data() + 4, frame.size() - 4);
+  };
+
+  // Pinning Microphone Array on source 0 auto-saves default.json
+  const auto rPin = send({
+      {"v", 1},
+      {"id", "mic1"},
+      {"cmd", "SetSourceDevice"},
+      {"ch", 0},
+      {"kind", "capture"},
+      {"device_id", "{mic-array-48k}"},
+  });
+  ASSERT_TRUE(rPin.value("ok", false));
+  EXPECT_EQ(state.sourceDevices[0], "{mic-array-48k}");
+
+  banix::ipc::EngineStateModel reloaded;
+  std::string err;
+  ASSERT_TRUE(banix::ipc::PresetStore::load(tmpDir, "default", reloaded, err)) << err;
+  EXPECT_EQ(reloaded.sourceDevices[0], "{mic-array-48k}");
+
+  // Clearing back to smart default ("") persists empty preference cleanly
+  const auto rAuto = send({
+      {"v", 1},
+      {"id", "mic2"},
+      {"cmd", "SetSourceDevice"},
+      {"ch", 0},
+      {"kind", "capture"},
+      {"device_id", ""},
+  });
+  ASSERT_TRUE(rAuto.value("ok", false));
+  banix::ipc::EngineStateModel reloadedAuto;
+  ASSERT_TRUE(banix::ipc::PresetStore::load(tmpDir, "default", reloadedAuto, err)) << err;
+  EXPECT_TRUE(reloadedAuto.sourceDevices[0].empty());
+
+  std::filesystem::remove_all(tmpDir, ec);
+}
+
 }  // namespace

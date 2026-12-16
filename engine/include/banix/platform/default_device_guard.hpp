@@ -57,6 +57,11 @@ public:
   // Called at startup or by uninstaller/tray supervisor to recover if a previous banixd crashed.
   static bool recoverFromCrashBackup(IDefaultDeviceBackend& backend,
                                      const std::filesystem::path& backupJsonPath);
+  // Safe startup/watchdog recovery: ONLY restores Windows defaults if Banix actually armed a
+  // virtual default device (non-empty banix_id). Cleans up stale unarmed snapshot files without
+  // overwriting the user's current Windows playback/recording defaults.
+  static bool recoverArmedBackupOnly(IDefaultDeviceBackend& backend,
+                                     const std::filesystem::path& backupJsonPath);
   static bool snapshotDefaultsIfMissing(IDefaultDeviceBackend& backend,
                                         const std::filesystem::path& backupJsonPath);
   static bool restoreFromBackup(IDefaultDeviceBackend& backend,

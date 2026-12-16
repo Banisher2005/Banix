@@ -45,11 +45,13 @@ struct ComThreadScope {
 };
 
 // Shared-mode, event-driven init. Uses IAudioClient3 low-latency period for non-loopback
-// streams when supported, and falls back to a fresh IAudioClient::Initialize otherwise.
+// wired streams when supported, and falls back to a fresh IAudioClient::Initialize otherwise.
+// When preferGentleShared is true (e.g. Bluetooth A2DP endpoints), skips IAudioClient3 period
+// negotiation so already-playing streams on the device are never disrupted or re-clocked.
 inline HRESULT InitLowLatencyShared(IMMDevice* dev, bool loopback, HANDLE event,
                                     ComPtr<IAudioClient>& client, WAVEFORMATEX** mixFmt,
                                     UINT32& bufferFrames, UINT32& periodFrames,
-                                    bool* usedClient3 = nullptr) {
+                                    bool* usedClient3 = nullptr, bool preferGentleShared = false) {
   if (!dev || !event || !mixFmt) {
     return E_INVALIDARG;
   }
@@ -63,8 +65,8 @@ inline HRESULT InitLowLatencyShared(IMMDevice* dev, bool loopback, HANDLE event,
   const DWORD flags =
       AUDCLNT_STREAMFLAGS_EVENTCALLBACK | (loopback ? AUDCLNT_STREAMFLAGS_LOOPBACK : 0);
 
-  // Try IAudioClient3 low-latency path for non-loopback streams first.
-  if (!loopback) {
+  // Try IAudioClient3 low-latency path for wired non-loopback streams first.
+  if (!loopback && !preferGentleShared) {
     ComPtr<IAudioClient3> client3;
     HRESULT hr = dev->Activate(__uuidof(IAudioClient3), CLSCTX_ALL, nullptr,
                                reinterpret_cast<void**>(client3.GetAddressOf()));

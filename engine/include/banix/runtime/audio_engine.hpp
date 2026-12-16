@@ -12,7 +12,9 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -54,6 +56,11 @@ public:
     bool synthetic{false};
     bool noDefaultAutoBind{false};
     std::filesystem::path crashBackupPath;
+    // Optional external mutex (e.g., daemon routerMutex) acquired BEFORE internal engine mutex
+    // whenever background Supervisor events mutate EngineStateModel.
+    std::mutex* stateMutex{nullptr};
+    // Optional notification invoked whenever EngineStateModel::stateGen increments asynchronously.
+    std::function<void(std::uint64_t)> onStateGenChanged;
   };
 
   bool start(ipc::EngineStateModel& state, const Options& opts);
