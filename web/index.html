@@ -1443,22 +1443,25 @@
             <div class="routing-beam-inner">
               <div class="routing-beam-head">
                 <div class="routing-head-left">
-                  <span class="led-dot led-emerald is-pulsing" aria-hidden="true"></span>
+                  <span class="led-dot led-emerald is-pulsing" data-beam-led aria-hidden="true"></span>
                   <span class="routing-title">Live Signal Graph</span>
                   <span class="routing-mode-pill mono" data-beam-mode-label>Multi-Output · 3 synced buses</span>
                 </div>
-                <span class="mix-minus-pill mono" data-beam-mixminus hidden>
-                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <path
-                      d="M8 1.75L13.25 4V7.8C13.25 11.1 11 13.7 8 14.6C5 13.7 2.75 11.1 2.75 7.8V4L8 1.75Z"
-                      stroke="currentColor"
-                      stroke-width="1.45"
-                      stroke-linejoin="round"
-                    />
-                    <path d="M5.75 5.75L10.25 10.25M10.25 5.75L5.75 10.25" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" />
-                  </svg>
-                  <span>P1 Mix-Minus Blocked: Chat to B1</span>
-                </span>
+                <div class="routing-head-right">
+                  <span class="routing-hint mono" data-beam-hint>Click any node to route</span>
+                  <span class="mix-minus-pill mono" data-beam-mixminus hidden>
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <path
+                        d="M8 1.75L13.25 4V7.8C13.25 11.1 11 13.7 8 14.6C5 13.7 2.75 11.1 2.75 7.8V4L8 1.75Z"
+                        stroke="currentColor"
+                        stroke-width="1.45"
+                        stroke-linejoin="round"
+                      />
+                      <path d="M5.75 5.75L10.25 10.25M10.25 5.75L5.75 10.25" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" />
+                    </svg>
+                    <span>P1 Mix-Minus Blocked: Chat to B1</span>
+                  </span>
+                </div>
               </div>
 
               <div class="routing-stage" data-routing-stage>
@@ -1484,9 +1487,15 @@
                   <g data-routing-paths></g>
                 </svg>
 
-                <!-- Left Source Nodes -->
-                <div class="routing-col routing-col-sources" aria-label="Audio sources">
-                  <div class="routing-node is-active" data-node="src-windows">
+                <!-- Left Source Nodes (Interactive) -->
+                <div class="routing-col routing-col-sources" role="group" aria-label="Interactive audio sources">
+                  <button
+                    type="button"
+                    class="routing-node is-active"
+                    data-node="src-windows"
+                    aria-pressed="true"
+                    title="Click to toggle Windows System audio routing"
+                  >
                     <span class="node-icon" aria-hidden="true">
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
                         <rect x="2" y="2.5" width="12" height="8.5" rx="1.5" stroke="currentColor" stroke-width="1.4" />
@@ -1497,9 +1506,16 @@
                       <span class="node-name">Windows Audio</span>
                       <span class="node-meta mono">WASAPI Loopback</span>
                     </span>
-                  </div>
+                    <span class="node-state-pill mono" data-node-state>LIVE</span>
+                  </button>
 
-                  <div class="routing-node" data-node="src-apps">
+                  <button
+                    type="button"
+                    class="routing-node"
+                    data-node="src-apps"
+                    aria-pressed="false"
+                    title="Click to route Spotify and YouTube to Virtual Mic B1"
+                  >
                     <span class="node-icon" aria-hidden="true">
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
                         <circle cx="5.2" cy="11.4" r="1.9" stroke="currentColor" stroke-width="1.4" />
@@ -1511,9 +1527,16 @@
                       <span class="node-name">Spotify / YouTube</span>
                       <span class="node-meta mono">Per-Process PID</span>
                     </span>
-                  </div>
+                    <span class="node-state-pill mono" data-node-state>OFF</span>
+                  </button>
 
-                  <div class="routing-node" data-node="src-mic">
+                  <button
+                    type="button"
+                    class="routing-node"
+                    data-node="src-mic"
+                    aria-pressed="false"
+                    title="Click to toggle your RNNoise microphone feed"
+                  >
                     <span class="node-icon" aria-hidden="true">
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
                         <rect x="5.75" y="2" width="4.5" height="7.5" rx="2.25" stroke="currentColor" stroke-width="1.4" />
@@ -1524,9 +1547,16 @@
                       <span class="node-name">Your Mic (RNNoise)</span>
                       <span class="node-meta mono">Voice Clarity + Gate</span>
                     </span>
-                  </div>
+                    <span class="node-state-pill mono" data-node-state>OFF</span>
+                  </button>
 
-                  <div class="routing-node" data-node="src-chat">
+                  <button
+                    type="button"
+                    class="routing-node"
+                    data-node="src-chat"
+                    aria-pressed="false"
+                    title="Click to test P1 Mix-Minus echo guard for Discord Chat"
+                  >
                     <span class="node-icon" aria-hidden="true">
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
                         <path d="M3 4.2C3 3.26 3.76 2.5 4.7 2.5H11.3C12.24 2.5 13 3.26 13 4.2V9.3C13 10.24 12.24 11 11.3 11H6.5L3.6 13.3V11H4.7C3.76 11 3 10.24 3 9.3V4.2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
@@ -1536,26 +1566,39 @@
                       <span class="node-name">Discord Chat</span>
                       <span class="node-meta mono">P1 Mix-Minus Guard</span>
                     </span>
-                  </div>
+                    <span class="node-state-pill mono" data-node-state>SAFE</span>
+                  </button>
                 </div>
 
-                <!-- Center Hub Node -->
+                <!-- Center Interactive Engine Hub -->
                 <div class="routing-col routing-col-hub">
-                  <div class="routing-hub-node" data-node="hub-banix">
-                    <div class="hub-ring-outer" aria-hidden="true"></div>
-                    <div class="hub-icon-shell">
+                  <button
+                    type="button"
+                    class="routing-hub-node"
+                    data-node="hub-banix"
+                    aria-pressed="true"
+                    title="Click to toggle Banix C++20 Engine active or Standby bypass"
+                  >
+                    <span class="hub-ring-outer" aria-hidden="true"></span>
+                    <span class="hub-icon-shell">
                       <img src="/assets/banix-icon.png" alt="Banix audio engine hub" width="38" height="38" />
-                    </div>
-                    <div class="hub-copy">
+                    </span>
+                    <span class="hub-copy">
                       <span class="hub-name">Banix C++20 Engine</span>
-                      <span class="hub-meta mono">48.0 kHz · 0 RT allocs</span>
-                    </div>
-                  </div>
+                      <span class="hub-meta mono" data-hub-meta>48.0 kHz · 0 RT allocs</span>
+                    </span>
+                  </button>
                 </div>
 
-                <!-- Right Output Nodes -->
-                <div class="routing-col routing-col-outputs" aria-label="Audio outputs">
-                  <div class="routing-node is-active" data-node="out-bt">
+                <!-- Right Output Nodes (Interactive) -->
+                <div class="routing-col routing-col-outputs" role="group" aria-label="Interactive audio outputs">
+                  <button
+                    type="button"
+                    class="routing-node is-active"
+                    data-node="out-bt"
+                    aria-pressed="true"
+                    title="Click to toggle Bluetooth Earbuds (A1)"
+                  >
                     <span class="node-icon" aria-hidden="true">
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
                         <path d="M5.5 4.8L10.8 10.2L8 13V3L10.8 5.8L5.5 11.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
@@ -1565,9 +1608,16 @@
                       <span class="node-name">Bluetooth Earbuds (A1)</span>
                       <span class="node-meta mono">A2DP · ~160 ms ref</span>
                     </span>
-                  </div>
+                    <span class="node-state-pill mono" data-node-state>ON</span>
+                  </button>
 
-                  <div class="routing-node is-active" data-node="out-speakers">
+                  <button
+                    type="button"
+                    class="routing-node is-active"
+                    data-node="out-speakers"
+                    aria-pressed="true"
+                    title="Click to toggle Desk Speakers (A2)"
+                  >
                     <span class="node-icon" aria-hidden="true">
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
                         <rect x="4" y="2" width="8" height="12" rx="1.8" stroke="currentColor" stroke-width="1.4" />
@@ -1579,9 +1629,16 @@
                       <span class="node-name">Desk Speakers +160ms (A2)</span>
                       <span class="node-meta mono">Phase-Synced 3.5mm</span>
                     </span>
-                  </div>
+                    <span class="node-state-pill mono" data-node-state>ON</span>
+                  </button>
 
-                  <div class="routing-node is-active" data-node="out-usb">
+                  <button
+                    type="button"
+                    class="routing-node is-active"
+                    data-node="out-usb"
+                    aria-pressed="true"
+                    title="Click to toggle USB Headset (A3)"
+                  >
                     <span class="node-icon" aria-hidden="true">
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
                         <path d="M3 9V7.8C3 5.04 5.24 2.8 8 2.8C10.76 2.8 13 5.04 13 7.8V9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
@@ -1593,9 +1650,16 @@
                       <span class="node-name">USB Headset (A3)</span>
                       <span class="node-meta mono">48.0 kHz Direct DAC</span>
                     </span>
-                  </div>
+                    <span class="node-state-pill mono" data-node-state>ON</span>
+                  </button>
 
-                  <div class="routing-node" data-node="out-b1">
+                  <button
+                    type="button"
+                    class="routing-node"
+                    data-node="out-b1"
+                    aria-pressed="false"
+                    title="Click to toggle Virtual Mic B1 (Valorant / Discord) broadcast"
+                  >
                     <span class="node-icon" aria-hidden="true">
                       <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
                         <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.4" />
@@ -1606,7 +1670,8 @@
                       <span class="node-name">Virtual Mic B1 (Valorant/Discord)</span>
                       <span class="node-meta mono">Crystal Direct Clock</span>
                     </span>
-                  </div>
+                    <span class="node-state-pill mono" data-node-state>OFF</span>
+                  </button>
                 </div>
               </div>
 

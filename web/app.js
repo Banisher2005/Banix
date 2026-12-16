@@ -213,6 +213,15 @@
       chat: { gain: 0, solo: false, muted: false, buses: { a1: true, a2: false, a3: false, b1: false } },
       media: { gain: -6, solo: false, muted: false, buses: { a1: true, a2: false, a3: false, b1: true } },
     },
+    graphExtras: {
+      apps: false,
+      mic: false,
+      chat: false,
+      b1: false,
+      windowsInMicMode: false,
+      speakersInMicMode: false,
+      usbInMicMode: false,
+    },
   };
 
   const ALL_SOURCES = ['src-windows', 'src-apps', 'src-mic', 'src-chat'];
@@ -229,6 +238,8 @@
 
   let syncAppToOuterMode = () => {};
   let syncOuterTabsFromApp = () => {};
+  let refreshAppFromGraph = () => {};
+  let notifyAppToast = () => {};
   let flashMixMinusBeam = () => {};
   let spotlightAppFeature = () => {};
 
@@ -418,6 +429,9 @@
     let caption = cfg.routing.caption;
     let showMixMinus = Boolean(cfg.routing.showMixMinus);
 
+    const liveApps = Object.values(BANIX_STATE.apps).filter((a) => a.live);
+    const gx = BANIX_STATE.graphExtras;
+
     if (modeKey === 'outputs' || modeKey === 'light') {
       const primaryTone = modeKey === 'light' ? 'cyan' : 'indigo';
       const activeCls = modeKey === 'light' ? 'is-active-cyan' : 'is-active';
@@ -427,6 +441,20 @@
         nodes['src-windows'] = activeCls;
         inLinks.push({ from: 'src-windows', tone: primaryTone, active: true });
       }
+      if (!standby && gx.apps && liveApps.length > 0) {
+        nodes['src-apps'] = 'is-active-cyan';
+        inLinks.push({ from: 'src-apps', tone: 'cyan', active: true });
+      }
+      if (!standby && gx.mic && !BANIX_STATE.mic.muted) {
+        nodes['src-mic'] = 'is-active-emerald';
+        inLinks.push({ from: 'src-mic', tone: 'emerald', active: true });
+      }
+      if (!standby && gx.chat) {
+        nodes['src-chat'] = 'is-blocked-rose';
+        inLinks.push({ from: 'src-chat', tone: 'indigo', active: true });
+        showMixMinus = true;
+      }
+
       if (btLive) {
         nodes['out-bt'] = activeCls;
         outLinks.push({ to: 'out-bt', tone: primaryTone, active: true });
@@ -439,25 +467,34 @@
         nodes['out-usb'] = activeCls;
         outLinks.push({ to: 'out-usb', tone: primaryTone, active: true });
       }
+      if (!standby && (gx.b1 || (gx.apps && liveApps.length > 0) || (gx.mic && !BANIX_STATE.mic.muted))) {
+        nodes['out-b1'] = 'is-active-emerald';
+        outLinks.push({ to: 'out-b1', tone: 'emerald', active: true });
+      }
 
       if (standby) {
         badge = 'Standby · Windows audio direct';
-        caption = 'Banix is paused in Standby mode. Click Turn Banix On to resume multi-output audio routing.';
+        caption = 'Banix engine is paused in Standby. Click the center Banix Engine hub to resume routing.';
       } else if (BANIX_STATE.muteAll) {
         badge = 'Muted · All outputs silenced';
-        caption = 'Master Mute All is engaged. Unmute to restore synchronized multi-output playback.';
+        caption = 'Master Mute All is engaged. Click Windows Audio or Unmute All above to restore playback.';
       } else {
+        const activeOutCount = (btLive ? 1 : 0) + (spkLive ? 1 : 0) + (usbLive ? 1 : 0) + (hdmiLive ? 1 : 0);
+        const hasB1 = Boolean(nodes['out-b1']);
         badge =
           modeKey === 'light'
-            ? `Daylight Theme · ${enabledCount} active buses`
-            : `Multi-Output · ${enabledCount} active buses`;
-        caption = `Windows Audio mirrors across ${enabledCount} enabled output${enabledCount === 1 ? '' : 's'} with Desk Speakers synced at +${dSpk.delay} ms.`;
+            ? `Daylight Theme · ${activeOutCount} active bus${activeOutCount === 1 ? '' : 'es'}${hasB1 ? ' + B1' : ''}`
+            : `Multi-Output · ${activeOutCount} active bus${activeOutCount === 1 ? '' : 'es'}${hasB1 ? ' + B1' : ''}`;
+        caption = `Windows Audio mirrors across ${activeOutCount} active output${activeOutCount === 1 ? '' : 's'} with Desk Speakers synced at +${dSpk.delay} ms${hasB1 ? ', plus Virtual Mic B1 live' : ''}.`;
       }
     } else if (modeKey === 'mic-apps') {
-      const liveApps = Object.values(BANIX_STATE.apps).filter((a) => a.live);
       const appsLive = !standby && liveApps.length > 0;
       const micLive = !standby && !BANIX_STATE.mic.muted;
 
+      if (!standby && gx.windowsInMicMode && !BANIX_STATE.muteAll) {
+        nodes['src-windows'] = 'is-active';
+        inLinks.push({ from: 'src-windows', tone: 'indigo', active: true });
+      }
       if (appsLive) {
         nodes['src-apps'] = 'is-active-cyan';
         inLinks.push({ from: 'src-apps', tone: 'cyan', active: true });
@@ -465,6 +502,11 @@
       if (micLive) {
         nodes['src-mic'] = 'is-active-emerald';
         inLinks.push({ from: 'src-mic', tone: 'emerald', active: true });
+      }
+      if (!standby && gx.chat) {
+        nodes['src-chat'] = 'is-blocked-rose';
+        inLinks.push({ from: 'src-chat', tone: 'indigo', active: true });
+        showMixMinus = true;
       }
       if (appsLive || micLive) {
         nodes['out-b1'] = 'is-active-emerald';
@@ -474,10 +516,18 @@
         nodes['out-bt'] = 'is-active';
         outLinks.push({ to: 'out-bt', tone: 'indigo', active: true });
       }
+      if (spkLive && gx.speakersInMicMode) {
+        nodes['out-speakers'] = 'is-active-cyan';
+        outLinks.push({ to: 'out-speakers', tone: 'cyan', active: true });
+      }
+      if (usbLive && gx.usbInMicMode) {
+        nodes['out-usb'] = 'is-active';
+        outLinks.push({ to: 'out-usb', tone: 'indigo', active: true });
+      }
 
       if (standby) {
         badge = 'Standby · Virtual mic bypassed';
-        caption = 'Banix is paused in Standby mode. Click Turn Banix On to resume App to Mic routing.';
+        caption = 'Banix engine is paused in Standby. Click the center Banix Engine hub to resume App to Mic routing.';
       } else {
         const duckLabel = BANIX_STATE.mic.autoDuck ? `Auto-Duck ${BANIX_STATE.mic.duckDb} dB` : 'Auto-Duck off';
         badge = `App → Mic · ${liveApps.length} live · ${BANIX_STATE.mic.muted ? 'Mic muted' : '48 kHz Crystal Clock'}`;
@@ -511,7 +561,7 @@
         nodes['src-mic'] = 'is-active-emerald';
         inLinks.push({ from: 'src-mic', tone: 'emerald', active: true });
       }
-      nodes['src-chat'] = 'is-blocked-rose';
+      nodes['src-chat'] = chatAud ? 'is-blocked-rose' : '';
       if (chatAud) {
         inLinks.push({ from: 'src-chat', tone: 'indigo', active: true });
       }
@@ -534,7 +584,11 @@
       }
 
       showMixMinus = true;
-      badge = anySolo ? 'For Nerds · Solo Active + Mix-Minus' : 'For Nerds · 6×5 Matrix + Mix-Minus';
+      badge = standby
+        ? 'Standby · Matrix bypassed'
+        : anySolo
+          ? 'For Nerds · Solo Active + Mix-Minus'
+          : 'For Nerds · 6×5 Matrix + Mix-Minus';
     }
 
     return { badge, caption, showMixMinus, nodes, inLinks, outLinks };
@@ -546,15 +600,30 @@
     const svg = card ? card.querySelector('[data-routing-svg]') : null;
     const pathsGroup = card ? card.querySelector('[data-routing-paths]') : null;
     const modeLabel = card ? card.querySelector('[data-beam-mode-label]') : null;
+    const beamLed = card ? card.querySelector('[data-beam-led]') : null;
     const mixMinusBadge = card ? card.querySelector('[data-beam-mixminus]') : null;
     const captionEl = card ? card.querySelector('[data-beam-caption]') : null;
     const speakerNodeName = card ? card.querySelector('[data-node="out-speakers"] .node-name') : null;
+    const hubMetaEl = card ? card.querySelector('[data-hub-meta]') : null;
 
     if (!card || !stage || !svg || !pathsGroup) return;
 
     const SVG_NS = 'http://www.w3.org/2000/svg';
     let activeModeKey = 'outputs';
     let mixMinusFlashTimer = null;
+    let hoveredNodeKey = null;
+    let customCaption = '';
+    let customCaptionTimer = null;
+
+    function setTemporaryCaption(text) {
+      customCaption = text;
+      if (captionEl) captionEl.textContent = text;
+      if (customCaptionTimer) clearTimeout(customCaptionTimer);
+      customCaptionTimer = setTimeout(() => {
+        customCaption = '';
+        renderDiagram(false);
+      }, 3200);
+    }
 
     function elRectRelative(el, parentRect) {
       const r = el.getBoundingClientRect();
@@ -601,15 +670,38 @@
 
       card.setAttribute('data-routing-mode', activeModeKey);
       if (modeLabel) modeLabel.textContent = rt.badge;
+      if (beamLed) {
+        beamLed.classList.toggle('led-emerald', !BANIX_STATE.standby);
+        beamLed.classList.toggle('led-amber', BANIX_STATE.standby);
+      }
       if (mixMinusBadge) mixMinusBadge.hidden = !showMixMinus;
-      if (captionEl) captionEl.textContent = rt.caption;
+      if (captionEl) captionEl.textContent = customCaption || rt.caption;
+
+      const hubEl = stage.querySelector('[data-node="hub-banix"]');
+      if (hubEl) {
+        hubEl.classList.toggle('is-standby', BANIX_STATE.standby);
+        hubEl.setAttribute('aria-pressed', String(!BANIX_STATE.standby));
+      }
+      if (hubMetaEl) {
+        hubMetaEl.textContent = BANIX_STATE.standby
+          ? 'Standby · Click to resume'
+          : '48.0 kHz · 0 RT allocs';
+      }
 
       stage.querySelectorAll('[data-node]').forEach((nodeEl) => {
         const key = nodeEl.getAttribute('data-node');
         if (key === 'hub-banix') return;
         nodeEl.classList.remove('is-active', 'is-active-cyan', 'is-active-emerald', 'is-blocked-rose');
         const cls = rt.nodes[key];
+        const isOn = Boolean(cls);
         if (cls) nodeEl.classList.add(cls);
+        nodeEl.setAttribute('aria-pressed', String(isOn));
+        const pill = nodeEl.querySelector('[data-node-state]');
+        if (pill) {
+          if (cls === 'is-blocked-rose') pill.textContent = 'GUARD';
+          else if (isOn) pill.textContent = key.startsWith('src-') ? 'LIVE' : 'ON';
+          else pill.textContent = key === 'src-chat' ? 'SAFE' : 'OFF';
+        }
       });
 
       const stageRect = stage.getBoundingClientRect();
@@ -618,7 +710,6 @@
       svg.setAttribute('viewBox', `0 0 ${stageRect.width.toFixed(1)} ${stageRect.height.toFixed(1)}`);
       pathsGroup.textContent = '';
 
-      const hubEl = stage.querySelector('[data-node="hub-banix"]');
       if (!hubEl) return;
       const hubRect = elRectRelative(hubEl, stageRect);
       const isVertical = window.innerWidth <= 760;
@@ -638,15 +729,24 @@
 
         const d = makeCurvePath(x1, y1, x2, y2, isVertical);
         const link = activeInMap.get(srcKey);
+        const isHoverFocus = hoveredNodeKey === srcKey || hoveredNodeKey === 'hub-banix';
+        const isHoverDim = Boolean(hoveredNodeKey) && !isHoverFocus;
 
         if (link && link.active) {
-          appendPath(d, `rt-rail rt-rail-active-${link.tone}`);
+          appendPath(
+            d,
+            `rt-rail rt-rail-active-${link.tone}${isHoverFocus ? ' is-highlighted' : ''}${isHoverDim ? ' is-dimmed' : ''}`,
+          );
           if (!REDUCED_MOTION) {
             const speedCls = idx % 2 === 0 ? 'rt-packet' : 'rt-packet rt-packet-alt';
-            appendPath(d, speedCls, `rt-grad-${link.tone}`);
+            appendPath(
+              d,
+              `${speedCls}${isHoverFocus ? ' is-highlighted' : ''}${isHoverDim ? ' is-dimmed' : ''}`,
+              `rt-grad-${link.tone}`,
+            );
           }
         } else {
-          appendPath(d, 'rt-rail');
+          appendPath(d, `rt-rail${isHoverFocus ? ' is-highlighted' : ''}${isHoverDim ? ' is-dimmed' : ''}`);
         }
       });
 
@@ -662,15 +762,24 @@
 
         const d = makeCurvePath(x1, y1, x2, y2, isVertical);
         const link = activeOutMap.get(outKey);
+        const isHoverFocus = hoveredNodeKey === outKey || hoveredNodeKey === 'hub-banix';
+        const isHoverDim = Boolean(hoveredNodeKey) && !isHoverFocus;
 
         if (link && link.active) {
-          appendPath(d, `rt-rail rt-rail-active-${link.tone}`);
+          appendPath(
+            d,
+            `rt-rail rt-rail-active-${link.tone}${isHoverFocus ? ' is-highlighted' : ''}${isHoverDim ? ' is-dimmed' : ''}`,
+          );
           if (!REDUCED_MOTION) {
             const speedCls = idx % 2 === 0 ? 'rt-packet rt-packet-fast' : 'rt-packet rt-packet-alt';
-            appendPath(d, speedCls, `rt-grad-${link.tone}`);
+            appendPath(
+              d,
+              `${speedCls}${isHoverFocus ? ' is-highlighted' : ''}${isHoverDim ? ' is-dimmed' : ''}`,
+              `rt-grad-${link.tone}`,
+            );
           }
         } else {
-          appendPath(d, 'rt-rail');
+          appendPath(d, `rt-rail${isHoverFocus ? ' is-highlighted' : ''}${isHoverDim ? ' is-dimmed' : ''}`);
         }
       });
 
@@ -713,8 +822,226 @@
       }
     }
 
+    function handleGraphNodeClick(nodeKey) {
+      const gx = BANIX_STATE.graphExtras;
+
+      if (nodeKey === 'hub-banix') {
+        BANIX_STATE.standby = !BANIX_STATE.standby;
+        refreshAppFromGraph();
+        const msg = BANIX_STATE.standby
+          ? 'Banix engine paused in Standby - Windows audio direct'
+          : 'Banix C++20 Engine active - 48.0 kHz routing live';
+        setTemporaryCaption(msg);
+        notifyAppToast(msg, BANIX_STATE.standby ? 'amber' : 'emerald');
+        pulseShader(0.58);
+        return;
+      }
+
+      // Clicking any source/output while in Standby wakes the engine automatically
+      if (BANIX_STATE.standby) {
+        BANIX_STATE.standby = false;
+      }
+
+      if (nodeKey === 'src-windows') {
+        if (activeModeKey === 'studio') {
+          BANIX_STATE.strips.system.muted = !BANIX_STATE.strips.system.muted;
+          BANIX_STATE.strips.game.muted = BANIX_STATE.strips.system.muted;
+          const off = BANIX_STATE.strips.system.muted;
+          setTemporaryCaption(off ? 'Windows System & Game strips muted.' : 'Windows System & Game strips live.');
+          notifyAppToast(off ? 'Muted Windows System audio' : 'Unmuted Windows System audio', off ? 'amber' : 'emerald');
+        } else if (activeModeKey === 'mic-apps') {
+          gx.windowsInMicMode = !gx.windowsInMicMode;
+          setTemporaryCaption(
+            gx.windowsInMicMode
+              ? 'Windows Audio loopback active alongside Virtual Mic B1.'
+              : 'Windows Audio loopback hidden from Mic & Apps focus.',
+          );
+        } else {
+          BANIX_STATE.muteAll = !BANIX_STATE.muteAll;
+          setTemporaryCaption(
+            BANIX_STATE.muteAll
+              ? 'Windows Audio muted across all physical outputs.'
+              : 'Windows Audio mirroring live across enabled outputs.',
+          );
+          notifyAppToast(BANIX_STATE.muteAll ? 'Muted all physical outputs' : 'Unmuted all outputs', BANIX_STATE.muteAll ? 'amber' : 'emerald');
+        }
+        refreshAppFromGraph();
+        pulseShader(0.45);
+        return;
+      }
+
+      if (nodeKey === 'src-apps') {
+        if (activeModeKey === 'studio') {
+          BANIX_STATE.strips.media.muted = !BANIX_STATE.strips.media.muted;
+          const live = !BANIX_STATE.strips.media.muted;
+          setTemporaryCaption(live ? 'Media strip (Spotify / YouTube) unmuted.' : 'Media strip muted.');
+          notifyAppToast(live ? 'Spotify / YouTube unmuted' : 'Spotify / YouTube muted', live ? 'emerald' : 'amber');
+        } else if (activeModeKey === 'mic-apps') {
+          const anyLive = Object.values(BANIX_STATE.apps).some((a) => a.live);
+          BANIX_STATE.apps.spotify.live = !anyLive;
+          BANIX_STATE.apps.youtube.live = !anyLive;
+          if (anyLive) BANIX_STATE.apps.soundpad.live = false;
+          setTemporaryCaption(
+            !anyLive
+              ? 'Spotify and YouTube routed straight into Virtual Mic B1.'
+              : 'Stopped app-to-mic capture for Spotify and YouTube.',
+          );
+          notifyAppToast(!anyLive ? 'Spotify & YouTube live on mic' : 'Stopped all apps on virtual mic', !anyLive ? 'emerald' : 'rose');
+        } else {
+          gx.apps = !gx.apps;
+          if (gx.apps) {
+            BANIX_STATE.apps.spotify.live = true;
+            gx.b1 = true;
+          }
+          setTemporaryCaption(
+            gx.apps
+              ? 'Spotify / YouTube isolated via Per-Process PID and routed to Virtual Mic B1.'
+              : 'Disconnected Spotify / YouTube per-process mic send.',
+          );
+          notifyAppToast(gx.apps ? 'Spotify / YouTube routed to B1' : 'App-to-Mic send turned off', gx.apps ? 'emerald' : 'amber');
+        }
+        refreshAppFromGraph();
+        pulseShader(0.52);
+        return;
+      }
+
+      if (nodeKey === 'src-mic') {
+        if (activeModeKey === 'studio') {
+          BANIX_STATE.strips.mic.muted = !BANIX_STATE.strips.mic.muted;
+          BANIX_STATE.mic.muted = BANIX_STATE.strips.mic.muted;
+        } else if (activeModeKey === 'mic-apps') {
+          BANIX_STATE.mic.muted = !BANIX_STATE.mic.muted;
+          BANIX_STATE.strips.mic.muted = BANIX_STATE.mic.muted;
+        } else {
+          gx.mic = !gx.mic;
+          BANIX_STATE.mic.muted = !gx.mic;
+          if (gx.mic) gx.b1 = true;
+        }
+        const live = !BANIX_STATE.mic.muted && (activeModeKey !== 'outputs' && activeModeKey !== 'light' ? true : gx.mic);
+        setTemporaryCaption(
+          live
+            ? 'Your Mic (RNNoise + Gate + Limiter) live into Virtual Mic B1.'
+            : 'Microphone muted on Virtual Mic B1.',
+        );
+        notifyAppToast(live ? 'Microphone unmuted (RNNoise active)' : 'Microphone muted', live ? 'emerald' : 'amber');
+        refreshAppFromGraph();
+        pulseShader(0.45);
+        return;
+      }
+
+      if (nodeKey === 'src-chat') {
+        if (activeModeKey === 'studio') {
+          BANIX_STATE.strips.chat.muted = !BANIX_STATE.strips.chat.muted;
+        } else {
+          gx.chat = !gx.chat;
+        }
+        refreshAppFromGraph();
+        flashMixMinusBeam();
+        setTemporaryCaption('P1 Mix-Minus keeps Discord Chat in your headphones while hardware-blocking Chat -> Virtual Mic B1.');
+        notifyAppToast('P1 Mix-Minus blocks Chat -> B1 to stop teammate echo', 'rose');
+        pulseShader(0.55);
+        return;
+      }
+
+      if (nodeKey === 'out-bt' || nodeKey === 'out-speakers' || nodeKey === 'out-usb') {
+        const devKey = nodeKey === 'out-bt' ? 'dev-bt' : nodeKey === 'out-speakers' ? 'dev-speakers' : 'dev-usb';
+        const dev = BANIX_STATE.devices[devKey];
+        if (activeModeKey === 'mic-apps' && nodeKey === 'out-speakers') {
+          gx.speakersInMicMode = !gx.speakersInMicMode;
+          dev.enabled = gx.speakersInMicMode;
+        } else if (activeModeKey === 'mic-apps' && nodeKey === 'out-usb') {
+          gx.usbInMicMode = !gx.usbInMicMode;
+          dev.enabled = gx.usbInMicMode;
+        } else {
+          dev.enabled = !dev.enabled;
+          if (dev.enabled) dev.muted = false;
+          if (BANIX_STATE.muteAll && dev.enabled) BANIX_STATE.muteAll = false;
+        }
+        refreshAppFromGraph();
+        setTemporaryCaption(
+          dev.enabled
+            ? `${dev.name} enabled (${devKey === 'dev-speakers' ? `+${dev.delay} ms sync` : '48.0 kHz live'}).`
+            : `${dev.name} disconnected from multi-output bus.`,
+        );
+        notifyAppToast(`${dev.enabled ? 'Enabled' : 'Disabled'} ${dev.name}`, dev.enabled ? 'emerald' : 'amber');
+        pulseShader(0.48);
+        return;
+      }
+
+      if (nodeKey === 'out-b1') {
+        if (activeModeKey === 'studio') {
+          const anyToB1 = BANIX_STATE.strips.mic.buses.b1 || BANIX_STATE.strips.media.buses.b1;
+          BANIX_STATE.strips.mic.buses.b1 = !anyToB1;
+          BANIX_STATE.strips.media.buses.b1 = !anyToB1;
+          setTemporaryCaption(
+            !anyToB1
+              ? 'Virtual Mic B1 live (Mic + Media routed, Chat Mix-Minus locked).'
+              : 'Virtual Mic B1 sends cleared.',
+          );
+          notifyAppToast(!anyToB1 ? 'Virtual Mic B1 active' : 'Virtual Mic B1 silenced', !anyToB1 ? 'emerald' : 'amber');
+        } else if (activeModeKey === 'mic-apps') {
+          const anyB1 = !BANIX_STATE.mic.muted || Object.values(BANIX_STATE.apps).some((a) => a.live);
+          if (anyB1) {
+            BANIX_STATE.mic.muted = true;
+            Object.values(BANIX_STATE.apps).forEach((a) => {
+              a.live = false;
+            });
+            setTemporaryCaption('Virtual Mic B1 silenced (Mic muted and all apps stopped).');
+            notifyAppToast('Virtual Mic B1 silenced', 'rose');
+          } else {
+            BANIX_STATE.mic.muted = false;
+            BANIX_STATE.apps.spotify.live = true;
+            setTemporaryCaption('Virtual Mic B1 live with RNNoise Voice + Spotify.');
+            notifyAppToast('Virtual Mic B1 live (48 kHz Crystal Clock)', 'emerald');
+          }
+        } else {
+          const nextOn = !(gx.b1 || gx.apps || gx.mic);
+          gx.b1 = nextOn;
+          gx.apps = nextOn;
+          gx.mic = nextOn;
+          BANIX_STATE.mic.muted = !nextOn;
+          BANIX_STATE.apps.spotify.live = nextOn;
+          setTemporaryCaption(
+            nextOn
+              ? 'Virtual Mic B1 activated with Spotify + RNNoise Voice on Crystal Direct Clock.'
+              : 'Virtual Mic B1 broadcast paused.',
+          );
+          notifyAppToast(nextOn ? 'Virtual Mic B1 live' : 'Virtual Mic B1 paused', nextOn ? 'emerald' : 'amber');
+        }
+        refreshAppFromGraph();
+        pulseShader(0.55);
+      }
+    }
+
+    stage.querySelectorAll('[data-node]').forEach((nodeEl) => {
+      const key = nodeEl.getAttribute('data-node');
+      if (!key) return;
+      nodeEl.addEventListener('click', () => handleGraphNodeClick(key));
+      nodeEl.addEventListener('pointerenter', () => {
+        if (COARSE_POINTER) return;
+        hoveredNodeKey = key;
+        renderDiagram(false);
+      });
+      nodeEl.addEventListener('pointerleave', () => {
+        if (hoveredNodeKey === key) {
+          hoveredNodeKey = null;
+          renderDiagram(false);
+        }
+      });
+    });
+
     updateRoutingMode = (modeKey) => {
       if (modeKey && SHOWCASE_MODES[modeKey]) {
+        if (modeKey !== activeModeKey) {
+          BANIX_STATE.graphExtras.apps = false;
+          BANIX_STATE.graphExtras.mic = false;
+          BANIX_STATE.graphExtras.chat = false;
+          BANIX_STATE.graphExtras.b1 = false;
+          BANIX_STATE.graphExtras.windowsInMicMode = false;
+          BANIX_STATE.graphExtras.speakersInMicMode = false;
+          BANIX_STATE.graphExtras.usbInMicMode = false;
+          customCaption = '';
+        }
         activeModeKey = modeKey;
       }
       renderDiagram(false);
@@ -1136,6 +1463,14 @@
       BANIX_STATE.view = cfg.view;
       BANIX_STATE.theme = cfg.theme;
       renderAppUI();
+    };
+
+    refreshAppFromGraph = () => {
+      renderAppUI();
+    };
+
+    notifyAppToast = (msg, tone = 'emerald') => {
+      showToast(msg, tone);
     };
 
     // Inner topbar tab switcher
