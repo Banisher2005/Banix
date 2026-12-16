@@ -1,51 +1,58 @@
 :root {
   /* =========================================================================
-   * Banix 21st.dev × Linear × Raycast Dark Studio Design System
-   * Matching the custom Banix obsidian-indigo-cyan-emerald squircle identity
+   * BANIX v1.0.0 DESIGN SYSTEM — TOKEN MAP (Matched 1:1 with Banix Web)
+   * -------------------------------------------------------------------------
+   * Hue Lock : 232deg Indigo-Obsidian (Dark) / 232deg Indigo-Alabaster (Light)
+   * Accents  : Electric Indigo (#6366f1) · Cyan (#38bdf8) · Emerald (#10b981)
+   *            Studio Amber (#f59e0b) · Studio Rose (#f43f5e)
+   * Radii    : Concentric scale (18px panel -> 14px card -> 8px well -> 6px ctrl)
+   * Type     : Plus Jakarta Sans (Display) · Inter (UI) · JetBrains Mono (zero/tnum)
+   * Shadows  : Hue-tinted multi-layer elevation (zero flat-black halos)
+   * Focus    : Global double cyan focus ring (:focus-visible)
    * ========================================================================= */
 
-  /* Deep Space-Obsidian Canvas & Frosted Studio Surfaces */
-  --bg-canvas: #06060b;
-  --bg-panel: rgba(8, 10, 18, 0.56);
-  --bg-card: #0d0e16;
-  --bg-card-glass: rgba(10, 12, 22, 0.50);
-  --bg-surface: #0d0e16;
-  --bg-elevated: rgba(16, 19, 32, 0.68);
-  --bg-hover: rgba(26, 30, 48, 0.82);
-  --bg-well: rgba(6, 7, 14, 0.58);
-  --bg-input: rgba(6, 7, 14, 0.64);
-  --bg-backdrop: rgba(4, 5, 10, 0.78);
+  /* Hue-Locked Indigo-Obsidian Canvas & Frosted Studio Surfaces (232deg) */
+  --bg-canvas: hsl(232, 34%, 3%);
+  --bg-panel: hsla(232, 30%, 6%, 0.58);
+  --bg-card: hsl(232, 26%, 7%);
+  --bg-card-glass: hsla(232, 28%, 7%, 0.52);
+  --bg-surface: hsl(232, 26%, 7%);
+  --bg-elevated: hsla(232, 26%, 11%, 0.72);
+  --bg-hover: hsla(232, 25%, 16%, 0.84);
+  --bg-well: hsla(232, 32%, 4%, 0.62);
+  --bg-input: hsla(232, 32%, 5%, 0.68);
+  --bg-backdrop: hsla(232, 36%, 3%, 0.78);
 
-  /* Hairline Translucent Borders */
-  --border-subtle: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.17);
-  --border-hover: rgba(255, 255, 255, 0.18);
-  --border-specular: rgba(255, 255, 255, 0.14);
+  /* Hairline Translucent Borders (Hue-Locked 232deg Platinum Tint) */
+  --border-subtle: hsla(232, 40%, 94%, 0.09);
+  --border-strong: hsla(232, 42%, 94%, 0.17);
+  --border-hover: hsla(232, 44%, 95%, 0.21);
+  --border-specular: hsla(232, 60%, 96%, 0.15);
 
-  /* Crisp Platinum & Silver Typography Hierarchy */
-  --text-primary: #f6f7fb;
-  --text-secondary: #b4bacd;
-  --text-muted: #7c849c;
+  /* Crisp Platinum & Silver Typography Hierarchy (Hue-Locked 232deg) */
+  --text-primary: hsl(232, 25%, 97%);
+  --text-secondary: hsl(232, 22%, 75%);
+  --text-muted: hsl(232, 18%, 58%);
 
-  /* Luminous 21st.dev Studio Accents */
+  /* Luminous Studio Accents */
   /* Primary / Active Output: Linear Electric Indigo + Cyan Secondary */
   --accent-indigo: #6366f1;
   --accent-indigo-hover: #7578f8;
   --accent-indigo-soft: rgba(99, 102, 241, 0.16);
-  --accent-indigo-border: rgba(99, 102, 241, 0.42);
-  --accent-indigo-ink: #93a0ff;
+  --accent-indigo-border: rgba(99, 102, 241, 0.44);
+  --accent-indigo-ink: #9aa7ff;
   --accent-indigo-contrast: #ffffff;
 
   --accent-cyan: #38bdf8;
   --accent-cyan-soft: rgba(56, 189, 248, 0.15);
-  --accent-cyan-border: rgba(56, 189, 248, 0.4);
+  --accent-cyan-border: rgba(56, 189, 248, 0.42);
   --accent-cyan-ink: #7dd3fc;
 
   /* Live on Mic / Active Signal: Luminous Emerald */
   --accent-emerald: #10b981;
   --accent-emerald-hover: #18cc8f;
   --accent-emerald-soft: rgba(16, 185, 129, 0.15);
-  --accent-emerald-border: rgba(16, 185, 129, 0.4);
+  --accent-emerald-border: rgba(16, 185, 129, 0.42);
   --accent-emerald-ink: #34d399;
   --accent-emerald-contrast: #031b12;
 
@@ -53,7 +60,7 @@
   --accent-amber: #f59e0b;
   --accent-amber-hover: #fbbf24;
   --accent-amber-soft: rgba(245, 158, 11, 0.15);
-  --accent-amber-border: rgba(245, 158, 11, 0.4);
+  --accent-amber-border: rgba(245, 158, 11, 0.42);
   --accent-amber-ink: #fbbf24;
   --accent-amber-contrast: #1b1102;
 
@@ -97,16 +104,22 @@
   --muted: var(--text-muted);
   --accent: var(--accent-primary);
 
-  /* Recessed Meters & Precision Faders */
-  --meter-track: rgba(7, 8, 13, 0.9);
-  --meter-cell-off: rgba(255, 255, 255, 0.06);
-  --meter-peak-cap: #f4f5f8;
-  --fader-track: rgba(7, 8, 13, 0.9);
-  --fader-thumb: #f4f5f8;
-  --fader-tick: rgba(255, 255, 255, 0.24);
+  /* Recessed Hardware Meters & Precision Faders (Hue-Locked 232deg) */
+  --meter-track: hsla(232, 36%, 4%, 0.92);
+  --meter-cell-off: hsla(232, 35%, 90%, 0.065);
+  --meter-peak-cap: hsl(232, 28%, 96%);
+  --fader-track: hsla(232, 36%, 4%, 0.92);
+  --fader-thumb: hsl(232, 28%, 96%);
+  --fader-tick: hsla(232, 38%, 92%, 0.24);
+  --bezel-recessed:
+    inset 0 2px 5px rgba(3, 5, 14, 0.68),
+    inset 0 1px 0 rgba(3, 5, 14, 0.52),
+    0 1px 0 hsla(232, 55%, 96%, 0.06);
+  --scanline-color: hsla(232, 45%, 94%, 0.032);
+  --focus-ring-halo: rgba(56, 189, 248, 0.22);
 
-  --viz-muted: #52586c;
-  --viz-grid-off: rgba(255, 255, 255, 0.06);
+  --viz-muted: hsl(232, 16%, 44%);
+  --viz-grid-off: hsla(232, 35%, 90%, 0.065);
 
   /* Spacing */
   --space-1: 4px;
@@ -115,35 +128,44 @@
   --space-4: 24px;
   --space-5: 32px;
 
-  /* Studio Radii */
+  /* Concentric Studio Radii (outer - padding = inner) */
   --radius-xs: 4px;
-  --radius-sm: 7px;
-  --radius-md: 10px;
-  --radius-lg: 13px;
-  --radius-xl: 16px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
   --radius-pill: 9999px;
   --radius-control: var(--radius-sm);
   --radius-card: var(--radius-lg);
   --radius-panel: var(--radius-xl);
 
-  /* Depth & Luminous Studio Shadows */
+  /* Depth & Hue-Tinted Multi-Layer Studio Shadows */
   --shadow-card:
-    0 12px 32px -16px rgba(0, 0, 0, 0.78),
-    0 1px 0 rgba(255, 255, 255, 0.04) inset;
-  --shadow-elevated: 0 16px 40px -12px rgba(0, 0, 0, 0.82);
-  --shadow-modal: 0 28px 68px -14px rgba(0, 0, 0, 0.9);
+    0 12px 32px -16px hsla(232, 48%, 2%, 0.84),
+    0 2px 10px -4px hsla(232, 42%, 5%, 0.56),
+    0 1px 0 hsla(232, 60%, 96%, 0.05) inset;
+  --shadow-elevated:
+    0 16px 40px -12px hsla(232, 48%, 2%, 0.86),
+    0 4px 14px -6px hsla(232, 44%, 6%, 0.58);
+  --shadow-modal:
+    0 28px 68px -14px hsla(232, 50%, 2%, 0.90),
+    0 8px 24px -8px hsla(232, 54%, 14%, 0.34);
   --shadow-glow-indigo:
-    0 0 0 1px rgba(99, 102, 241, 0.24),
-    0 10px 28px -10px rgba(99, 102, 241, 0.42);
+    0 0 0 1px rgba(99, 102, 241, 0.28),
+    0 10px 28px -8px rgba(99, 102, 241, 0.44),
+    0 4px 12px -4px rgba(56, 189, 248, 0.16);
   --shadow-glow-emerald:
-    0 0 0 1px rgba(16, 185, 129, 0.24),
-    0 10px 28px -10px rgba(16, 185, 129, 0.36);
+    0 0 0 1px rgba(16, 185, 129, 0.28),
+    0 10px 28px -8px rgba(16, 185, 129, 0.38),
+    0 4px 12px -4px rgba(16, 185, 129, 0.18);
   --shadow-glow-amber:
-    0 0 0 1px rgba(245, 158, 11, 0.22),
-    0 10px 26px -10px rgba(245, 158, 11, 0.32);
+    0 0 0 1px rgba(245, 158, 11, 0.26),
+    0 10px 26px -8px rgba(245, 158, 11, 0.34),
+    0 4px 12px -4px rgba(245, 158, 11, 0.16);
   --shadow-glow-rose:
-    0 0 0 1px rgba(244, 63, 94, 0.24),
-    0 10px 26px -10px rgba(244, 63, 94, 0.36);
+    0 0 0 1px rgba(244, 63, 94, 0.28),
+    0 10px 26px -8px rgba(244, 63, 94, 0.38),
+    0 4px 12px -4px rgba(244, 63, 94, 0.18);
 
   /* Motion */
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
@@ -163,89 +185,104 @@
 
 :root[data-theme='light'] {
   /* =========================================================================
-   * Banix Light Studio Mode (Crisp Apple / Vercel Silver-White)
-   * WCAG AA >= 4.5:1 across all interactive and body ink
+   * Banix Light Studio Mode (Hue-Locked 232deg Cool Indigo-Alabaster)
+   * WCAG AA >= 4.5:1 across all interactive controls, badges, and body ink
    * ========================================================================= */
-  --bg-canvas: #f6f7fb;
-  --bg-panel: rgba(255, 255, 255, 0.74);
-  --bg-card: #ffffff;
-  --bg-card-glass: rgba(255, 255, 255, 0.70);
-  --bg-surface: #ffffff;
-  --bg-elevated: rgba(244, 246, 252, 0.86);
-  --bg-hover: rgba(235, 238, 248, 0.94);
-  --bg-well: rgba(236, 239, 247, 0.78);
-  --bg-input: rgba(240, 243, 250, 0.88);
-  --bg-backdrop: rgba(12, 13, 20, 0.42);
+  --bg-canvas: hsl(232, 36%, 97%);
+  --bg-panel: hsla(232, 42%, 99%, 0.78);
+  --bg-card: hsl(232, 45%, 100%);
+  --bg-card-glass: hsla(232, 45%, 100%, 0.74);
+  --bg-surface: hsl(232, 45%, 100%);
+  --bg-elevated: hsla(232, 34%, 96%, 0.88);
+  --bg-hover: hsla(232, 32%, 93%, 0.94);
+  --bg-well: hsla(232, 30%, 94%, 0.82);
+  --bg-input: hsla(232, 32%, 95%, 0.90);
+  --bg-backdrop: hsla(232, 34%, 8%, 0.42);
 
-  --border-subtle: rgba(12, 13, 20, 0.09);
-  --border-strong: rgba(12, 13, 20, 0.17);
-  --border-hover: rgba(12, 13, 20, 0.24);
-  --border-specular: rgba(255, 255, 255, 0.95);
+  --border-subtle: hsla(232, 28%, 12%, 0.10);
+  --border-strong: hsla(232, 28%, 12%, 0.18);
+  --border-hover: hsla(232, 28%, 12%, 0.26);
+  --border-specular: hsla(232, 50%, 100%, 0.96);
 
-  --text-primary: #0c0d14;
-  --text-secondary: #42475a;
-  --text-muted: #585f74;
+  --text-primary: hsl(232, 32%, 9%);
+  --text-secondary: hsl(232, 20%, 30%);
+  --text-muted: hsl(232, 16%, 40%);
 
   --accent-indigo: #4f46e5;
   --accent-indigo-hover: #4338ca;
-  --accent-indigo-soft: rgba(79, 70, 229, 0.1);
+  --accent-indigo-soft: rgba(79, 70, 229, 0.10);
   --accent-indigo-border: rgba(79, 70, 229, 0.34);
   --accent-indigo-ink: #3730a3;
   --accent-indigo-contrast: #ffffff;
 
   --accent-cyan: #0284c7;
-  --accent-cyan-soft: rgba(2, 132, 199, 0.1);
+  --accent-cyan-soft: rgba(2, 132, 199, 0.10);
   --accent-cyan-border: rgba(2, 132, 199, 0.34);
   --accent-cyan-ink: #0369a1;
 
   --accent-emerald: #059669;
   --accent-emerald-hover: #047857;
-  --accent-emerald-soft: rgba(5, 150, 105, 0.1);
+  --accent-emerald-soft: rgba(5, 150, 105, 0.10);
   --accent-emerald-border: rgba(5, 150, 105, 0.34);
   --accent-emerald-ink: #047857;
   --accent-emerald-contrast: #ffffff;
 
   --accent-amber: #b45309;
   --accent-amber-hover: #92400e;
-  --accent-amber-soft: rgba(180, 83, 9, 0.1);
+  --accent-amber-soft: rgba(180, 83, 9, 0.10);
   --accent-amber-border: rgba(180, 83, 9, 0.34);
   --accent-amber-ink: #92400e;
   --accent-amber-contrast: #ffffff;
 
   --accent-rose: #e11d48;
   --accent-rose-hover: #be123c;
-  --accent-rose-soft: rgba(225, 29, 72, 0.1);
+  --accent-rose-soft: rgba(225, 29, 72, 0.10);
   --accent-rose-border: rgba(225, 29, 72, 0.34);
   --accent-rose-ink: #be123c;
   --accent-rose-contrast: #ffffff;
 
-  --meter-track: #e4e7f2;
-  --meter-cell-off: rgba(12, 13, 20, 0.08);
-  --meter-peak-cap: #0c0d14;
-  --fader-track: #dfe3ef;
-  --fader-thumb: #ffffff;
-  --fader-tick: rgba(12, 13, 20, 0.28);
+  --meter-track: hsl(232, 28%, 91%);
+  --meter-cell-off: hsla(232, 28%, 12%, 0.09);
+  --meter-peak-cap: hsl(232, 32%, 9%);
+  --fader-track: hsl(232, 28%, 90%);
+  --fader-thumb: hsl(232, 45%, 100%);
+  --fader-tick: hsla(232, 28%, 12%, 0.28);
+  --bezel-recessed:
+    inset 0 2px 4px hsla(232, 32%, 18%, 0.14),
+    inset 0 1px 1px hsla(232, 32%, 18%, 0.08),
+    0 1px 0 hsla(232, 50%, 100%, 0.92);
+  --scanline-color: hsla(232, 32%, 14%, 0.035);
+  --focus-ring-halo: rgba(2, 132, 199, 0.24);
 
-  --viz-muted: #848ba0;
-  --viz-grid-off: rgba(12, 13, 20, 0.08);
+  --viz-muted: hsl(232, 16%, 52%);
+  --viz-grid-off: hsla(232, 28%, 12%, 0.09);
 
   --shadow-card:
-    0 8px 24px -14px rgba(15, 23, 42, 0.12),
-    0 1px 0 rgba(255, 255, 255, 0.85) inset;
-  --shadow-elevated: 0 12px 30px -12px rgba(15, 23, 42, 0.16);
-  --shadow-modal: 0 24px 56px -14px rgba(15, 23, 42, 0.24);
+    0 8px 24px -14px hsla(232, 42%, 14%, 0.14),
+    0 2px 6px -2px hsla(232, 32%, 14%, 0.06),
+    0 1px 0 hsla(232, 50%, 100%, 0.88) inset;
+  --shadow-elevated:
+    0 12px 30px -12px hsla(232, 42%, 14%, 0.18),
+    0 3px 8px -3px hsla(232, 32%, 14%, 0.08);
+  --shadow-modal:
+    0 24px 56px -14px hsla(232, 42%, 14%, 0.26),
+    0 8px 20px -8px hsla(232, 40%, 24%, 0.12);
   --shadow-glow-indigo:
-    0 0 0 1px rgba(79, 70, 229, 0.16),
-    0 8px 22px -10px rgba(79, 70, 229, 0.24);
+    0 0 0 1px rgba(79, 70, 229, 0.18),
+    0 8px 22px -10px rgba(79, 70, 229, 0.26),
+    0 3px 10px -4px rgba(2, 132, 199, 0.12);
   --shadow-glow-emerald:
-    0 0 0 1px rgba(5, 150, 105, 0.16),
-    0 8px 22px -10px rgba(5, 150, 105, 0.22);
+    0 0 0 1px rgba(5, 150, 105, 0.18),
+    0 8px 22px -10px rgba(5, 150, 105, 0.24),
+    0 3px 10px -4px rgba(5, 150, 105, 0.12);
   --shadow-glow-amber:
-    0 0 0 1px rgba(180, 83, 9, 0.16),
-    0 8px 20px -10px rgba(180, 83, 9, 0.18);
+    0 0 0 1px rgba(180, 83, 9, 0.18),
+    0 8px 20px -10px rgba(180, 83, 9, 0.20),
+    0 3px 10px -4px rgba(180, 83, 9, 0.10);
   --shadow-glow-rose:
-    0 0 0 1px rgba(225, 29, 72, 0.16),
-    0 8px 20px -10px rgba(225, 29, 72, 0.22);
+    0 0 0 1px rgba(225, 29, 72, 0.18),
+    0 8px 20px -10px rgba(225, 29, 72, 0.24),
+    0 3px 10px -4px rgba(225, 29, 72, 0.12);
 
   color-scheme: light;
 }
@@ -270,12 +307,14 @@ body,
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 13px;
+  font-weight: 400;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  overflow: hidden;
-  caret-color: var(--accent-primary);
+  overflow-x: clip;
+  overflow-y: hidden;
+  caret-color: var(--accent-cyan);
 }
 
 ::selection {
@@ -287,16 +326,44 @@ a {
   text-underline-offset: 3px;
 }
 
+/* Slashed Zeros & Tabular Numerals Everywhere */
 .mono,
 code,
 pre,
 kbd {
   font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: 'zero' 1, 'tnum' 1;
 }
 
 .tabular-nums {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: 'zero' 1, 'tnum' 1;
+}
+
+/* Tactile Retro-Studio Keycap Chips for <code> and <kbd> */
+code:not(pre code),
+kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-well);
+  border: 1px solid var(--border-subtle);
+  border-bottom: 2px solid var(--border-strong);
+  box-shadow:
+    inset 0 1px 0 var(--border-specular),
+    0 1px 2px hsla(232, 48%, 2%, 0.36);
+  font-size: 0.92em;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+:root[data-theme='light'] code:not(pre code),
+:root[data-theme='light'] kbd {
+  box-shadow:
+    inset 0 1px 0 var(--border-specular),
+    0 1px 2px hsla(232, 32%, 14%, 0.10);
 }
 
 /* Translucent Studio Scrollbar */
@@ -322,10 +389,11 @@ kbd {
   background-clip: padding-box;
 }
 
-/* Accessible Focus Ring */
+/* Elevated Accessible Double Focus Ring */
 :where(button, input, select, textarea, a, [tabindex]):focus-visible {
-  outline: 2px solid var(--accent-primary);
+  outline: 2px solid var(--accent-cyan);
   outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--focus-ring-halo);
 }
 
 button,

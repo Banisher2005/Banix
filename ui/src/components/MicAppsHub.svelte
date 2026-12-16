@@ -897,12 +897,16 @@
     background: var(--accent-emerald-soft);
     border-color: var(--accent-emerald-border);
     color: var(--accent-emerald-ink);
+    box-shadow:
+      inset 0 1px 0 rgba(52, 211, 153, 0.2),
+      0 4px 14px -5px rgba(16, 185, 129, 0.45);
   }
 
   .mic-icon-well.danger {
     background: var(--accent-rose-soft);
     border-color: var(--accent-rose-border);
     color: var(--accent-rose-ink);
+    box-shadow: 0 4px 14px -5px rgba(244, 63, 94, 0.4);
   }
 
   .voice-title-text {
@@ -949,6 +953,7 @@
     border-radius: var(--radius-pill);
     font-size: 11px;
     font-weight: 600;
+    white-space: nowrap;
     border: 1px solid var(--border-subtle);
     background: var(--bg-well);
     color: var(--text-secondary);
@@ -1092,7 +1097,8 @@
   }
 
   .control-sub {
-    font-size: 10.5px;
+    font-size: 11px;
+    font-weight: 500;
     color: var(--text-muted);
     white-space: nowrap;
   }
@@ -1131,6 +1137,9 @@
     background: var(--accent-rose-soft);
     border-color: var(--accent-rose-border);
     color: var(--accent-rose-ink);
+    box-shadow:
+      inset 0 1px 0 rgba(253, 164, 175, 0.16),
+      0 4px 14px -4px rgba(244, 63, 94, 0.38);
   }
 
   .mute-mic-btn:disabled {
@@ -1285,12 +1294,19 @@
   }
 
   .inline-code {
-    padding: 1px 5px;
+    padding: 1px 6px;
     border-radius: var(--radius-xs);
     background: var(--bg-card);
     border: 1px solid var(--border-subtle);
+    border-bottom: 2px solid var(--border-strong);
+    box-shadow:
+      inset 0 1px 0 var(--border-specular),
+      0 1px 2px hsla(232, 48%, 2%, 0.32);
     color: var(--accent-emerald-ink);
     font-size: 11px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums slashed-zero;
+    font-feature-settings: 'zero' 1, 'tnum' 1;
   }
 
   /* Flat Machined App-to-Mic Workspace Section */
@@ -1336,9 +1352,13 @@
     border-radius: var(--radius-pill);
     font-size: 11px;
     font-weight: 600;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums slashed-zero;
+    font-feature-settings: 'zero' 1, 'tnum' 1;
     background: var(--accent-emerald-soft);
     border: 1px solid var(--accent-emerald-border);
     color: var(--accent-emerald-ink);
+    box-shadow: 0 2px 10px -4px rgba(16, 185, 129, 0.34);
   }
 
   .clip-pill {
@@ -1349,6 +1369,7 @@
     border-radius: var(--radius-pill);
     font-size: 11px;
     font-weight: 600;
+    white-space: nowrap;
     background: var(--accent-amber-soft);
     border: 1px solid var(--accent-amber-border);
     color: var(--accent-amber-ink);
@@ -1397,6 +1418,7 @@
     color: var(--accent-rose-ink);
     font-size: 12.5px;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
     transition:
       background-color var(--dur-fast) var(--ease-out),
@@ -1408,10 +1430,18 @@
     background: var(--accent-rose);
     border-color: var(--accent-rose);
     color: var(--accent-rose-contrast);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 4px 14px -3px rgba(244, 63, 94, 0.50),
+      0 1px 4px -1px rgba(244, 63, 94, 0.28);
   }
 
   .kill-all-btn.armed:hover:not(:disabled) {
     background: var(--accent-rose-hover);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.30),
+      0 6px 18px -3px rgba(244, 63, 94, 0.58),
+      0 2px 6px -1px rgba(244, 63, 94, 0.34);
   }
 
   .kill-all-btn:disabled {
@@ -1449,11 +1479,13 @@
     gap: 4px;
     padding: 2px 8px;
     border-radius: var(--radius-pill);
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 600;
+    white-space: nowrap;
     background: var(--accent-amber-soft);
     border: 1px solid var(--accent-amber-border);
     color: var(--accent-amber-ink);
+    box-shadow: 0 2px 10px -4px rgba(245, 158, 11, 0.36);
   }
 
   .duck-chips {
@@ -1470,11 +1502,15 @@
     color: var(--text-secondary);
     font-size: 11px;
     font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
+    font-variant-numeric: tabular-nums slashed-zero;
+    font-feature-settings: 'zero' 1, 'tnum' 1;
     transition:
       background-color var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+      color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out);
   }
 
   .depth-chip:hover:not(:disabled) {
@@ -1487,6 +1523,9 @@
     border-color: var(--accent-amber-border);
     color: var(--accent-amber-ink);
     font-weight: 600;
+    box-shadow:
+      inset 0 1px 0 rgba(251, 191, 36, 0.24),
+      0 3px 12px -4px rgba(245, 158, 11, 0.42);
   }
 
   .mix-divider {
@@ -1505,7 +1544,8 @@
   .balance-scale {
     display: flex;
     justify-content: space-between;
-    font-size: 10.5px;
+    font-size: 11px;
+    font-weight: 500;
     color: var(--text-muted);
     padding: 0 2px;
   }
@@ -1518,6 +1558,8 @@
   }
 
   .app-card {
+    position: relative;
+    isolation: isolate;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -1558,6 +1600,9 @@
     background: var(--accent-emerald-soft);
     border-color: var(--accent-emerald-border);
     color: var(--accent-emerald-ink);
+    box-shadow:
+      inset 0 1px 0 rgba(52, 211, 153, 0.2),
+      0 4px 12px -5px rgba(16, 185, 129, 0.42);
   }
 
   .app-meta {
@@ -1586,16 +1631,19 @@
   }
 
   .pid-tag {
-    font-size: 10.5px;
+    font-size: 11px;
+    font-weight: 500;
     color: var(--text-muted);
+    white-space: nowrap;
   }
 
   .playing-tag {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 600;
+    white-space: nowrap;
     color: var(--accent-emerald-ink);
   }
 
@@ -1611,7 +1659,7 @@
     align-items: center;
     padding: 1px 7px;
     border-radius: var(--radius-pill);
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 600;
     white-space: nowrap;
     background: var(--accent-amber-soft);
@@ -1650,10 +1698,18 @@
     background: var(--accent-emerald);
     border-color: var(--accent-emerald);
     color: var(--accent-emerald-contrast);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.26),
+      0 4px 14px -3px rgba(16, 185, 129, 0.50),
+      0 1px 4px -1px rgba(16, 185, 129, 0.28);
   }
 
   .send-mic-btn.live:hover:not(:disabled) {
     background: var(--accent-emerald-hover);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.32),
+      0 6px 18px -3px rgba(16, 185, 129, 0.58),
+      0 2px 6px -1px rgba(16, 185, 129, 0.34);
   }
 
   .send-mic-btn:disabled {
@@ -1740,6 +1796,7 @@
     color: var(--text-muted);
     font-size: 11.5px;
     font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
     transition:
       color var(--dur-fast) var(--ease-out),
@@ -1773,7 +1830,6 @@
   }
 
   .studio-input:focus {
-    outline: none;
     border-color: var(--accent-emerald-border);
   }
 
@@ -1795,7 +1851,8 @@
     transition:
       background-color var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+      color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out);
   }
 
   .tactile-btn.icon-only {
@@ -1816,6 +1873,7 @@
     background: var(--accent-emerald-soft);
     border-color: var(--accent-emerald-border);
     color: var(--accent-emerald-ink);
+    box-shadow: 0 3px 12px -4px rgba(16, 185, 129, 0.36);
   }
 
   .tactile-btn.emerald-solid {
@@ -1823,6 +1881,9 @@
     border-color: var(--accent-emerald);
     color: var(--accent-emerald-contrast);
     font-weight: 600;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 4px 14px -3px rgba(16, 185, 129, 0.46);
   }
 
   .tactile-btn.amber-solid {
@@ -1830,6 +1891,9 @@
     border-color: var(--accent-amber);
     color: var(--accent-amber-contrast);
     font-weight: 600;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 4px 14px -3px rgba(245, 158, 11, 0.44);
   }
 
   .tactile-btn.rose-solid {
@@ -1837,6 +1901,9 @@
     border-color: var(--accent-rose);
     color: var(--accent-rose-contrast);
     font-weight: 600;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 4px 14px -3px rgba(244, 63, 94, 0.46);
   }
 
   @media (max-width: 720px) {

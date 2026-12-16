@@ -754,16 +754,19 @@
     border-radius: var(--radius-pill);
     font-size: 11px;
     font-weight: 600;
+    white-space: nowrap;
     background: var(--bg-well);
     border: 1px solid var(--border-subtle);
     color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: tabular-nums slashed-zero;
+    font-feature-settings: 'zero' 1, 'tnum' 1;
   }
 
   .active-pill.live {
     background: var(--accent-indigo-soft);
     border-color: var(--accent-indigo-border);
     color: var(--accent-indigo-ink);
+    box-shadow: 0 2px 10px -4px rgba(99, 102, 241, 0.36);
   }
 
   .live-dot {
@@ -808,6 +811,8 @@
   }
 
   .device-card {
+    position: relative;
+    isolation: isolate;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -815,7 +820,8 @@
   }
 
   .device-card.inactive {
-    opacity: 0.88;
+    isolation: isolate;
+    opacity: 0.86;
   }
 
   .card-top {
@@ -854,12 +860,16 @@
     background: var(--accent-indigo-soft);
     border-color: var(--accent-indigo-border);
     color: var(--accent-indigo-ink);
+    box-shadow:
+      inset 0 1px 0 hsla(232, 80%, 96%, 0.16),
+      0 4px 14px -6px rgba(99, 102, 241, 0.45);
   }
 
   .device-icon-well.warn {
     background: var(--accent-amber-soft);
     border-color: var(--accent-amber-border);
     color: var(--accent-amber-ink);
+    box-shadow: 0 4px 14px -6px rgba(245, 158, 11, 0.38);
   }
 
   .device-meta {
@@ -893,8 +903,9 @@
     gap: 4px;
     padding: 1px 7px;
     border-radius: var(--radius-pill);
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 600;
+    white-space: nowrap;
     border: 1px solid var(--border-subtle);
     background: var(--bg-well);
     color: var(--text-secondary);
@@ -968,7 +979,12 @@
     cursor: pointer;
     white-space: nowrap;
     flex-shrink: 0;
-    transition: opacity var(--dur-fast) var(--ease-out);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 3px 10px -3px rgba(245, 158, 11, 0.44);
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out);
   }
 
   .os-vol-fix-btn:hover:not(:disabled) {
@@ -1030,11 +1046,15 @@
     color: var(--text-secondary);
     font-size: 11px;
     font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
+    font-variant-numeric: tabular-nums slashed-zero;
+    font-feature-settings: 'zero' 1, 'tnum' 1;
     transition:
       background-color var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+      color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out);
   }
 
   .sync-chip:hover:not(:disabled) {
@@ -1048,6 +1068,9 @@
     border-color: var(--accent-amber-border);
     color: var(--accent-amber-ink);
     font-weight: 600;
+    box-shadow:
+      inset 0 1px 0 rgba(251, 191, 36, 0.24),
+      0 3px 12px -4px rgba(245, 158, 11, 0.42);
   }
 
   .sync-chip:disabled {
@@ -1130,18 +1153,25 @@
     background: var(--accent-rose-soft);
     border-color: var(--accent-rose-border);
     color: var(--accent-rose-ink);
+    box-shadow:
+      inset 0 1px 0 rgba(253, 164, 175, 0.16),
+      0 3px 12px -4px rgba(244, 63, 94, 0.36);
   }
 
   .mini-btn.is-linked {
     background: var(--accent-indigo-soft);
     border-color: var(--accent-indigo-border);
     color: var(--accent-indigo-ink);
+    box-shadow:
+      inset 0 1px 0 hsla(232, 80%, 96%, 0.16),
+      0 3px 12px -4px rgba(99, 102, 241, 0.38);
   }
 
   .tactile-btn.amber-ghost {
     background: var(--accent-amber-soft);
     border-color: var(--accent-amber-border);
     color: var(--accent-amber-ink);
+    box-shadow: 0 3px 12px -4px rgba(245, 158, 11, 0.32);
   }
 
   .tactile-btn.amber-solid {
@@ -1149,12 +1179,16 @@
     border-color: var(--accent-amber);
     color: var(--accent-amber-contrast);
     font-weight: 600;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 4px 14px -3px rgba(245, 158, 11, 0.44);
   }
 
   .tactile-btn.is-success {
     background: var(--accent-emerald-soft);
     border-color: var(--accent-emerald-border);
     color: var(--accent-emerald-ink);
+    box-shadow: 0 3px 12px -4px rgba(16, 185, 129, 0.36);
   }
 
   /* Empty State */
@@ -1248,8 +1282,15 @@
     border-radius: var(--radius-xs);
     background: var(--bg-well);
     border: 1px solid var(--border-subtle);
+    border-bottom: 2px solid var(--border-strong);
+    box-shadow:
+      inset 0 1px 0 var(--border-specular),
+      0 1px 2px hsla(232, 48%, 2%, 0.34);
     color: var(--accent-emerald-ink);
     font-size: 11.5px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums slashed-zero;
+    font-feature-settings: 'zero' 1, 'tnum' 1;
   }
 
   .cable-meter {

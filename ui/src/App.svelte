@@ -1949,9 +1949,11 @@
     z-index: 1;
     width: 100%;
     height: 100vh;
+    height: 100svh;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    overflow-x: clip;
+    overflow-y: hidden;
     background: transparent;
     min-width: 0;
   }
@@ -1960,7 +1962,7 @@
     flex: 1 1 0%;
     min-height: 0;
     overflow-y: auto;
-    overflow-x: hidden;
+    overflow-x: clip;
     padding: 20px 24px 32px;
     display: flex;
     flex-direction: column;
@@ -1970,34 +1972,61 @@
   }
 
   /* =========================================================================
-   * Topbar — Pinned Frosted Glass Studio Transport Bar
+   * Topbar — Pinned Frosted Glass Studio Transport Bar (Hue-Locked 232deg)
    * ========================================================================= */
   .topbar {
     position: relative;
+    isolation: isolate;
     flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 9px 20px;
-    background: rgba(9, 11, 20, 0.64);
+    padding: 9px 24px;
+    background: hsla(232, 32%, 6%, 0.66);
     backdrop-filter: blur(24px) saturate(160%);
     -webkit-backdrop-filter: blur(24px) saturate(160%);
     border-bottom: 1px solid var(--border-subtle);
     box-shadow:
       inset 0 1px 0 var(--border-specular),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.04),
-      0 10px 28px -14px rgba(0, 0, 0, 0.7);
+      inset 0 -1px 0 hsla(232, 50%, 96%, 0.04),
+      0 10px 28px -14px hsla(232, 48%, 2%, 0.78);
     min-width: 0;
     width: 100%;
   }
 
+  /* Eased multi-stop frosted glass hairline specular shimmer along topbar edge */
+  .topbar::after {
+    content: '';
+    position: absolute;
+    left: 4%;
+    right: 4%;
+    bottom: -1px;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(99, 102, 241, 0.14) 16%,
+      rgba(99, 102, 241, 0.42) 36%,
+      rgba(56, 189, 248, 0.46) 52%,
+      rgba(16, 185, 129, 0.34) 70%,
+      rgba(16, 185, 129, 0.10) 86%,
+      transparent 100%
+    );
+    opacity: 0.72;
+  }
+
   :global(:root[data-theme='light']) .topbar {
-    background: rgba(255, 255, 255, 0.78);
+    background: hsla(232, 42%, 99%, 0.80);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.95),
-      inset 0 -1px 0 rgba(12, 13, 20, 0.05),
-      0 8px 24px -14px rgba(15, 23, 42, 0.12);
+      inset 0 1px 0 var(--border-specular),
+      inset 0 -1px 0 hsla(232, 28%, 12%, 0.05),
+      0 8px 24px -14px hsla(232, 42%, 14%, 0.14);
+  }
+
+  :global(:root[data-theme='light']) .topbar::after {
+    opacity: 0.48;
   }
 
   .brand-group {
@@ -2067,6 +2096,7 @@
     background: var(--accent-emerald-soft);
     border-color: var(--accent-emerald-border);
     color: var(--accent-emerald-ink);
+    box-shadow: 0 2px 10px -4px rgba(16, 185, 129, 0.32);
   }
 
   .status-pill.online .status-dot {
@@ -2111,20 +2141,24 @@
     background: var(--accent-emerald-soft);
     border-color: var(--accent-emerald-border);
     color: var(--accent-emerald-ink);
+    box-shadow: 0 2px 10px -4px rgba(16, 185, 129, 0.3);
   }
 
   .cable-pill.ready:hover {
     border-color: var(--accent-emerald);
+    box-shadow: 0 4px 14px -4px rgba(16, 185, 129, 0.42);
   }
 
   .cable-pill.missing {
     background: var(--accent-amber-soft);
     border-color: var(--accent-amber-border);
     color: var(--accent-amber-ink);
+    box-shadow: 0 2px 10px -4px rgba(245, 158, 11, 0.28);
   }
 
   .cable-pill.missing:hover {
     border-color: var(--accent-amber);
+    box-shadow: 0 4px 14px -4px rgba(245, 158, 11, 0.4);
   }
 
   .nav-center {
@@ -2199,15 +2233,15 @@
 
   @media (max-width: 1080px) {
     .topbar {
-      padding: 8px 14px;
+      padding: 8px 16px;
       gap: 8px;
     }
     .console-body {
       padding: 14px 16px 24px;
     }
     .cable-pill {
-      padding: 3px 7px;
-      font-size: 10.5px;
+      padding: 3px 8px;
+      font-size: 11px;
     }
     .top-btn {
       padding: 0 8px;
@@ -2226,6 +2260,9 @@
   }
 
   @media (min-width: 1680px) {
+    .topbar {
+      padding: 10px 32px;
+    }
     .console-body {
       padding: 24px 32px 36px;
       gap: 20px;
@@ -2289,6 +2326,9 @@
     font-size: 11px;
     font-weight: 600;
     color: var(--text-secondary);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums slashed-zero;
+    font-feature-settings: 'zero' 1, 'tnum' 1;
   }
 
   .xrun-dot {
@@ -2394,6 +2434,7 @@
     padding: 5px 10px;
     font-size: 11.5px;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
     flex-shrink: 0;
     transition: background-color var(--dur-fast) var(--ease-out);
@@ -2431,12 +2472,16 @@
    * Offline / Standby State Cards
    * ========================================================================= */
   .state-card {
+    position: relative;
+    isolation: isolate;
     background: var(--bg-card-glass);
     backdrop-filter: blur(24px) saturate(160%);
     -webkit-backdrop-filter: blur(24px) saturate(160%);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-elevated);
+    box-shadow:
+      inset 0 1px 0 var(--border-specular),
+      var(--shadow-elevated);
     padding: 24px;
     display: flex;
     flex-direction: column;
@@ -2514,13 +2559,15 @@
     background: var(--bg-card);
     border: 1px solid var(--border-subtle);
     color: var(--text-primary);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     font-size: 12px;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
     transition:
       background-color var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
       transform 90ms var(--ease-spring);
   }
 
@@ -2542,18 +2589,25 @@
     background: var(--accent-indigo);
     border-color: var(--accent-indigo);
     color: var(--accent-indigo-contrast);
-    box-shadow: var(--shadow-glow-indigo);
+    box-shadow:
+      inset 0 1px 0 hsla(232, 80%, 96%, 0.28),
+      var(--shadow-glow-indigo);
   }
 
   .action-btn.primary:hover:not(:disabled) {
     background: var(--accent-indigo-hover);
     border-color: var(--accent-indigo-hover);
+    box-shadow:
+      inset 0 1px 0 hsla(232, 80%, 96%, 0.34),
+      0 0 0 1px rgba(117, 120, 248, 0.36),
+      0 12px 30px -8px rgba(99, 102, 241, 0.54);
   }
 
   .action-btn.danger-ghost:hover:not(:disabled) {
     background: var(--accent-rose-soft);
     border-color: var(--accent-rose-border);
     color: var(--accent-rose-ink);
+    box-shadow: 0 4px 14px -6px rgba(244, 63, 94, 0.36);
   }
 
   /* =========================================================================
@@ -2572,6 +2626,8 @@
   }
 
   .diag-modal {
+    position: relative;
+    isolation: isolate;
     width: 100%;
     max-width: 700px;
     background: var(--bg-panel);
@@ -2579,7 +2635,9 @@
     -webkit-backdrop-filter: blur(24px) saturate(160%);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-modal);
+    box-shadow:
+      inset 0 1px 0 var(--border-specular),
+      var(--shadow-modal);
     padding: 18px;
     display: flex;
     flex-direction: column;
@@ -2644,6 +2702,7 @@
    * ========================================================================= */
   .feedback-toast {
     position: fixed;
+    isolation: isolate;
     bottom: 18px;
     right: 18px;
     z-index: 90;
@@ -2659,21 +2718,35 @@
     color: var(--text-primary);
     font-size: 12.5px;
     font-weight: 500;
-    box-shadow: var(--shadow-modal);
+    box-shadow:
+      inset 0 1px 0 var(--border-specular),
+      var(--shadow-modal);
   }
 
   .feedback-toast.tone-success {
     border-color: var(--accent-emerald-border);
     color: var(--accent-emerald-ink);
+    box-shadow:
+      inset 0 1px 0 var(--border-specular),
+      var(--shadow-glow-emerald),
+      var(--shadow-modal);
   }
 
   .feedback-toast.tone-info {
     border-color: var(--accent-indigo-border);
     color: var(--accent-indigo-ink);
+    box-shadow:
+      inset 0 1px 0 var(--border-specular),
+      var(--shadow-glow-indigo),
+      var(--shadow-modal);
   }
 
   .feedback-toast.tone-error {
     border-color: var(--accent-rose-border);
     color: var(--accent-rose-ink);
+    box-shadow:
+      inset 0 1px 0 var(--border-specular),
+      var(--shadow-glow-rose),
+      var(--shadow-modal);
   }
 </style>

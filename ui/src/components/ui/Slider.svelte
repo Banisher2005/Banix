@@ -145,6 +145,7 @@
   }
 
   .slider-root.disabled {
+    isolation: isolate;
     opacity: 0.48;
   }
 
@@ -169,7 +170,9 @@
     font-weight: 600;
     color: var(--text-primary);
     flex-shrink: 0;
-    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums slashed-zero;
+    font-feature-settings: 'zero' 1, 'tnum' 1;
   }
 
   .slider-control {
@@ -265,7 +268,8 @@
   .slider-native:focus-visible + .slider-thumb {
     box-shadow:
       0 0 0 2px var(--bg-card),
-      0 0 0 4px var(--sl-accent),
+      0 0 0 4px var(--accent-cyan),
+      0 0 0 6px var(--focus-ring-halo),
       0 0 12px var(--sl-glow);
   }
 

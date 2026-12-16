@@ -88,6 +88,9 @@
 
 <style>
   .voice-meter-bar {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -96,9 +99,27 @@
     border-radius: var(--radius-md);
     background: var(--bg-well);
     border: 1px solid var(--border-subtle);
+    box-shadow: var(--bezel-recessed);
     transition:
       border-color var(--dur-med) var(--ease-out),
       box-shadow var(--dur-med) var(--ease-out);
+  }
+
+  /* Subtle hairline phosphor scanline texture inside the recessed voice meter bezel */
+  .voice-meter-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background-image: repeating-linear-gradient(
+      0deg,
+      var(--scanline-color) 0px,
+      var(--scanline-color) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    z-index: 2;
   }
 
   .voice-meter-bar.compact {
@@ -108,13 +129,21 @@
 
   .voice-meter-bar.speaking {
     border-color: var(--accent-emerald-border);
+    box-shadow:
+      var(--bezel-recessed),
+      0 0 18px -6px rgba(16, 185, 129, 0.32);
   }
 
   .voice-meter-bar.muted {
     border-color: var(--accent-rose-border);
+    box-shadow:
+      var(--bezel-recessed),
+      0 0 14px -6px rgba(244, 63, 94, 0.24);
   }
 
   .spectrum-stage {
+    position: relative;
+    z-index: 1;
     width: 100%;
     height: 44px;
     display: flex;
@@ -134,7 +163,7 @@
 
   .spec-bar {
     fill: var(--viz-muted);
-    opacity: 0.42;
+    opacity: 0.44;
     transition:
       y 85ms var(--ease-out),
       height 85ms var(--ease-out),
@@ -144,7 +173,7 @@
 
   .voice-meter-bar.speaking .spec-bar {
     fill: var(--accent-emerald);
-    opacity: 0.92;
+    opacity: 0.94;
   }
 
   .voice-meter-bar.speaking .spec-bar.hot {
@@ -154,16 +183,17 @@
 
   .voice-meter-bar.muted .spec-bar {
     fill: var(--accent-rose);
-    opacity: 0.28;
+    opacity: 0.3;
   }
 
   .voice-meter-bar.inactive .spec-bar {
     fill: var(--viz-muted);
-    opacity: 0.22;
+    opacity: 0.24;
   }
 
   .rms-track {
     position: relative;
+    z-index: 1;
     width: 100%;
     height: 3px;
     border-radius: var(--radius-pill);
@@ -181,7 +211,12 @@
   }
 
   .voice-meter-bar.speaking .rms-fill {
-    background: var(--accent-emerald);
+    background: linear-gradient(90deg, var(--accent-emerald) 0%, var(--accent-emerald-ink) 100%);
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.55);
+  }
+
+  :global(:root[data-theme='light']) .voice-meter-bar.speaking .rms-fill {
+    box-shadow: none;
   }
 
   .voice-meter-bar.muted .rms-fill {

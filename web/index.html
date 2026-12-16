@@ -8,8 +8,13 @@
       name="description"
       content="Send Windows audio to up to 14 speakers and Bluetooth earbuds at once with millisecond sync delay. Route Spotify, YouTube, or Soundpad straight into Valorant or Discord with zero kernel drivers."
     />
-    <meta name="theme-color" content="#050508" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="Abhinav (Banisher2005)" />
+    <meta name="theme-color" content="#05060b" />
+    <link rel="canonical" href="https://banix-psi.vercel.app/" />
 
+    <meta property="og:site_name" content="Banix" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://banix-psi.vercel.app/" />
     <meta property="og:title" content="Banix v1.0.0 | Multi-Output Audio &amp; App-to-Mic for Windows" />
@@ -18,7 +23,16 @@
       content="Simultaneous multi-output audio across up to 14 speakers and Bluetooth earbuds with 0–500 ms sync delay, plus one-click app-to-mic routing with auto-ducking."
     />
     <meta property="og:image" content="https://banix-psi.vercel.app/assets/ui-outputs.png" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="820" />
+    <meta property="og:image:alt" content="Banix v1.0.0 multi-output Windows audio and app-to-mic console" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Banix v1.0.0 | Multi-Output Audio &amp; App-to-Mic for Windows" />
+    <meta
+      name="twitter:description"
+      content="Send Windows audio to up to 14 speakers and Bluetooth earbuds at once with millisecond sync delay, plus one-click app-to-mic routing with auto-ducking."
+    />
+    <meta name="twitter:image" content="https://banix-psi.vercel.app/assets/ui-outputs.png" />
 
     <link rel="icon" type="image/png" href="/assets/banix-icon.png" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
@@ -32,6 +46,9 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
+    <!-- Luminous 2px scroll-tied progress hairline -->
+    <div class="scroll-progress-bar" data-scroll-progress aria-hidden="true"></div>
+
     <!-- Full-viewport GPU WebGL1 acoustic aurora shader -->
     <canvas id="bg-shader-canvas" aria-hidden="true"></canvas>
 

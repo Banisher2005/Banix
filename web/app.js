@@ -1074,7 +1074,7 @@
   }
 
   // =========================================================================
-  // INTERACTIVE BANIX v1.0.0 DESKTOP CONSOLE CONTROLLER + 24 FPS METER LOOP
+  // INTERACTIVE BANIX v1.0.0 DESKTOP CONSOLE CONTROLLER + 30 FPS METER LOOP
   // =========================================================================
   function initBanixInteractiveApp() {
     const shell = document.querySelector('[data-bapp-shell]');
@@ -1801,7 +1801,7 @@
     });
 
     // =====================================================================
-    // SINGLE 24 FPS VISIBILITY-GATED LED METER LOOP (STATIC IF REDUCED MOTION)
+    // SINGLE 30 FPS VISIBILITY-GATED LED METER LOOP (STATIC IF REDUCED MOTION)
     // =====================================================================
     function setBarLevel(segs, level01) {
       if (!segs || !segs.length) return;
@@ -1892,7 +1892,7 @@
     let meterRaf = 0;
     let lastTick = 0;
     let isShowcaseVisible = true;
-    const FRAME_MS = 42; // ~24 FPS lightweight loop
+    const FRAME_MS = 1000 / 30 - 2; // 30 FPS target (2ms guard prevents 60Hz rAF boundary skip)
 
     function tickMeters(now) {
       meterRaf = 0;
@@ -2252,6 +2252,51 @@
     });
   }
 
+  function initScrollTiedUI() {
+    const progressBar = document.querySelector('[data-scroll-progress]');
+    const showcase = document.getElementById('showcase');
+    const stageWrap = document.querySelector('[data-stage-3d-wrap]');
+    if (!progressBar && !showcase && !stageWrap) return;
+
+    let rafPending = false;
+
+    const applyScrollState = () => {
+      rafPending = false;
+      const vh = window.innerHeight || 900;
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+      const scrollNorm = Math.max(0, Math.min(1, (window.scrollY || 0) / maxScroll));
+
+      if (progressBar) {
+        progressBar.style.transform = `scaleX(${scrollNorm.toFixed(4)})`;
+      }
+
+      if (showcase || stageWrap) {
+        let p = 1;
+        if (!REDUCED_MOTION && showcase) {
+          const rect = showcase.getBoundingClientRect();
+          const raw = (vh * 0.96 - rect.top) / Math.max(1, vh * 0.42);
+          const clamped = Math.max(0, Math.min(1, raw));
+          p = clamped * clamped * (3 - 2 * clamped);
+        }
+        const pStr = p.toFixed(4);
+        if (showcase) showcase.style.setProperty('--scroll-p', pStr);
+        if (stageWrap) stageWrap.style.setProperty('--scroll-p', pStr);
+      }
+    };
+
+    const scheduleUpdate = () => {
+      if (!rafPending) {
+        rafPending = true;
+        requestAnimationFrame(applyScrollState);
+      }
+    };
+
+    applyScrollState();
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate, { passive: true });
+    registerRefresh(applyScrollState);
+  }
+
   function initScrollReveals() {
     const items = Array.from(document.querySelectorAll('.reveal-item'));
     if (!items.length) return;
@@ -2468,6 +2513,7 @@
     initStage3DTilt();
     initGlowCards();
     initMagneticButtons();
+    initScrollTiedUI();
     initScrollReveals();
     initShareCopy();
     initCornerBookmark();

@@ -151,35 +151,38 @@
 <style>
   .segmented-tabs {
     position: relative;
+    isolation: isolate;
     display: inline-flex;
     align-items: center;
     gap: 3px;
     padding: 3px;
-    border-radius: var(--radius-md);
+    border-radius: 10px;
     background: var(--bg-well);
     border: 1px solid var(--border-subtle);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+    box-shadow: var(--bezel-recessed);
     max-width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
   }
 
-  /* 21st.dev Animated Sliding Frosted Pill */
+  /* Animated Sliding Frosted Pill — Concentric (10px - 3px = 7px) + Hue-Tinted Elevation */
   .sliding-pill {
     position: absolute;
     top: 3px;
     bottom: 3px;
     left: 0;
-    border-radius: calc(var(--radius-md) - 3px);
+    border-radius: 7px;
     background: linear-gradient(
       180deg,
-      rgba(99, 102, 241, 0.2) 0%,
-      rgba(26, 29, 46, 0.92) 100%
+      rgba(99, 102, 241, 0.28) 0%,
+      rgba(79, 84, 198, 0.20) 38%,
+      hsla(232, 30%, 15%, 0.94) 100%
     );
-    border: 1px solid rgba(147, 160, 255, 0.32);
+    border: 1px solid rgba(154, 167, 255, 0.38);
     box-shadow:
-      0 2px 10px -2px rgba(99, 102, 241, 0.34),
-      inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      0 3px 12px -2px rgba(99, 102, 241, 0.44),
+      0 1px 6px -1px rgba(56, 189, 248, 0.18),
+      inset 0 1px 0 hsla(232, 80%, 96%, 0.24);
     pointer-events: none;
     z-index: 0;
     opacity: 0;
@@ -195,11 +198,11 @@
   }
 
   :global(:root[data-theme='light']) .sliding-pill {
-    background: linear-gradient(180deg, #ffffff 0%, #f8f9fe 100%);
-    border-color: rgba(79, 70, 229, 0.22);
+    background: linear-gradient(180deg, hsl(232, 45%, 100%) 0%, hsl(232, 36%, 97%) 100%);
+    border-color: rgba(79, 70, 229, 0.28);
     box-shadow:
-      0 2px 8px -2px rgba(79, 70, 229, 0.16),
-      0 1px 2px rgba(12, 13, 20, 0.06),
+      0 3px 10px -2px rgba(79, 70, 229, 0.20),
+      0 1px 3px hsla(232, 32%, 14%, 0.08),
       inset 0 1px 0 #ffffff;
   }
 
@@ -212,7 +215,7 @@
     gap: 6px;
     padding: 6px 12px;
     border: 1px solid transparent;
-    border-radius: calc(var(--radius-md) - 3px);
+    border-radius: 7px;
     background: transparent;
     color: var(--text-secondary);
     font-size: 12.5px;
@@ -225,13 +228,17 @@
       background-color var(--dur-fast) var(--ease-out);
   }
 
+  .seg-label {
+    white-space: nowrap;
+  }
+
   .seg-tab:hover:not(.active) {
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.04);
+    background: hsla(232, 45%, 94%, 0.05);
   }
 
   :global(:root[data-theme='light']) .seg-tab:hover:not(.active) {
-    background: rgba(12, 13, 20, 0.04);
+    background: hsla(232, 28%, 12%, 0.05);
   }
 
   .seg-tab.active {
@@ -243,11 +250,13 @@
   .seg-tab.fallback-active {
     background: var(--bg-elevated);
     border-color: var(--accent-indigo-border);
-    box-shadow: inset 0 1px 0 var(--border-specular);
+    box-shadow:
+      inset 0 1px 0 var(--border-specular),
+      0 2px 10px -3px rgba(99, 102, 241, 0.34);
   }
 
   .seg-tab :global(.seg-icon) {
-    opacity: 0.72;
+    opacity: 0.74;
     transition:
       opacity var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
@@ -268,20 +277,23 @@
     justify-content: center;
     padding: 1px 6px;
     border-radius: var(--radius-pill);
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 600;
-    line-height: 1.35;
+    line-height: 1.3;
+    white-space: nowrap;
     border: 1px solid transparent;
+    font-variant-numeric: tabular-nums slashed-zero;
+    font-feature-settings: 'zero' 1, 'tnum' 1;
   }
 
   .seg-badge.tone-neutral {
-    background: rgba(255, 255, 255, 0.07);
+    background: hsla(232, 45%, 94%, 0.07);
     color: var(--text-secondary);
     border-color: var(--border-subtle);
   }
 
   :global(:root[data-theme='light']) .seg-badge.tone-neutral {
-    background: rgba(12, 13, 20, 0.06);
+    background: hsla(232, 28%, 12%, 0.06);
   }
 
   .seg-badge.tone-indigo {

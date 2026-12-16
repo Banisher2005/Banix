@@ -61,6 +61,9 @@
 
 <style>
   .level-meter {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     display: flex;
     align-items: stretch;
     gap: 2px;
@@ -71,7 +74,27 @@
     background: var(--meter-track);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-xs);
-    transition: border-color var(--dur-fast) var(--ease-out);
+    box-shadow: var(--bezel-recessed);
+    transition:
+      border-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out);
+  }
+
+  /* Subtle hairline phosphor scanline texture inside the recessed hardware well */
+  .level-meter::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background-image: repeating-linear-gradient(
+      0deg,
+      var(--scanline-color) 0px,
+      var(--scanline-color) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    z-index: 2;
   }
 
   .level-meter.compact {
@@ -94,9 +117,14 @@
 
   .level-meter.clipping {
     border-color: var(--accent-rose-border);
+    box-shadow:
+      var(--bezel-recessed),
+      0 0 10px -2px rgba(244, 63, 94, 0.35);
   }
 
   .led {
+    position: relative;
+    z-index: 1;
     flex: 1 1 0%;
     min-width: 2px;
     min-height: 2px;
@@ -110,38 +138,46 @@
 
   .led.zone-emerald.lit {
     background: var(--accent-emerald);
+    box-shadow: 0 0 6px -1px rgba(16, 185, 129, 0.55);
   }
 
   .led.zone-amber.lit {
     background: var(--accent-amber);
+    box-shadow: 0 0 6px -1px rgba(245, 158, 11, 0.55);
   }
 
   .led.zone-rose.lit {
     background: var(--accent-rose);
+    box-shadow: 0 0 7px -1px rgba(244, 63, 94, 0.62);
+  }
+
+  :global(:root[data-theme='light']) .led.lit {
+    box-shadow: none;
   }
 
   .led.zone-emerald.peak-cap {
     background: var(--accent-emerald-ink);
-    opacity: 0.78;
+    opacity: 0.84;
   }
 
   .led.zone-amber.peak-cap {
     background: var(--accent-amber-ink);
-    opacity: 0.86;
+    opacity: 0.9;
   }
 
   .led.zone-rose.peak-cap {
     background: var(--accent-rose-ink);
-    opacity: 0.92;
+    opacity: 0.95;
   }
 
   .led.clip-cap {
     background: var(--accent-rose);
     opacity: 1;
+    box-shadow: 0 0 8px rgba(244, 63, 94, 0.7);
   }
 
   .level-meter.muted .led {
-    opacity: 0.5;
+    opacity: 0.45;
     box-shadow: none;
   }
 

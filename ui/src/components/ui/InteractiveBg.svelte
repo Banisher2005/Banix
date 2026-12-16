@@ -27,6 +27,7 @@
     uniform vec2 uResolution;
     uniform float uTime;
     uniform vec2 uMouse;
+    uniform float uScroll;
     uniform float uEnergy;
     uniform float uTheme;
 
@@ -74,11 +75,15 @@
       vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
       vec2 m = (uMouse - 0.5) * vec2(aspect, 1.0);
 
+      // Subtle vertical scroll parallax for workspace scroll containers
+      float scrollShift = uScroll * 0.18;
+      p.y -= scrollShift;
+
       float t = uTime * 0.22;
       float breath = 1.0 + uEnergy * 0.42;
 
       // Subtle architectural perspective beams originating from upper studio horizon
-      vec2 beamOrigin = vec2(m.x * 0.18, 0.62);
+      vec2 beamOrigin = vec2(m.x * 0.18, 0.62 - scrollShift * 0.35);
       vec2 rel = p - beamOrigin;
       float angle = atan(rel.x, -rel.y + 0.001);
       float beamWave = sin(angle * 7.5 + t * 0.85) * 0.5 + 0.5;
@@ -86,7 +91,7 @@
       float beams = pow(beamWave * 0.6 + beamWave2 * 0.4, 2.4) * exp(-length(rel) * 1.35);
 
       // Flowing acoustic aurora ribbons
-      vec2 warpUv = p * 1.15 + vec2(t * 0.35, -t * 0.18);
+      vec2 warpUv = p * 1.15 + vec2(t * 0.35, -t * 0.18 - scrollShift * 0.45);
       float n1 = fbm(warpUv + m * 0.25);
       float n2 = fbm(warpUv * 1.45 - vec2(n1 * 0.7, t * 0.24));
 
@@ -94,7 +99,7 @@
       float ribbonB = exp(-pow((p.y + 0.22 + (n2 - 0.5) * 0.52) * 2.8, 2.0));
 
       // Cursor-reactive volumetric halo
-      float mouseDist = length(p - m);
+      float mouseDist = length((uv - 0.5) * vec2(aspect, 1.0) - m);
       float cursorGlow = exp(-mouseDist * 2.1) * (0.58 + uEnergy * 0.28);
 
       // Corner ambient studio orbs
@@ -106,8 +111,8 @@
       vec3 cCyan = vec3(0.220, 0.741, 0.973);
       vec3 cEmerald = vec3(0.063, 0.725, 0.506);
 
-      // Dark Studio Obsidian Composition (#06060b base)
-      vec3 darkBase = vec3(0.024, 0.025, 0.043);
+      // Dark Studio Hue-Locked 232deg Obsidian Composition (hsl(232, 34%, 3%))
+      vec3 darkBase = vec3(0.020, 0.023, 0.041);
       vec3 darkGlow = vec3(0.0);
       darkGlow += cIndigo * (topLeftOrb * 0.28 + ribbonA * 0.20 + beams * 0.14 + cursorGlow * 0.26);
       darkGlow += cCyan * (cursorGlow * 0.56 + ribbonA * n2 * 0.18 + beams * 0.11);
@@ -115,11 +120,11 @@
       darkGlow *= breath;
 
       // Soft radial vignette to keep cards grounded and readable
-      float vig = 1.0 - smoothstep(0.48, 1.5, length(p));
+      float vig = 1.0 - smoothstep(0.48, 1.5, length((uv - 0.5) * vec2(aspect, 1.0)));
       vec3 darkCol = aces(darkBase + darkGlow * 0.68 * (0.68 + 0.32 * vig));
 
-      // Light Studio Atmospheric Mesh (#f6f7fb base)
-      vec3 lightBase = vec3(0.965, 0.969, 0.984);
+      // Light Studio Hue-Locked 232deg Alabaster Atmospheric Mesh
+      vec3 lightBase = vec3(0.959, 0.963, 0.981);
       vec3 lightTint = vec3(0.0);
       lightTint += (vec3(0.88, 0.90, 1.0) - lightBase) * (topLeftOrb * 0.85 + ribbonA * 0.55 + cursorGlow * 0.35);
       lightTint += (vec3(0.86, 0.96, 1.0) - lightBase) * (cursorGlow * 1.05 + beams * 0.42);
@@ -146,6 +151,7 @@
   let uResolution: WebGLUniformLocation | null = null;
   let uTime: WebGLUniformLocation | null = null;
   let uMouse: WebGLUniformLocation | null = null;
+  let uScroll: WebGLUniformLocation | null = null;
   let uEnergy: WebGLUniformLocation | null = null;
   let uTheme: WebGLUniformLocation | null = null;
 
@@ -156,6 +162,8 @@
   let curMouseY = 0.5;
   let tgtMouseX = 0.5;
   let tgtMouseY = 0.5;
+  let curScroll = 0;
+  let tgtScroll = 0;
   let curEnergy = 0;
   let curTheme = targetTheme;
   let reducedMotion = false;
@@ -242,6 +250,7 @@
       uResolution = context.getUniformLocation(prog, 'uResolution');
       uTime = context.getUniformLocation(prog, 'uTime');
       uMouse = context.getUniformLocation(prog, 'uMouse');
+      uScroll = context.getUniformLocation(prog, 'uScroll');
       uEnergy = context.getUniformLocation(prog, 'uEnergy');
       uTheme = context.getUniformLocation(prog, 'uTheme');
       return true;
@@ -278,9 +287,10 @@
   function renderFrame(elapsedSec: number) {
     if (!canvasEl) return;
 
-    // Smooth damped mouse lerp (0.08 fluid studio response)
+    // Smooth damped mouse & scroll lerp (0.08 fluid studio response)
     curMouseX += (tgtMouseX - curMouseX) * 0.08;
     curMouseY += (tgtMouseY - curMouseY) * 0.08;
+    curScroll += (tgtScroll - curScroll) * 0.07;
     curEnergy += (targetEnergy - curEnergy) * 0.1;
     curTheme += (targetTheme - curTheme) * 0.1;
 
@@ -289,6 +299,7 @@
       if (uResolution) gl.uniform2f(uResolution, canvasEl.width, canvasEl.height);
       if (uTime) gl.uniform1f(uTime, elapsedSec);
       if (uMouse) gl.uniform2f(uMouse, curMouseX, 1.0 - curMouseY);
+      if (uScroll) gl.uniform1f(uScroll, curScroll);
       if (uEnergy) gl.uniform1f(uEnergy, curEnergy);
       if (uTheme) gl.uniform1f(uTheme, curTheme);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -299,11 +310,12 @@
       const w = canvasEl.width;
       const h = canvasEl.height;
       const isLight = curTheme > 0.5;
-      ctx2d.fillStyle = isLight ? '#f6f7fb' : '#06060b';
+      ctx2d.fillStyle = isLight ? '#f4f6fa' : '#05060a';
       ctx2d.fillRect(0, 0, w, h);
 
       const mx = curMouseX * w;
       const my = curMouseY * h;
+      const scrollPx = curScroll * h * 0.14;
       const boost = 1 + curEnergy * 0.35;
 
       const drawOrb = (x: number, y: number, r: number, color: string) => {
@@ -317,14 +329,14 @@
 
       const maxDim = Math.max(w, h);
       if (isLight) {
-        drawOrb(w * 0.18, h * 0.16, maxDim * 0.55, `rgba(99, 102, 241, ${(0.11 * boost).toFixed(3)})`);
+        drawOrb(w * 0.18, h * 0.16 - scrollPx, maxDim * 0.55, `rgba(99, 102, 241, ${(0.11 * boost).toFixed(3)})`);
         drawOrb(mx, my, maxDim * 0.46, `rgba(56, 189, 248, ${(0.12 * boost).toFixed(3)})`);
-        drawOrb(w * 0.84, h * 0.84, maxDim * 0.5, `rgba(16, 185, 129, ${(0.09 * boost).toFixed(3)})`);
+        drawOrb(w * 0.84, h * 0.84 - scrollPx * 0.7, maxDim * 0.5, `rgba(16, 185, 129, ${(0.09 * boost).toFixed(3)})`);
       } else {
-        drawOrb(w * 0.16, h * 0.18, maxDim * 0.58, `rgba(99, 102, 241, ${(0.24 * boost).toFixed(3)})`);
+        drawOrb(w * 0.16, h * 0.18 - scrollPx, maxDim * 0.58, `rgba(99, 102, 241, ${(0.24 * boost).toFixed(3)})`);
         drawOrb(mx, my, maxDim * 0.46, `rgba(56, 189, 248, ${(0.22 * boost).toFixed(3)})`);
         drawOrb(mx, my, maxDim * 0.34, `rgba(99, 102, 241, ${(0.14 * boost).toFixed(3)})`);
-        drawOrb(w * 0.85, h * 0.82, maxDim * 0.5, `rgba(16, 185, 129, ${(0.16 * boost).toFixed(3)})`);
+        drawOrb(w * 0.85, h * 0.82 - scrollPx * 0.7, maxDim * 0.5, `rgba(16, 185, 129, ${(0.16 * boost).toFixed(3)})`);
       }
     }
   }
@@ -393,6 +405,21 @@
       tgtMouseY = Math.max(0, Math.min(1, e.clientY / h));
     };
 
+    const onScroll = (e: Event) => {
+      const target = e.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.classList.contains('console-body') ||
+          target.classList.contains('workspace-scroll'))
+      ) {
+        const vh = Math.max(1, window.innerHeight);
+        tgtScroll = Math.max(0, Math.min(2.2, target.scrollTop / vh));
+      } else if (target === document || target === window) {
+        const vh = Math.max(1, window.innerHeight);
+        tgtScroll = Math.max(0, Math.min(2.2, (window.scrollY || 0) / vh));
+      }
+    };
+
     const onResize = () => {
       resizeCanvas();
       if (reducedMotion) renderFrame(0);
@@ -421,6 +448,7 @@
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('resize', onResize, { passive: true });
     if (typeof document !== 'undefined') {
+      document.addEventListener('scroll', onScroll, { passive: true, capture: true });
       document.addEventListener('visibilitychange', onVisibility);
     }
     if (motionQuery && typeof motionQuery.addEventListener === 'function') {
@@ -435,6 +463,7 @@
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', onResize);
       if (typeof document !== 'undefined') {
+        document.removeEventListener('scroll', onScroll, true);
         document.removeEventListener('visibilitychange', onVisibility);
       }
       if (motionQuery && typeof motionQuery.removeEventListener === 'function') {
@@ -545,6 +574,7 @@
     inset: 0;
     width: 100vw;
     height: 100vh;
+    height: 100svh;
     z-index: 0;
     pointer-events: none;
     overflow: hidden;
@@ -629,11 +659,11 @@
     }
   }
 
-  /* Subtle Raycast/Linear architectural micro-dot grid */
+  /* Subtle Raycast/Linear architectural micro-dot grid (Hue-Locked 232deg) */
   .bg-grid-overlay {
     position: absolute;
     inset: 0;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+    background-image: radial-gradient(hsla(232, 45%, 94%, 0.055) 1px, transparent 1px);
     background-size: 28px 28px;
     mask-image: radial-gradient(ellipse 80% 70% at 50% 25%, #000 15%, transparent 85%);
     -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 25%, #000 15%, transparent 85%);
@@ -641,7 +671,7 @@
   }
 
   .interactive-bg.light .bg-grid-overlay {
-    background-image: radial-gradient(rgba(12, 13, 20, 0.065) 1px, transparent 1px);
+    background-image: radial-gradient(hsla(232, 32%, 14%, 0.065) 1px, transparent 1px);
     opacity: 0.55;
   }
 </style>

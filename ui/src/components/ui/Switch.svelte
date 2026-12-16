@@ -47,6 +47,7 @@
   }
 
   .switch-wrap.disabled {
+    isolation: isolate;
     opacity: 0.48;
   }
 
@@ -122,8 +123,9 @@
   }
 
   .switch-track:focus-visible {
-    outline: 2px solid var(--sw-accent);
+    outline: 2px solid var(--accent-cyan);
     outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--focus-ring-halo);
   }
 
   /* 21st.dev Fluid Spring Thumb with Active Press Stretch */
@@ -179,6 +181,7 @@
     font-size: 12.5px;
     font-weight: 500;
     color: var(--text-primary);
+    white-space: nowrap;
     cursor: pointer;
   }
 

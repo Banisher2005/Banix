@@ -162,6 +162,7 @@
     --wash-color: rgba(99, 102, 241, 0.14);
 
     position: relative;
+    isolation: isolate;
     overflow: hidden;
     border-radius: var(--radius-lg);
     background: var(--bg-card);
@@ -264,7 +265,7 @@
     border-color: var(--deck-accent);
   }
 
-  /* Window-wide proximity pointer-tracked rim highlight */
+  /* Window-wide proximity pointer-tracked rim highlight (eased multi-stop gradient) */
   .glow-border {
     pointer-events: none;
     position: absolute;
@@ -272,11 +273,13 @@
     border-radius: inherit;
     padding: 1.4px;
     background: radial-gradient(
-      320px circle at var(--mx, 50%) var(--my, 50%),
+      340px circle at var(--mx, 50%) var(--my, 50%),
       var(--glow-primary) 0%,
-      var(--glow-secondary) 40%,
-      var(--glow-tertiary) 68%,
-      transparent 86%
+      var(--glow-secondary) 28%,
+      var(--glow-tertiary) 54%,
+      color-mix(in srgb, var(--glow-tertiary) 32%, transparent) 72%,
+      color-mix(in srgb, var(--glow-tertiary) 8%, transparent) 84%,
+      transparent 94%
     );
     -webkit-mask:
       linear-gradient(#fff 0 0) content-box,
@@ -299,16 +302,19 @@
     opacity: calc(var(--prox, 0) * 0.68);
   }
 
-  /* Silky frosted-glass specular surface bloom on direct hover */
+  /* Silky frosted-glass specular surface bloom on direct hover (eased multi-stop) */
   .glow-wash {
     pointer-events: none;
     position: absolute;
     inset: 0;
     border-radius: inherit;
     background: radial-gradient(
-      360px circle at var(--mx, 50%) var(--my, 50%),
+      380px circle at var(--mx, 50%) var(--my, 50%),
       var(--wash-color) 0%,
-      transparent 74%
+      color-mix(in srgb, var(--wash-color) 62%, transparent) 26%,
+      color-mix(in srgb, var(--wash-color) 24%, transparent) 52%,
+      color-mix(in srgb, var(--wash-color) 6%, transparent) 70%,
+      transparent 86%
     );
     opacity: 0;
     transition: opacity 220ms var(--ease-out);
@@ -323,28 +329,32 @@
     opacity: 0.55;
   }
 
-  /* Luminous top specular rim highlight */
+  /* Luminous top specular rim highlight (eased multi-stop rolloff) */
   .deck-specular {
     pointer-events: none;
     position: absolute;
     top: 0;
-    left: 8%;
-    right: 8%;
+    left: 6%;
+    right: 6%;
     height: 1px;
     background: linear-gradient(
       90deg,
       transparent 0%,
-      var(--deck-accent) 32%,
-      var(--accent-cyan) 68%,
+      color-mix(in srgb, var(--deck-accent) 18%, transparent) 14%,
+      color-mix(in srgb, var(--deck-accent) 72%, transparent) 30%,
+      var(--deck-accent) 44%,
+      var(--accent-cyan) 58%,
+      color-mix(in srgb, var(--accent-cyan) 68%, transparent) 72%,
+      color-mix(in srgb, var(--accent-cyan) 16%, transparent) 86%,
       transparent 100%
     );
-    opacity: 0.16;
+    opacity: 0.18;
     transition: opacity var(--dur-med) var(--ease-out);
     z-index: 2;
   }
 
   .spotlight-card.active .deck-specular {
-    opacity: 0.9;
+    opacity: 0.94;
   }
 
   .deck-content {

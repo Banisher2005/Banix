@@ -127,7 +127,7 @@
   }
 
   // =========================================================================
-  // WEBGL1 FRAGMENT SHADER — LINEAR / RAYCAST × 21ST.DEV ACOUSTIC AURORA
+  // WEBGL1 FRAGMENT SHADER - LINEAR / RAYCAST x 21ST.DEV ACOUSTIC AURORA
   // =========================================================================
   const VERT_SRC = `
     attribute vec2 a_pos;
@@ -199,10 +199,13 @@
       vec2 p = (uv - vec2(0.5, 0.54)) * vec2(aspect, 1.0);
       vec2 mPos = (u_mouse - vec2(0.5, 0.54)) * vec2(aspect, 1.0);
 
-      // Scroll parallax & gentle inertia warp
-      float scrollShift = u_scroll * 0.28;
+      // Scroll depth parallax, gentle inertia warp & harmonic ribbon phase
+      float scrollClamped = clamp(u_scroll, 0.0, 1.0);
+      float scrollVelClamped = clamp(u_scrollVel, -0.4, 0.4);
+      float scrollShift = scrollClamped * 0.34;
       p.y -= scrollShift;
-      p.y += clamp(u_scrollVel, -0.35, 0.35) * 0.12;
+      p.x += sin(scrollClamped * 3.14159) * 0.06;
+      p.y += scrollVelClamped * 0.14;
 
       // Damped cursor gravitational lens warp
       vec2 toMouse = p - mPos;
@@ -211,25 +214,28 @@
       p -= toMouse * (mPull * 0.085);
 
       float t = u_time * 0.13;
+      float scrollPhase = scrollClamped * 2.15 + scrollVelClamped * 0.55;
       float reactive = clamp(u_energy * 0.85 + u_talk * 0.65 + u_boost * 0.7 + u_demo * 0.32, 0.0, 1.6);
 
-      // Two-stage domain-warped fBm acoustic aurora curtains
+      // Two-stage domain-warped fBm acoustic aurora curtains with multi-depth scroll parallax
+      vec2 pFar = p + vec2(0.0, scrollClamped * 0.14);
       vec2 q = vec2(
-        fbm(p * 1.45 + vec2(t * 0.85, -t * 0.45)),
-        fbm(p * 1.45 + vec2(-t * 0.55 + 3.1, t * 0.65 + 1.4))
+        fbm(pFar * 1.45 + vec2(t * 0.85, -t * 0.45)),
+        fbm(pFar * 1.45 + vec2(-t * 0.55 + 3.1, t * 0.65 + 1.4))
       );
 
+      vec2 pNear = p - vec2(0.0, scrollClamped * 0.18);
       vec2 r = vec2(
-        fbm(p * 2.15 + q * 1.75 + vec2(t * 0.5, 2.3)),
-        fbm(p * 2.15 + q * 1.65 + vec2(-t * 0.42, -1.9))
+        fbm(pNear * 2.15 + q * 1.75 + vec2(t * 0.5 + scrollClamped * 0.25, 2.3)),
+        fbm(pNear * 2.15 + q * 1.65 + vec2(-t * 0.42, -1.9 - scrollClamped * 0.22))
       );
 
       float f = fbm(p * 1.7 + r * 1.45);
 
-      // Deep chromatic obsidian base (#050509 -> #090a14)
-      vec3 obsidianDeep = vec3(0.0196, 0.0196, 0.0353);
-      vec3 obsidianMid  = vec3(0.0353, 0.0392, 0.0784);
-      vec3 col = mix(obsidianDeep, obsidianMid, smoothstep(0.0, 1.0, uv.y * 0.85 + f * 0.25));
+      // Unified 232deg indigo-obsidian base (#05060b -> #0b0d1a)
+      vec3 obsidianDeep = vec3(0.0196, 0.0235, 0.0431);
+      vec3 obsidianMid  = vec3(0.0431, 0.0510, 0.1020);
+      vec3 col = mix(obsidianDeep, obsidianMid, smoothstep(0.0, 1.0, uv.y * 0.82 + f * 0.24 - scrollClamped * 0.08));
 
       // Banix custom squircle palette: Linear Indigo, Electric Cyan, Studio Emerald
       vec3 cIndigo  = vec3(0.388, 0.400, 0.945); // #6366f1
@@ -238,26 +244,27 @@
       vec3 cEmerald = vec3(0.063, 0.725, 0.506); // #10b981
 
       // Hero crown aurora curtain (soft volumetric glow anchored behind hero & console top)
-      vec2 crownP = (uv - vec2(0.5, 0.78)) * vec2(aspect * 0.65, 1.25);
+      vec2 crownP = (uv - vec2(0.5, 0.78 - scrollClamped * 0.16)) * vec2(aspect * 0.65, 1.25);
       float crownMask = exp(-dot(crownP, crownP) * 1.55);
 
       // Flowing harmonic curtains
       float curtainA = smoothstep(0.36, 0.86, f + q.x * 0.25) * (0.55 + crownMask * 0.95);
       float curtainB = smoothstep(0.42, 0.90, r.x * 0.7 + r.y * 0.45) * (0.42 + crownMask * 0.8);
 
-      // Sweeping diagonal acoustic light beams (harmonic standing wave ribbons)
-      vec2 bp = rot2(-0.34) * (p + vec2(0.0, 0.15));
-      float wave1 = sin(bp.x * 3.1 + t * 2.1 + q.x * 2.4) * 0.16;
+      // Sweeping diagonal acoustic light beams (scroll-phased harmonic standing wave ribbons)
+      vec2 bp = rot2(-0.34 + scrollClamped * 0.14) * (p + vec2(0.0, 0.15));
+      float wave1 = sin(bp.x * 3.1 + t * 2.1 + scrollPhase * 0.9 + q.x * 2.4) * 0.16;
       float beam1 = exp(-pow(abs(bp.y - wave1 - 0.12) * 5.8, 1.6));
 
-      float wave2 = cos(bp.x * 2.3 - t * 1.6 + r.y * 2.6) * 0.21;
+      float wave2 = cos(bp.x * 2.3 - t * 1.6 - scrollPhase * 0.7 + r.y * 2.6) * 0.21;
       float beam2 = exp(-pow(abs(bp.y - wave2 + 0.14) * 6.4, 1.65));
 
-      float wave3 = sin(bp.x * 4.4 + t * 2.9 - q.y * 2.1) * 0.11;
+      float wave3 = sin(bp.x * 4.4 + t * 2.9 + scrollPhase * 1.15 - q.y * 2.1) * 0.11;
       float beam3 = exp(-pow(abs(bp.y - wave3 + 0.02) * 9.5, 1.5));
 
-      // Audio-reactive harmonic energy multiplier
-      float audioLift = 1.0 + reactive * 0.62;
+      // Audio-reactive harmonic energy multiplier + gentle scroll-velocity phosphor lift
+      float velEnergy = abs(scrollVelClamped);
+      float audioLift = 1.0 + reactive * 0.62 + velEnergy * 0.24;
 
       // Compose curtains with Banix Indigo -> Cyan -> Emerald spectrum across screen X
       vec3 spectrumMain = mix(cIndigo, cCyan, smoothstep(0.18, 0.68, uv.x + (q.x - 0.5) * 0.22));
@@ -270,7 +277,13 @@
       // Sweeping luminous harmonic beams
       aurora += mix(cIndigo, cCyan, 0.45) * beam1 * (0.082 + reactive * 0.068) * (0.45 + 0.55 * crownMask);
       aurora += mix(cCyan, cEmerald, 0.65) * beam2 * (0.064 + (u_energy + u_talk) * 0.08) * (0.38 + 0.62 * smoothstep(0.1, 0.9, uv.x));
-      aurora += mix(cCyan, vec3(0.82, 0.93, 1.0), 0.3) * beam3 * (0.032 + (u_boost + u_demo * 0.5) * 0.05);
+      aurora += mix(cCyan, vec3(0.82, 0.93, 1.0), 0.3) * beam3 * (0.032 + (u_boost + u_demo * 0.5 + velEnergy * 0.35) * 0.05);
+
+      // Subtle retro analog phosphor bloom & micro scanline resonance modulated by scroll travel
+      float phosphorBand = exp(-pow(abs(uv.y - (0.76 - scrollClamped * 0.48)) * 3.8, 1.8));
+      float scanWave = 0.985 + 0.015 * sin(gl_FragCoord.y * 1.5708);
+      vec3 phosphorTint = mix(cIndigo, cCyan, smoothstep(0.15, 0.85, scrollClamped));
+      aurora += phosphorTint * phosphorBand * (0.022 + velEnergy * 0.048) * scanWave;
 
       // Subtle voice-active emerald bloom when user clicks Simulate Talking
       float voiceHalo = exp(-dot(p * vec2(0.85, 1.35), p * vec2(0.85, 1.35)) * 1.9);
@@ -283,7 +296,7 @@
       aurora += spotColor * spot * (0.105 + reactive * 0.04);
 
       // Keep the hero typography corridor deep and calm so copy & glass buttons pop cleanly
-      float heroCradle = mix(0.62, 1.0, smoothstep(0.10, 0.72, length((uv - vec2(0.5, 0.62)) * vec2(1.15, 1.55))));
+      float heroCradle = mix(0.58, 1.0, smoothstep(0.10, 0.72, length((uv - vec2(0.5, 0.64)) * vec2(1.15, 1.55))));
       col += aurora * heroCradle;
 
       // Soft atmospheric edge vignette so obsidian depth stays rich
@@ -457,7 +470,7 @@
       const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
       grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`);
       grad.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, ${(alpha * 0.35).toFixed(3)})`);
-      grad.addColorStop(1, 'rgba(5, 5, 9, 0)');
+      grad.addColorStop(1, 'rgba(5, 6, 11, 0)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, width, height);
     }
@@ -465,12 +478,14 @@
     function render2D(now) {
       stepSignals();
       const t = REDUCED_MOTION ? 0 : (now - startTime) * 0.0005;
+      const docRange = Math.max(1, document.documentElement.scrollHeight - height);
+      const scrollNorm = Math.max(0, Math.min(1, scrollState.smoothY / docRange));
       const boost = 1 + smoothEnergy * 0.45 + smoothTalk * 0.55 + smoothBoost * 0.4;
 
       const bg = ctx.createLinearGradient(0, 0, 0, height);
-      bg.addColorStop(0, '#080912');
-      bg.addColorStop(0.55, '#050509');
-      bg.addColorStop(1, '#040407');
+      bg.addColorStop(0, '#090b16');
+      bg.addColorStop(0.55, '#05060b');
+      bg.addColorStop(1, '#040509');
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, width, height);
 
@@ -478,8 +493,8 @@
       const maxDim = Math.max(width, height);
 
       drawAuroraOrb(
-        width * (0.28 + Math.sin(t) * 0.08),
-        height * (0.2 + Math.cos(t * 0.8) * 0.05),
+        width * (0.28 + Math.sin(t + scrollNorm * 1.4) * 0.08),
+        height * (0.2 + scrollNorm * 0.14 + Math.cos(t * 0.8) * 0.05),
         maxDim * 0.56,
         99,
         102,

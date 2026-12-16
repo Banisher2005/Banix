@@ -66,10 +66,13 @@
   .splash-curtain {
     position: fixed;
     inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100svh;
     z-index: 120;
     display: grid;
     place-items: center;
-    background: rgba(6, 6, 11, 0.86);
+    background: hsla(232, 34%, 3%, 0.86);
     backdrop-filter: blur(22px) saturate(140%);
     -webkit-backdrop-filter: blur(22px) saturate(140%);
     opacity: 1;
@@ -82,7 +85,7 @@
   }
 
   :global(:root[data-theme='light']) .splash-curtain {
-    background: rgba(246, 247, 251, 0.88);
+    background: hsla(232, 36%, 97%, 0.88);
   }
 
   .splash-curtain.fading {
@@ -100,8 +103,9 @@
     background: radial-gradient(
       circle,
       rgba(99, 102, 241, 0.24) 0%,
-      rgba(56, 189, 248, 0.14) 42%,
-      rgba(16, 185, 129, 0.08) 68%,
+      rgba(56, 189, 248, 0.16) 28%,
+      rgba(16, 185, 129, 0.09) 54%,
+      rgba(16, 185, 129, 0.03) 74%,
       transparent 100%
     );
     filter: blur(28px);
@@ -110,6 +114,7 @@
 
   .splash-core {
     position: relative;
+    isolation: isolate;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -119,7 +124,8 @@
     background: var(--bg-card-glass);
     border: 1px solid var(--border-strong);
     box-shadow:
-      0 24px 64px -16px rgba(0, 0, 0, 0.7),
+      0 24px 64px -16px hsla(232, 48%, 2%, 0.78),
+      0 8px 28px -10px rgba(99, 102, 241, 0.22),
       inset 0 1px 0 var(--border-specular);
   }
 
